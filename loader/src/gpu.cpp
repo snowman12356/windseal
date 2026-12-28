@@ -5,126 +5,601 @@
 #include <deque>
 #include <thread>
 
-ID3D12Device *g_dev; ComPtr<ID3D12RootSignature> g_shaderRoot; UINT g_inc; Cpu g_nullBlock; thread_local int t_own;
-static ComPtr<ID3D12DescriptorHeap> s_cpu; static std::vector<UINT> s_free; static UINT s_next; static std::mutex s_cm; static const UINT CPU_SLOTS = 65536;
-static ComPtr<ID3D12CommandQueue> s_q; static ComPtr<ID3D12CommandAllocator> s_al; static ComPtr<ID3D12GraphicsCommandList> s_list; static ComPtr<ID3D12Fence> s_f; static u64 s_fv; static HANDLE s_ev;
+ID3D12Device *g_dev;
+ComPtr<ID3D12RootSignature> g_shaderRoot;
+UINT g_inc;
+Cpu g_nullBlock;
+thread_local int t_own;
+static ComPtr<ID3D12DescriptorHeap> s_cpu;
+static std::vector<UINT> s_free;
+static UINT s_next;
+static std::mutex s_cm;
+static const UINT CPU_SLOTS = 65536;
+static ComPtr<ID3D12CommandQueue> s_q;
+static ComPtr<ID3D12CommandAllocator> s_al;
+static ComPtr<ID3D12GraphicsCommandList> s_list;
+static ComPtr<ID3D12Fence> s_f;
+static u64 s_fv;
+static HANDLE s_ev;
 
-Cpu cpuSlot() { std::lock_guard<std::mutex> l(s_cm); UINT i; if (!s_free.empty()) { i = s_free.back(); s_free.pop_back(); } else if (s_next < CPU_SLOTS) i = s_next++; else return {}; return { s_cpu->GetCPUDescriptorHandleForHeapStart().ptr + (SIZE_T)i * g_inc }; }
-void cpuFree(Cpu c) { if (!c.ptr) return; std::lock_guard<std::mutex> l(s_cm); s_free.push_back((UINT)((c.ptr - s_cpu->GetCPUDescriptorHandleForHeapStart().ptr) / g_inc)); }
-GpuRes::~GpuRes() { cpuFree(srv); cpuFree(uav); }
+Cpu cpuSlot() {
+    std::lock_guard<std::mutex> l(s_cm);
+    UINT i;
+    if (!s_free.empty()) {
+        i = s_free.back();
+        s_free.pop_back();
+    } else if (s_next < CPU_SLOTS)
+        i = s_next++;
+    else
+        return {};
+    return { s_cpu->GetCPUDescriptorHandleForHeapStart().ptr + (SIZE_T)i * g_inc };
+}
 
-static std::mutex s_wm; static std::condition_variable s_wc; static std::deque<std::function<void()>> s_work;
+void cpuFree(Cpu c) {
+    if (!c.ptr)
+        return;
+    std::lock_guard<std::mutex> l(s_cm);
+    s_free.push_back((UINT)((c.ptr - s_cpu->GetCPUDescriptorHandleForHeapStart().ptr) / g_inc));
+}
+
+GpuRes::~GpuRes() {
+    cpuFree(srv);
+    cpuFree(uav);
+}
+
+static std::mutex s_wm;
+static std::condition_variable s_wc;
+static std::deque<std::function<void()>> s_work;
+
 void inBackground(std::function<void()> f) {
-    static std::once_flag o; std::call_once(o, [] { std::thread([] { Own own; SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); for (;;) { std::function<void()> f; { std::unique_lock<std::mutex> l(s_wm); s_wc.wait(l, [] { return !s_work.empty(); }); f = std::move(s_work.front()); s_work.pop_front(); } f(); } }).detach(); });
-    { std::lock_guard<std::mutex> l(s_wm); s_work.push_back(std::move(f)); } s_wc.notify_one();
+    static std::once_flag o;
+    std::call_once(o, [] {
+        std::thread([] {
+            Own own;
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+            for (;;) {
+                std::function<void()> f;
+                {
+                    std::unique_lock<std::mutex> l(s_wm);
+                    s_wc.wait(l, [] { return !s_work.empty(); });
+                    f = std::move(s_work.front());
+                    s_work.pop_front();
+                }
+                f();
+            }
+        }).detach();
+    });
+    {
+        std::lock_guard<std::mutex> l(s_wm);
+        s_work.push_back(std::move(f));
+    }
+    s_wc.notify_one();
 }
 
 bool gpuStart(ID3D12Device *d) {
-    Own own; g_inc = d->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-    D3D12_DESCRIPTOR_HEAP_DESC h = { D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, CPU_SLOTS }; if (FAILED(d->CreateDescriptorHeap(&h, IID_PPV_ARGS(&s_cpu)))) return false;
-    D3D12_COMMAND_QUEUE_DESC q = {}; if (FAILED(d->CreateCommandQueue(&q, IID_PPV_ARGS(&s_q))) || FAILED(d->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&s_al))) || FAILED(d->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, s_al.Get(), 0, IID_PPV_ARGS(&s_list))) || FAILED(s_list->Close()) || FAILED(d->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&s_f)))) return false;
+    Own own;
+    g_inc = d->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    D3D12_DESCRIPTOR_HEAP_DESC h = { D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, CPU_SLOTS };
+    if (FAILED(d->CreateDescriptorHeap(&h, IID_PPV_ARGS(&s_cpu))))
+        return false;
+    D3D12_COMMAND_QUEUE_DESC q = {};
+    if (FAILED(d->CreateCommandQueue(&q, IID_PPV_ARGS(&s_q))) || FAILED(d->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&s_al))) ||
+        FAILED(d->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, s_al.Get(), 0, IID_PPV_ARGS(&s_list))) || FAILED(s_list->Close()) ||
+        FAILED(d->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&s_f))))
+        return false;
     s_ev = CreateEventW(0, 0, 0, 0);
     // empty descriptors for everything a custom shader doesn't get
-    g_nullBlock = s_cpu->GetCPUDescriptorHandleForHeapStart(); s_next = T_ALL; auto at = [&](UINT i) { return Cpu{ g_nullBlock.ptr + (SIZE_T)i * g_inc }; };
-    D3D12_SHADER_RESOURCE_VIEW_DESC sv = { DXGI_FORMAT_R8G8B8A8_UNORM, D3D12_SRV_DIMENSION_TEXTURE2D, D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING }; sv.Texture2D.MipLevels = 1; for (UINT i = 0; i < T_CBV; i++) d->CreateShaderResourceView(0, &sv, at(i));
-    D3D12_CONSTANT_BUFFER_VIEW_DESC cv = {}; for (UINT i = T_CBV; i < T_UAV; i++) d->CreateConstantBufferView(&cv, at(i));
-    D3D12_UNORDERED_ACCESS_VIEW_DESC uv = { DXGI_FORMAT_R32_UINT, D3D12_UAV_DIMENSION_BUFFER }; uv.Buffer.NumElements = 1; for (UINT i = T_UAV; i < T_ALL; i++) d->CreateUnorderedAccessView(0, 0, &uv, at(i));
-    D3D12_DESCRIPTOR_RANGE r[3] = { { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 128, 0, 0, T_SRV }, { D3D12_DESCRIPTOR_RANGE_TYPE_CBV, 14, 0, 0, T_CBV }, { D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 8, 0, 0, T_UAV } };
-    D3D12_ROOT_PARAMETER p = {}; p.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; p.DescriptorTable = { 3, r };
-    D3D12_STATIC_SAMPLER_DESC s[4] = {}; for (UINT i = 0; i < 4; i++) { s[i].Filter = i & 1 ? D3D12_FILTER_MIN_MAG_MIP_POINT : D3D12_FILTER_MIN_MAG_MIP_LINEAR; s[i].AddressU = s[i].AddressV = s[i].AddressW = i & 2 ? D3D12_TEXTURE_ADDRESS_MODE_WRAP : D3D12_TEXTURE_ADDRESS_MODE_CLAMP; s[i].MaxLOD = D3D12_FLOAT32_MAX; s[i].ShaderRegister = i; }
-    D3D12_ROOT_SIGNATURE_DESC rd = { 1, &p, 4, s }; ComPtr<ID3DBlob> b, e; auto ser = (PFN_D3D12_SERIALIZE_ROOT_SIGNATURE)GetProcAddress(GetModuleHandleW(L"d3d12.dll"), "D3D12SerializeRootSignature");
-    if (!ser || FAILED(ser(&rd, D3D_ROOT_SIGNATURE_VERSION_1, &b, &e)) || FAILED(d->CreateRootSignature(0, b->GetBufferPointer(), b->GetBufferSize(), IID_PPV_ARGS(&g_shaderRoot)))) return false;
-    d->AddRef(); g_dev = d; return true;
+    g_nullBlock = s_cpu->GetCPUDescriptorHandleForHeapStart();
+    s_next = T_ALL;
+    auto at = [&](UINT i) {
+        return Cpu{ g_nullBlock.ptr + (SIZE_T)i * g_inc };
+    };
+    D3D12_SHADER_RESOURCE_VIEW_DESC sv = { DXGI_FORMAT_R8G8B8A8_UNORM, D3D12_SRV_DIMENSION_TEXTURE2D, D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING };
+    sv.Texture2D.MipLevels = 1;
+    for (UINT i = 0; i < T_CBV; i++)
+        d->CreateShaderResourceView(0, &sv, at(i));
+    D3D12_CONSTANT_BUFFER_VIEW_DESC cv = {};
+    for (UINT i = T_CBV; i < T_UAV; i++)
+        d->CreateConstantBufferView(&cv, at(i));
+    D3D12_UNORDERED_ACCESS_VIEW_DESC uv = { DXGI_FORMAT_R32_UINT, D3D12_UAV_DIMENSION_BUFFER };
+    uv.Buffer.NumElements = 1;
+    for (UINT i = T_UAV; i < T_ALL; i++)
+        d->CreateUnorderedAccessView(0, 0, &uv, at(i));
+    D3D12_DESCRIPTOR_RANGE r[3] = { { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 128, 0, 0, T_SRV },
+                                    { D3D12_DESCRIPTOR_RANGE_TYPE_CBV, 14, 0, 0, T_CBV },
+                                    { D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 8, 0, 0, T_UAV } };
+    D3D12_ROOT_PARAMETER p = {};
+    p.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    p.DescriptorTable = { 3, r };
+    D3D12_STATIC_SAMPLER_DESC s[4] = {};
+    for (UINT i = 0; i < 4; i++) {
+        s[i].Filter = i & 1 ? D3D12_FILTER_MIN_MAG_MIP_POINT : D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+        s[i].AddressU = s[i].AddressV = s[i].AddressW = i & 2 ? D3D12_TEXTURE_ADDRESS_MODE_WRAP : D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+        s[i].MaxLOD = D3D12_FLOAT32_MAX;
+        s[i].ShaderRegister = i;
+    }
+    D3D12_ROOT_SIGNATURE_DESC rd = { 1, &p, 4, s };
+    ComPtr<ID3DBlob> b, e;
+    auto ser = (PFN_D3D12_SERIALIZE_ROOT_SIGNATURE)GetProcAddress(GetModuleHandleW(L"d3d12.dll"), "D3D12SerializeRootSignature");
+    if (!ser || FAILED(ser(&rd, D3D_ROOT_SIGNATURE_VERSION_1, &b, &e)) ||
+        FAILED(d->CreateRootSignature(0, b->GetBufferPointer(), b->GetBufferSize(), IID_PPV_ARGS(&g_shaderRoot))))
+        return false;
+    d->AddRef();
+    g_dev = d;
+    return true;
 }
 
-static ComPtr<ID3D12Resource> make(const D3D12_RESOURCE_DESC &d, D3D12_HEAP_TYPE t) { D3D12_HEAP_PROPERTIES h = { t }; ComPtr<ID3D12Resource> r; g_dev->CreateCommittedResource(&h, D3D12_HEAP_FLAG_NONE, &d, t == D3D12_HEAP_TYPE_UPLOAD ? D3D12_RESOURCE_STATE_GENERIC_READ : D3D12_RESOURCE_STATE_COMMON, 0, IID_PPV_ARGS(&r)); return r; }
-static D3D12_RESOURCE_DESC bufDesc(u64 n, bool uav = false) { return { D3D12_RESOURCE_DIMENSION_BUFFER, 0, n, 1, 1, 1, DXGI_FORMAT_UNKNOWN, { 1, 0 }, D3D12_TEXTURE_LAYOUT_ROW_MAJOR, uav ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS : D3D12_RESOURCE_FLAG_NONE }; }
-static bool submit() { if (FAILED(s_list->Close())) return false; ID3D12CommandList *l = s_list.Get(); s_q->ExecuteCommandLists(1, &l); s_q->Signal(s_f.Get(), ++s_fv); s_f->SetEventOnCompletion(s_fv, s_ev); return WaitForSingleObject(s_ev, 20000) == WAIT_OBJECT_0; }
+static ComPtr<ID3D12Resource> make(const D3D12_RESOURCE_DESC &d, D3D12_HEAP_TYPE t) {
+    D3D12_HEAP_PROPERTIES h = { t };
+    ComPtr<ID3D12Resource> r;
+    g_dev->CreateCommittedResource(&h, D3D12_HEAP_FLAG_NONE, &d, t == D3D12_HEAP_TYPE_UPLOAD ? D3D12_RESOURCE_STATE_GENERIC_READ : D3D12_RESOURCE_STATE_COMMON,
+                                   0, IID_PPV_ARGS(&r));
+    return r;
+}
+
+static D3D12_RESOURCE_DESC bufDesc(u64 n, bool uav = false) {
+    return { D3D12_RESOURCE_DIMENSION_BUFFER,
+             0,
+             n,
+             1,
+             1,
+             1,
+             DXGI_FORMAT_UNKNOWN,
+             { 1, 0 },
+             D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+             uav ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS : D3D12_RESOURCE_FLAG_NONE };
+}
+
+static bool submit() {
+    if (FAILED(s_list->Close()))
+        return false;
+    ID3D12CommandList *l = s_list.Get();
+    s_q->ExecuteCommandLists(1, &l);
+    s_q->Signal(s_f.Get(), ++s_fv);
+    s_f->SetEventOnCompletion(s_fv, s_ev);
+    return WaitForSingleObject(s_ev, 20000) == WAIT_OBJECT_0;
+}
+
 static bool begin() { return SUCCEEDED(s_al->Reset()) && SUCCEEDED(s_list->Reset(s_al.Get(), 0)); }
 
 // ---- pictures (.dds) ----
-struct Dds { DXGI_FORMAT fmt; UINT w, h, d, mips, layers; bool cube, volume; size_t data; };
+struct Dds {
+    DXGI_FORMAT fmt;
+    UINT w, h, d, mips, layers;
+    bool cube, volume;
+    size_t data;
+};
+
 static UINT bits(DXGI_FORMAT f, bool *block) {
-    *block = (f >= 70 && f <= 84) || (f >= 94 && f <= 99); if (*block) return (f >= 70 && f <= 72) || (f >= 79 && f <= 81) ? 64 : 128;
-    if (f >= 1 && f <= 4) return 128; if (f >= 5 && f <= 8) return 96; if (f >= 9 && f <= 22) return 64; if ((f >= 23 && f <= 47) || (f >= 67 && f <= 69) || (f >= 87 && f <= 93)) return 32; if ((f >= 48 && f <= 59) || f == 85 || f == 86) return 16; if (f >= 60 && f <= 65) return 8; return 0;
+    *block = (f >= 70 && f <= 84) || (f >= 94 && f <= 99);
+    if (*block)
+        return (f >= 70 && f <= 72) || (f >= 79 && f <= 81) ? 64 : 128;
+    if (f >= 1 && f <= 4)
+        return 128;
+    if (f >= 5 && f <= 8)
+        return 96;
+    if (f >= 9 && f <= 22)
+        return 64;
+    if ((f >= 23 && f <= 47) || (f >= 67 && f <= 69) || (f >= 87 && f <= 93))
+        return 32;
+    if ((f >= 48 && f <= 59) || f == 85 || f == 86)
+        return 16;
+    if (f >= 60 && f <= 65)
+        return 8;
+    return 0;
 }
+
 static bool readDds(const std::vector<BYTE> &b, Dds &o) {
-    if (b.size() < 128 || memcmp(b.data(), "DDS ", 4)) return false; auto u = [&](size_t i) { return *(const UINT *)(b.data() + i); };
-    o = {}; o.h = u(12); o.w = u(16); o.d = 1; o.mips = std::max(1u, u(28)); o.layers = 1; o.data = 128; UINT pf = u(80), cc = u(84), bc = u(88), rm = u(92), am = u(104), caps2 = u(112);
-    if ((pf & 4) && cc == '01XD') { if (b.size() < 148) return false; o.fmt = (DXGI_FORMAT)u(128); o.volume = u(132) == 4; o.cube = (u(136) & 4) != 0; o.layers = std::max(1u, u(140)) * (o.cube ? 6 : 1); o.data = 148; if (o.volume) o.d = std::max(1u, u(24)); }
-    else {
-        if (caps2 & 0x200) { o.cube = true; o.layers = 6; } if (caps2 & 0x200000) { o.volume = true; o.d = std::max(1u, u(24)); }
-        if (pf & 4) switch (cc) { case '1TXD': o.fmt = DXGI_FORMAT_BC1_UNORM; break; case '2TXD': case '3TXD': o.fmt = DXGI_FORMAT_BC2_UNORM; break; case '4TXD': case '5TXD': o.fmt = DXGI_FORMAT_BC3_UNORM; break; case '1ITA': case 'U4CB': o.fmt = DXGI_FORMAT_BC4_UNORM; break; case '2ITA': case 'U5CB': o.fmt = DXGI_FORMAT_BC5_UNORM; break; case 111: o.fmt = DXGI_FORMAT_R16_FLOAT; break; case 113: o.fmt = DXGI_FORMAT_R16G16B16A16_FLOAT; break; case 116: o.fmt = DXGI_FORMAT_R32G32B32A32_FLOAT; break; default: return false; }
-        else if (bc == 32) o.fmt = rm == 0xff ? DXGI_FORMAT_R8G8B8A8_UNORM : am ? DXGI_FORMAT_B8G8R8A8_UNORM : DXGI_FORMAT_B8G8R8X8_UNORM; else if (bc == 8) o.fmt = DXGI_FORMAT_R8_UNORM; else return false;
+    if (b.size() < 128 || memcmp(b.data(), "DDS ", 4))
+        return false;
+    auto u = [&](size_t i) {
+        return *(const UINT *)(b.data() + i);
+    };
+    o = {};
+    o.h = u(12);
+    o.w = u(16);
+    o.d = 1;
+    o.mips = std::max(1u, u(28));
+    o.layers = 1;
+    o.data = 128;
+    UINT pf = u(80), cc = u(84), bc = u(88), rm = u(92), am = u(104), caps2 = u(112);
+    if ((pf & 4) && cc == '01XD') {
+        if (b.size() < 148)
+            return false;
+        o.fmt = (DXGI_FORMAT)u(128);
+        o.volume = u(132) == 4;
+        o.cube = (u(136) & 4) != 0;
+        o.layers = std::max(1u, u(140)) * (o.cube ? 6 : 1);
+        o.data = 148;
+        if (o.volume)
+            o.d = std::max(1u, u(24));
+    } else {
+        if (caps2 & 0x200) {
+            o.cube = true;
+            o.layers = 6;
+        }
+        if (caps2 & 0x200000) {
+            o.volume = true;
+            o.d = std::max(1u, u(24));
+        }
+        if (pf & 4)
+            switch (cc) {
+            case '1TXD': o.fmt = DXGI_FORMAT_BC1_UNORM; break;
+            case '2TXD':
+            case '3TXD': o.fmt = DXGI_FORMAT_BC2_UNORM; break;
+            case '4TXD':
+            case '5TXD': o.fmt = DXGI_FORMAT_BC3_UNORM; break;
+            case '1ITA':
+            case 'U4CB': o.fmt = DXGI_FORMAT_BC4_UNORM; break;
+            case '2ITA':
+            case 'U5CB': o.fmt = DXGI_FORMAT_BC5_UNORM; break;
+            case 111: o.fmt = DXGI_FORMAT_R16_FLOAT; break;
+            case 113: o.fmt = DXGI_FORMAT_R16G16B16A16_FLOAT; break;
+            case 116: o.fmt = DXGI_FORMAT_R32G32B32A32_FLOAT; break;
+            default: return false;
+            }
+        else if (bc == 32)
+            o.fmt = rm == 0xff ? DXGI_FORMAT_R8G8B8A8_UNORM : am ? DXGI_FORMAT_B8G8R8A8_UNORM : DXGI_FORMAT_B8G8R8X8_UNORM;
+        else if (bc == 8)
+            o.fmt = DXGI_FORMAT_R8_UNORM;
+        else
+            return false;
     }
-    bool bl; return o.w && o.h && o.w <= 16384 && o.h <= 16384 && o.mips <= 15 && o.layers <= 2048 && bits(o.fmt, &bl);
+    bool bl;
+    return o.w && o.h && o.w <= 16384 && o.h <= 16384 && o.mips <= 15 && o.layers <= 2048 && bits(o.fmt, &bl);
 }
+
 static std::shared_ptr<GpuRes> picture(const std::vector<BYTE> &b, std::string &why) {
-    Dds d; if (!readDds(b, d)) { why = "it isn't a .dds picture this loader can read"; return nullptr; } bool bl; bits(d.fmt, &bl); if (bl && (d.w % 4 || d.h % 4)) { why = "its width and height have to be multiples of 4"; return nullptr; }
-    D3D12_RESOURCE_DESC rd = { d.volume ? D3D12_RESOURCE_DIMENSION_TEXTURE3D : D3D12_RESOURCE_DIMENSION_TEXTURE2D, 0, d.w, d.h, (UINT16)(d.volume ? d.d : d.layers), (UINT16)d.mips, d.fmt, { 1, 0 } };
-    auto g = std::make_shared<GpuRes>(); g->res = make(rd, D3D12_HEAP_TYPE_DEFAULT); if (!g->res) { why = "the graphics card didn't accept it"; return nullptr; }
-    UINT n = d.mips * d.layers; std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> fp(n); std::vector<UINT> rows(n); std::vector<UINT64> rb(n); UINT64 total = 0; g_dev->GetCopyableFootprints(&rd, 0, n, 0, fp.data(), rows.data(), rb.data(), &total);
-    auto up = make(bufDesc(total), D3D12_HEAP_TYPE_UPLOAD); BYTE *z = 0; if (!up || FAILED(up->Map(0, 0, (void **)&z)) || !begin()) { why = "no memory"; return nullptr; } size_t at = d.data; bool ok = true;
-    for (UINT i = 0; i < n && ok; i++) { size_t row = (size_t)rb[i]; for (UINT k = 0; k < fp[i].Footprint.Depth && ok; k++) for (UINT y = 0; y < rows[i]; y++) { if (at + row > b.size()) { ok = false; break; } memcpy(z + fp[i].Offset + (size_t)fp[i].Footprint.RowPitch * ((size_t)k * rows[i] + y), b.data() + at, row); at += row; }
-        D3D12_TEXTURE_COPY_LOCATION to = { g->res.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX }, from = { up.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT }; to.SubresourceIndex = i; from.PlacedFootprint = fp[i]; if (ok) s_list->CopyTextureRegion(&to, 0, 0, 0, &from, 0); }
-    if (!ok) { s_list->Close(); why = "the file is cut short"; return nullptr; }
-    D3D12_RESOURCE_BARRIER ba = {}; ba.Transition = { g->res.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON }; s_list->ResourceBarrier(1, &ba); if (!submit()) { why = "the upload failed"; return nullptr; }
-    D3D12_SHADER_RESOURCE_VIEW_DESC v = { d.fmt }; v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    if (d.volume) { v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D; v.Texture3D.MipLevels = d.mips; } else if (d.cube && d.layers == 6) { v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE; v.TextureCube.MipLevels = d.mips; } else if (d.layers > 1) { v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY; v.Texture2DArray.MipLevels = d.mips; v.Texture2DArray.ArraySize = d.layers; } else { v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D; v.Texture2D.MipLevels = d.mips; }
-    g->srv = cpuSlot(); g->fmt = d.fmt; if (!g->srv.ptr) { why = "too many pictures"; return nullptr; } g_dev->CreateShaderResourceView(g->res.Get(), &v, g->srv); return g;
+    Dds d;
+    if (!readDds(b, d)) {
+        why = "it isn't a .dds picture this loader can read";
+        return nullptr;
+    }
+    bool bl;
+    bits(d.fmt, &bl);
+    if (bl && (d.w % 4 || d.h % 4)) {
+        why = "its width and height have to be multiples of 4";
+        return nullptr;
+    }
+    D3D12_RESOURCE_DESC rd = { d.volume ? D3D12_RESOURCE_DIMENSION_TEXTURE3D : D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+                               0,
+                               d.w,
+                               d.h,
+                               (UINT16)(d.volume ? d.d : d.layers),
+                               (UINT16)d.mips,
+                               d.fmt,
+                               { 1, 0 } };
+    auto g = std::make_shared<GpuRes>();
+    g->res = make(rd, D3D12_HEAP_TYPE_DEFAULT);
+    if (!g->res) {
+        why = "the graphics card didn't accept it";
+        return nullptr;
+    }
+    UINT n = d.mips * d.layers;
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> fp(n);
+    std::vector<UINT> rows(n);
+    std::vector<UINT64> rb(n);
+    UINT64 total = 0;
+    g_dev->GetCopyableFootprints(&rd, 0, n, 0, fp.data(), rows.data(), rb.data(), &total);
+    auto up = make(bufDesc(total), D3D12_HEAP_TYPE_UPLOAD);
+    BYTE *z = 0;
+    if (!up || FAILED(up->Map(0, 0, (void **)&z)) || !begin()) {
+        why = "no memory";
+        return nullptr;
+    }
+    size_t at = d.data;
+    bool ok = true;
+    for (UINT i = 0; i < n && ok; i++) {
+        size_t row = (size_t)rb[i];
+        for (UINT k = 0; k < fp[i].Footprint.Depth && ok; k++)
+            for (UINT y = 0; y < rows[i]; y++) {
+                if (at + row > b.size()) {
+                    ok = false;
+                    break;
+                }
+                memcpy(z + fp[i].Offset + (size_t)fp[i].Footprint.RowPitch * ((size_t)k * rows[i] + y), b.data() + at, row);
+                at += row;
+            }
+        D3D12_TEXTURE_COPY_LOCATION to = { g->res.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX },
+                                    from = { up.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT };
+        to.SubresourceIndex = i;
+        from.PlacedFootprint = fp[i];
+        if (ok)
+            s_list->CopyTextureRegion(&to, 0, 0, 0, &from, 0);
+    }
+    if (!ok) {
+        s_list->Close();
+        why = "the file is cut short";
+        return nullptr;
+    }
+    D3D12_RESOURCE_BARRIER ba = {};
+    ba.Transition = { g->res.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON };
+    s_list->ResourceBarrier(1, &ba);
+    if (!submit()) {
+        why = "the upload failed";
+        return nullptr;
+    }
+    D3D12_SHADER_RESOURCE_VIEW_DESC v = { d.fmt };
+    v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    if (d.volume) {
+        v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
+        v.Texture3D.MipLevels = d.mips;
+    } else if (d.cube && d.layers == 6) {
+        v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+        v.TextureCube.MipLevels = d.mips;
+    } else if (d.layers > 1) {
+        v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+        v.Texture2DArray.MipLevels = d.mips;
+        v.Texture2DArray.ArraySize = d.layers;
+    } else {
+        v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        v.Texture2D.MipLevels = d.mips;
+    }
+    g->srv = cpuSlot();
+    g->fmt = d.fmt;
+    if (!g->srv.ptr) {
+        why = "too many pictures";
+        return nullptr;
+    }
+    g_dev->CreateShaderResourceView(g->res.Get(), &v, g->srv);
+    return g;
 }
 
 // ---- buffers: meshes, bones and the like ----
 static DXGI_FORMAT formatOf(std::string f) {
-    if (f.compare(0, 12, "dxgi_format_") == 0) f = f.substr(12);
-    static const std::map<std::string, DXGI_FORMAT> M = { { "r32_uint", DXGI_FORMAT_R32_UINT }, { "r16_uint", DXGI_FORMAT_R16_UINT }, { "r32g32b32a32_float", DXGI_FORMAT_R32G32B32A32_FLOAT }, { "r32g32b32a32_uint", DXGI_FORMAT_R32G32B32A32_UINT }, { "r32g32b32a32_sint", DXGI_FORMAT_R32G32B32A32_SINT }, { "r32g32b32_float", DXGI_FORMAT_R32G32B32_FLOAT }, { "r32g32b32_uint", DXGI_FORMAT_R32G32B32_UINT }, { "r32g32_float", DXGI_FORMAT_R32G32_FLOAT }, { "r32g32_uint", DXGI_FORMAT_R32G32_UINT }, { "r32_float", DXGI_FORMAT_R32_FLOAT }, { "r32_sint", DXGI_FORMAT_R32_SINT }, { "r16g16b16a16_float", DXGI_FORMAT_R16G16B16A16_FLOAT }, { "r16g16b16a16_unorm", DXGI_FORMAT_R16G16B16A16_UNORM }, { "r16g16b16a16_snorm", DXGI_FORMAT_R16G16B16A16_SNORM }, { "r16g16b16a16_uint", DXGI_FORMAT_R16G16B16A16_UINT }, { "r16g16_float", DXGI_FORMAT_R16G16_FLOAT }, { "r16g16_unorm", DXGI_FORMAT_R16G16_UNORM }, { "r16g16_uint", DXGI_FORMAT_R16G16_UINT }, { "r16_float", DXGI_FORMAT_R16_FLOAT }, { "r16_unorm", DXGI_FORMAT_R16_UNORM }, { "r8g8b8a8_unorm", DXGI_FORMAT_R8G8B8A8_UNORM }, { "r8g8b8a8_uint", DXGI_FORMAT_R8G8B8A8_UINT }, { "r8g8b8a8_snorm", DXGI_FORMAT_R8G8B8A8_SNORM }, { "r8_unorm", DXGI_FORMAT_R8_UNORM }, { "r8_uint", DXGI_FORMAT_R8_UINT } };
-    auto i = M.find(f); return i == M.end() ? DXGI_FORMAT_UNKNOWN : i->second;
+    if (f.compare(0, 12, "dxgi_format_") == 0)
+        f = f.substr(12);
+    static const std::map<std::string, DXGI_FORMAT> M = { { "r32_uint", DXGI_FORMAT_R32_UINT },
+                                                          { "r16_uint", DXGI_FORMAT_R16_UINT },
+                                                          { "r32g32b32a32_float", DXGI_FORMAT_R32G32B32A32_FLOAT },
+                                                          { "r32g32b32a32_uint", DXGI_FORMAT_R32G32B32A32_UINT },
+                                                          { "r32g32b32a32_sint", DXGI_FORMAT_R32G32B32A32_SINT },
+                                                          { "r32g32b32_float", DXGI_FORMAT_R32G32B32_FLOAT },
+                                                          { "r32g32b32_uint", DXGI_FORMAT_R32G32B32_UINT },
+                                                          { "r32g32_float", DXGI_FORMAT_R32G32_FLOAT },
+                                                          { "r32g32_uint", DXGI_FORMAT_R32G32_UINT },
+                                                          { "r32_float", DXGI_FORMAT_R32_FLOAT },
+                                                          { "r32_sint", DXGI_FORMAT_R32_SINT },
+                                                          { "r16g16b16a16_float", DXGI_FORMAT_R16G16B16A16_FLOAT },
+                                                          { "r16g16b16a16_unorm", DXGI_FORMAT_R16G16B16A16_UNORM },
+                                                          { "r16g16b16a16_snorm", DXGI_FORMAT_R16G16B16A16_SNORM },
+                                                          { "r16g16b16a16_uint", DXGI_FORMAT_R16G16B16A16_UINT },
+                                                          { "r16g16_float", DXGI_FORMAT_R16G16_FLOAT },
+                                                          { "r16g16_unorm", DXGI_FORMAT_R16G16_UNORM },
+                                                          { "r16g16_uint", DXGI_FORMAT_R16G16_UINT },
+                                                          { "r16_float", DXGI_FORMAT_R16_FLOAT },
+                                                          { "r16_unorm", DXGI_FORMAT_R16_UNORM },
+                                                          { "r8g8b8a8_unorm", DXGI_FORMAT_R8G8B8A8_UNORM },
+                                                          { "r8g8b8a8_uint", DXGI_FORMAT_R8G8B8A8_UINT },
+                                                          { "r8g8b8a8_snorm", DXGI_FORMAT_R8G8B8A8_SNORM },
+                                                          { "r8_unorm", DXGI_FORMAT_R8_UNORM },
+                                                          { "r8_uint", DXGI_FORMAT_R8_UINT } };
+    auto i = M.find(f);
+    return i == M.end() ? DXGI_FORMAT_UNKNOWN : i->second;
 }
+
 static std::shared_ptr<GpuRes> buffer(const Resource &r, const std::vector<BYTE> &b, std::string &why) {
-    auto g = std::make_shared<GpuRes>(); g->buffer = true; g->fmt = formatOf(r.format); g->stride = r.stride; bool bl; UINT el = g->fmt ? bits(g->fmt, &bl) / 8 : 0; if (!r.format.empty() && !g->fmt) { why = "its format isn't known here: " + r.format; return nullptr; }
-    u64 n = b.size(); if (!n) n = (u64)r.arraySize * (r.stride ? r.stride : el); if (!n) { why = "it's empty"; return nullptr; } g->size = n;
-    g->res = make(bufDesc((n + 255) & ~255ull, r.rw), D3D12_HEAP_TYPE_DEFAULT); auto up = make(bufDesc(n), D3D12_HEAP_TYPE_UPLOAD); BYTE *z = 0; if (!g->res || !up || FAILED(up->Map(0, 0, (void **)&z)) || !begin()) { why = "no memory"; return nullptr; }
-    if (b.empty()) memset(z, 0, (size_t)n); else memcpy(z, b.data(), (size_t)n); s_list->CopyBufferRegion(g->res.Get(), 0, up.Get(), 0, n); if (!submit()) { why = "the upload failed"; return nullptr; } g->va = g->res->GetGPUVirtualAddress();
-    bool st = r.type.find("structured") != std::string::npos, raw = r.type.find("byteaddress") != std::string::npos; UINT step = raw ? 4 : st || !el ? (r.stride ? r.stride : 4) : el; if (step % 4 && !el) return g;   // a vertex buffer no shader reads directly
-    D3D12_SHADER_RESOURCE_VIEW_DESC v = {}; v.ViewDimension = D3D12_SRV_DIMENSION_BUFFER; v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING; v.Buffer.NumElements = (UINT)(n / step); if (raw) { v.Format = DXGI_FORMAT_R32_TYPELESS; v.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_RAW; } else if (st || !el) v.Buffer.StructureByteStride = step; else v.Format = g->fmt;
-    if (v.Buffer.NumElements && step <= 2048) { g->srv = cpuSlot(); if (g->srv.ptr) g_dev->CreateShaderResourceView(g->res.Get(), &v, g->srv); }
-    if (r.rw) { D3D12_UNORDERED_ACCESS_VIEW_DESC u = {}; u.ViewDimension = D3D12_UAV_DIMENSION_BUFFER; u.Buffer.NumElements = (UINT)(n / step); u.Format = v.Format; u.Buffer.StructureByteStride = v.Buffer.StructureByteStride; if (raw) u.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_RAW; g->uav = cpuSlot(); if (g->uav.ptr) g_dev->CreateUnorderedAccessView(g->res.Get(), 0, &u, g->uav); }
+    auto g = std::make_shared<GpuRes>();
+    g->buffer = true;
+    g->fmt = formatOf(r.format);
+    g->stride = r.stride;
+    bool bl;
+    UINT el = g->fmt ? bits(g->fmt, &bl) / 8 : 0;
+    if (!r.format.empty() && !g->fmt) {
+        why = "its format isn't known here: " + r.format;
+        return nullptr;
+    }
+    u64 n = b.size();
+    if (!n)
+        n = (u64)r.arraySize * (r.stride ? r.stride : el);
+    if (!n) {
+        why = "it's empty";
+        return nullptr;
+    }
+    g->size = n;
+    g->res = make(bufDesc((n + 255) & ~255ull, r.rw), D3D12_HEAP_TYPE_DEFAULT);
+    auto up = make(bufDesc(n), D3D12_HEAP_TYPE_UPLOAD);
+    BYTE *z = 0;
+    if (!g->res || !up || FAILED(up->Map(0, 0, (void **)&z)) || !begin()) {
+        why = "no memory";
+        return nullptr;
+    }
+    if (b.empty())
+        memset(z, 0, (size_t)n);
+    else
+        memcpy(z, b.data(), (size_t)n);
+    s_list->CopyBufferRegion(g->res.Get(), 0, up.Get(), 0, n);
+    if (!submit()) {
+        why = "the upload failed";
+        return nullptr;
+    }
+    g->va = g->res->GetGPUVirtualAddress();
+    bool st = r.type.find("structured") != std::string::npos, raw = r.type.find("byteaddress") != std::string::npos;
+    UINT step = raw ? 4 : st || !el ? (r.stride ? r.stride : 4) : el;
+    if (step % 4 && !el)
+        return g;   // a vertex buffer no shader reads directly
+    D3D12_SHADER_RESOURCE_VIEW_DESC v = {};
+    v.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
+    v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    v.Buffer.NumElements = (UINT)(n / step);
+    if (raw) {
+        v.Format = DXGI_FORMAT_R32_TYPELESS;
+        v.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_RAW;
+    } else if (st || !el)
+        v.Buffer.StructureByteStride = step;
+    else
+        v.Format = g->fmt;
+    if (v.Buffer.NumElements && step <= 2048) {
+        g->srv = cpuSlot();
+        if (g->srv.ptr)
+            g_dev->CreateShaderResourceView(g->res.Get(), &v, g->srv);
+    }
+    if (r.rw) {
+        D3D12_UNORDERED_ACCESS_VIEW_DESC u = {};
+        u.ViewDimension = D3D12_UAV_DIMENSION_BUFFER;
+        u.Buffer.NumElements = (UINT)(n / step);
+        u.Format = v.Format;
+        u.Buffer.StructureByteStride = v.Buffer.StructureByteStride;
+        if (raw)
+            u.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_RAW;
+        g->uav = cpuSlot();
+        if (g->uav.ptr)
+            g_dev->CreateUnorderedAccessView(g->res.Get(), 0, &u, g->uav);
+    }
     return g;
 }
+
 static std::map<std::string, std::weak_ptr<GpuRes>> s_known;   // files that didn't change are kept over a reload (this thread only)
+
 void wantResource(Resource *r, std::shared_ptr<Mods> keep) {
-    int z = 0; if (!r->state.compare_exchange_strong(z, 1)) return;
+    int z = 0;
+    if (!r->state.compare_exchange_strong(z, 1))
+        return;
     inBackground([r, keep] {
-        std::string why, id = narrow(r->file) + "|" + r->type + "|" + r->format + "|" + std::to_string(r->stride) + "|" + std::to_string(fileTime(r->file)); if (!r->file.empty() && !r->rw) { auto i = s_known.find(id); if (i != s_known.end()) if (auto g = i->second.lock()) { r->gpu = g; r->state = 2; return; } }
-        std::vector<BYTE> b; std::shared_ptr<GpuRes> g; bool pic = r->type.empty() || r->type.find("texture") != std::string::npos;
-        if (r->file.empty() && pic) why = "it has no file"; else if (!r->file.empty() && !readFile(r->file, b)) why = "its file can't be read: " + narrow(r->file); else g = pic && r->format.empty() && !r->stride ? picture(b, why) : buffer(*r, b, why);
-        if (!g) { say("[%s] not loaded: %s", r->name.c_str(), why.c_str()); r->state = 3; return; } if (!r->file.empty() && !r->rw) s_known[id] = g; r->gpu = g; r->state = 2; if (g_debug) say("[%s] loaded", r->name.c_str());
+        std::string why, id = narrow(r->file) + "|" + r->type + "|" + r->format + "|" + std::to_string(r->stride) + "|" + std::to_string(fileTime(r->file));
+        if (!r->file.empty() && !r->rw) {
+            auto i = s_known.find(id);
+            if (i != s_known.end())
+                if (auto g = i->second.lock()) {
+                    r->gpu = g;
+                    r->state = 2;
+                    return;
+                }
+        }
+        std::vector<BYTE> b;
+        std::shared_ptr<GpuRes> g;
+        bool pic = r->type.empty() || r->type.find("texture") != std::string::npos;
+        if (r->file.empty() && pic)
+            why = "it has no file";
+        else if (!r->file.empty() && !readFile(r->file, b))
+            why = "its file can't be read: " + narrow(r->file);
+        else
+            g = pic && r->format.empty() && !r->stride ? picture(b, why) : buffer(*r, b, why);
+        if (!g) {
+            say("[%s] not loaded: %s", r->name.c_str(), why.c_str());
+            r->state = 3;
+            return;
+        }
+        if (!r->file.empty() && !r->rw)
+            s_known[id] = g;
+        r->gpu = g;
+        r->state = 2;
+        if (g_debug)
+            say("[%s] loaded", r->name.c_str());
     });
 }
 
 // ---- custom shaders (.hlsl), with 3DMigoto's .bin files next to them as a cache ----
 static bool compile(const std::wstring &file, const char *model, const char *macro, std::vector<BYTE> &out) {
-    size_t dot = file.find_last_of(L'.'); std::wstring bin = file.substr(0, dot) + L"." + widen(model) + L".8000.bin"; u64 t = fileTime(file); if (!t) { say("shader file missing: %s", narrow(file).c_str()); return false; }
-    if (fileTime(bin) == t && readFile(bin, out) && out.size() > 32 && !memcmp(out.data(), "DXBC", 4)) return true;
-    static auto fn = (pD3DCompile)GetProcAddress(systemDll(L"d3dcompiler_47.dll"), "D3DCompile"); std::vector<BYTE> src; if (!fn || !readFile(file, src)) return false;
-    D3D_SHADER_MACRO m[2] = { { macro, "" }, {} }; ComPtr<ID3DBlob> b, e; std::string name = narrow(file); HRESULT hr = fn(src.data(), src.size(), name.c_str(), m, D3D_COMPILE_STANDARD_FILE_INCLUDE, "main", model, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &b, &e);
-    if (FAILED(hr)) { say("shader error in %s: %.900s", name.c_str(), e ? (char *)e->GetBufferPointer() : "?"); return false; }
-    out.assign((BYTE *)b->GetBufferPointer(), (BYTE *)b->GetBufferPointer() + b->GetBufferSize()); HANDLE h = CreateFileW(bin.c_str(), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0); if (h != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(h, out.data(), (DWORD)out.size(), &w, 0); FILETIME ft = { (DWORD)t, (DWORD)(t >> 32) }; SetFileTime(h, 0, 0, &ft); CloseHandle(h); } return true;
+    size_t dot = file.find_last_of(L'.');
+    std::wstring bin = file.substr(0, dot) + L"." + widen(model) + L".8000.bin";
+    u64 t = fileTime(file);
+    if (!t) {
+        say("shader file missing: %s", narrow(file).c_str());
+        return false;
+    }
+    if (fileTime(bin) == t && readFile(bin, out) && out.size() > 32 && !memcmp(out.data(), "DXBC", 4))
+        return true;
+    static auto fn = (pD3DCompile)GetProcAddress(systemDll(L"d3dcompiler_47.dll"), "D3DCompile");
+    std::vector<BYTE> src;
+    if (!fn || !readFile(file, src))
+        return false;
+    D3D_SHADER_MACRO m[2] = { { macro, "" }, {} };
+    ComPtr<ID3DBlob> b, e;
+    std::string name = narrow(file);
+    HRESULT hr = fn(src.data(), src.size(), name.c_str(), m, D3D_COMPILE_STANDARD_FILE_INCLUDE, "main", model, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &b, &e);
+    if (FAILED(hr)) {
+        say("shader error in %s: %.900s", name.c_str(), e ? (char *)e->GetBufferPointer() : "?");
+        return false;
+    }
+    out.assign((BYTE *)b->GetBufferPointer(), (BYTE *)b->GetBufferPointer() + b->GetBufferSize());
+    HANDLE h = CreateFileW(bin.c_str(), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
+    if (h != INVALID_HANDLE_VALUE) {
+        DWORD w;
+        WriteFile(h, out.data(), (DWORD)out.size(), &w, 0);
+        FILETIME ft = { (DWORD)t, (DWORD)(t >> 32) };
+        SetFileTime(h, 0, 0, &ft);
+        CloseHandle(h);
+    }
+    return true;
 }
+
 void wantShader(Shader *s, std::shared_ptr<Mods> keep) {
-    int z = 0; if (!s->state.compare_exchange_strong(z, 1)) return;
+    int z = 0;
+    if (!s->state.compare_exchange_strong(z, 1))
+        return;
     inBackground([s, keep] {
-        auto g = std::make_shared<GpuShader>(); bool ok = true; std::vector<BYTE> cs;
-        if (!s->cs.empty()) { ok = compile(s->cs, "cs_5_0", "COMPUTE_SHADER", cs); if (ok) { D3D12_COMPUTE_PIPELINE_STATE_DESC d = {}; d.pRootSignature = g_shaderRoot.Get(); d.CS = { cs.data(), cs.size() }; ok = SUCCEEDED(g_dev->CreateComputePipelineState(&d, IID_PPV_ARGS(&g->compute))); } }
-        if (ok && !s->vs.empty()) ok = compile(s->vs, "vs_5_0", "VERTEX_SHADER", g->vs); if (ok && !s->ps.empty()) ok = compile(s->ps, "ps_5_0", "PIXEL_SHADER", g->ps);
-        if (!ok) { say("[%s] can't be used", s->name.c_str()); s->state = 3; return; } s->gpu = g; s->state = 2;
+        auto g = std::make_shared<GpuShader>();
+        bool ok = true;
+        std::vector<BYTE> cs;
+        if (!s->cs.empty()) {
+            ok = compile(s->cs, "cs_5_0", "COMPUTE_SHADER", cs);
+            if (ok) {
+                D3D12_COMPUTE_PIPELINE_STATE_DESC d = {};
+                d.pRootSignature = g_shaderRoot.Get();
+                d.CS = { cs.data(), cs.size() };
+                ok = SUCCEEDED(g_dev->CreateComputePipelineState(&d, IID_PPV_ARGS(&g->compute)));
+            }
+        }
+        if (ok && !s->vs.empty())
+            ok = compile(s->vs, "vs_5_0", "VERTEX_SHADER", g->vs);
+        if (ok && !s->ps.empty())
+            ok = compile(s->ps, "ps_5_0", "PIXEL_SHADER", g->ps);
+        if (!ok) {
+            say("[%s] can't be used", s->name.c_str());
+            s->state = 3;
+            return;
+        }
+        s->gpu = g;
+        s->state = 2;
     });
 }
-static D3D12_BLEND blendOf(const std::string &w) { static const std::map<std::string, D3D12_BLEND> M = { { "zero", D3D12_BLEND_ZERO }, { "one", D3D12_BLEND_ONE }, { "src_color", D3D12_BLEND_SRC_COLOR }, { "inv_src_color", D3D12_BLEND_INV_SRC_COLOR }, { "src_alpha", D3D12_BLEND_SRC_ALPHA }, { "inv_src_alpha", D3D12_BLEND_INV_SRC_ALPHA }, { "dest_alpha", D3D12_BLEND_DEST_ALPHA }, { "inv_dest_alpha", D3D12_BLEND_INV_DEST_ALPHA }, { "dest_color", D3D12_BLEND_DEST_COLOR }, { "inv_dest_color", D3D12_BLEND_INV_DEST_COLOR } }; auto i = M.find(w); return i == M.end() ? D3D12_BLEND_ONE : i->second; }
+
+static D3D12_BLEND blendOf(const std::string &w) {
+    static const std::map<std::string, D3D12_BLEND> M = { { "zero", D3D12_BLEND_ZERO },
+                                                          { "one", D3D12_BLEND_ONE },
+                                                          { "src_color", D3D12_BLEND_SRC_COLOR },
+                                                          { "inv_src_color", D3D12_BLEND_INV_SRC_COLOR },
+                                                          { "src_alpha", D3D12_BLEND_SRC_ALPHA },
+                                                          { "inv_src_alpha", D3D12_BLEND_INV_SRC_ALPHA },
+                                                          { "dest_alpha", D3D12_BLEND_DEST_ALPHA },
+                                                          { "inv_dest_alpha", D3D12_BLEND_INV_DEST_ALPHA },
+                                                          { "dest_color", D3D12_BLEND_DEST_COLOR },
+                                                          { "inv_dest_color", D3D12_BLEND_INV_DEST_COLOR } };
+    auto i = M.find(w);
+    return i == M.end() ? D3D12_BLEND_ONE : i->second;
+}
+
 ID3D12PipelineState *drawPipeline(Shader *s, GpuShader *g, DXGI_FORMAT target) {
-    std::lock_guard<std::mutex> l(g->m); auto &p = g->draw[target]; if (p || g->vs.empty() || g->ps.empty()) return p.Get();
-    D3D12_GRAPHICS_PIPELINE_STATE_DESC d = {}; d.pRootSignature = g_shaderRoot.Get(); d.VS = { g->vs.data(), g->vs.size() }; d.PS = { g->ps.data(), g->ps.size() }; d.SampleMask = ~0u; d.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID; d.RasterizerState.CullMode = s->cull == "back" ? D3D12_CULL_MODE_BACK : s->cull == "front" ? D3D12_CULL_MODE_FRONT : D3D12_CULL_MODE_NONE;
-    auto &b = d.BlendState.RenderTarget[0]; b.RenderTargetWriteMask = 15; char o[32] = {}, x[32] = {}, y[32] = {}; if (sscanf_s(s->blend.c_str(), "%31s %31s %31s", o, 32, x, 32, y, 32) == 3) { b.BlendEnable = TRUE; b.SrcBlend = blendOf(x); b.DestBlend = blendOf(y); b.BlendOp = b.BlendOpAlpha = D3D12_BLEND_OP_ADD; b.SrcBlendAlpha = D3D12_BLEND_ONE; b.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA; }
-    d.PrimitiveTopologyType = s->topology.find("line") == 0 ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE : s->topology.find("point") == 0 ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT : D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE; d.NumRenderTargets = 1; d.RTVFormats[0] = target; d.SampleDesc.Count = 1;
-    if (FAILED(g_dev->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&p)))) say("[%s] the graphics card didn't accept its shaders", s->name.c_str()); return p.Get();
+    std::lock_guard<std::mutex> l(g->m);
+    auto &p = g->draw[target];
+    if (p || g->vs.empty() || g->ps.empty())
+        return p.Get();
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC d = {};
+    d.pRootSignature = g_shaderRoot.Get();
+    d.VS = { g->vs.data(), g->vs.size() };
+    d.PS = { g->ps.data(), g->ps.size() };
+    d.SampleMask = ~0u;
+    d.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    d.RasterizerState.CullMode = s->cull == "back" ? D3D12_CULL_MODE_BACK : s->cull == "front" ? D3D12_CULL_MODE_FRONT : D3D12_CULL_MODE_NONE;
+    auto &b = d.BlendState.RenderTarget[0];
+    b.RenderTargetWriteMask = 15;
+    char o[32] = {}, x[32] = {}, y[32] = {};
+    if (sscanf_s(s->blend.c_str(), "%31s %31s %31s", o, 32, x, 32, y, 32) == 3) {
+        b.BlendEnable = TRUE;
+        b.SrcBlend = blendOf(x);
+        b.DestBlend = blendOf(y);
+        b.BlendOp = b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+        b.SrcBlendAlpha = D3D12_BLEND_ONE;
+        b.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+    }
+    d.PrimitiveTopologyType = s->topology.find("line") == 0    ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE
+                              : s->topology.find("point") == 0 ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT
+                                                               : D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    d.NumRenderTargets = 1;
+    d.RTVFormats[0] = target;
+    d.SampleDesc.Count = 1;
+    if (FAILED(g_dev->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&p))))
+        say("[%s] the graphics card didn't accept its shaders", s->name.c_str());
+    return p.Get();
 }

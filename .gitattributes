@@ -1,0 +1,9 @@
+# the Blender script inside the app and the test mods depend on their line endings
+*.cs text eol=lf
+*.cpp text eol=lf
+*.h text eol=lf
+*.inl text eol=lf
+*.py text eol=lf
+*.bat text eol=crlf
+loader/tests/mods/** -text
+loader/minhook/** -text

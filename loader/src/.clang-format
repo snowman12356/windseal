@@ -1,0 +1,17 @@
+BasedOnStyle: LLVM
+IndentWidth: 4
+AccessModifierOffset: -4
+ColumnLimit: 160
+AllowShortFunctionsOnASingleLine: All
+AllowShortBlocksOnASingleLine: Never
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortLambdasOnASingleLine: Inline
+AllowShortCaseLabelsOnASingleLine: true
+SeparateDefinitionBlocks: Always
+SortIncludes: Never
+AlignTrailingComments: false
+SpacesBeforeTrailingComments: 3
+Cpp11BracedListStyle: false
+IndentCaseLabels: false
+BinPackArguments: true

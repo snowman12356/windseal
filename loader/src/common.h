@@ -19,7 +19,7 @@ typedef unsigned long long u64;
 
 extern std::wstring g_gameDir, g_modsDir;   // no slash at the end
 extern bool g_debug;
-extern std::atomic<bool> g_off;             // something went wrong: the game runs on without mods
+extern std::atomic<bool> g_off;   // something went wrong: the game runs on without mods
 void say(const char *f, ...);
 void sayOnce(const std::string &key, const char *f, ...);   // the same thing only once
 
@@ -29,10 +29,10 @@ std::string lower(std::string s);
 std::string trim(const std::string &s);
 std::string textOf(const std::vector<BYTE> &b);   // a text file in any format, as UTF-8
 bool readFile(const std::wstring &path, std::vector<BYTE> &out);
-HMODULE systemDll(const wchar_t *name);        // Windows' own, never a file of that name in the game folder
-u64 fileTime(const std::wstring &path);     // 0 = not there
+HMODULE systemDll(const wchar_t *name);   // Windows' own, never a file of that name in the game folder
+u64 fileTime(const std::wstring &path);   // 0 = not there
 
-u64 shaderHash(const void *p, size_t n);                    // 3DMigoto's: 64-bit FNV-1 that starts at 0
+u64 shaderHash(const void *p, size_t n);   // 3DMigoto's: 64-bit FNV-1 that starts at 0
 UINT crc32c(UINT crc, const void *p, size_t n);
-UINT crc32cStream(UINT crc, const void *p, size_t n);       // for upload memory, which is slow to read the normal way
-UINT crc32cJoin(UINT a, UINT b, u64 lenB);                  // crc of A followed by B
+UINT crc32cStream(UINT crc, const void *p, size_t n);   // for upload memory, which is slow to read the normal way
+UINT crc32cJoin(UINT a, UINT b, u64 lenB);   // crc of A followed by B

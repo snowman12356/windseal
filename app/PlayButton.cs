@@ -8,20 +8,60 @@ public class PlayButton : Control {
     public bool Quiet;   // the smaller second button: ink, one thin gold frame, no ornament
 
     public PlayButton(string text, Action click) {
-        Text = text; Cursor = Cursors.Hand; TabStop = true;
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable | ControlStyles.SupportsTransparentBackColor, true);
+        Text = text;
+        Cursor = Cursors.Hand;
+        TabStop = true;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable | ControlStyles.SupportsTransparentBackColor,
+            true);
         BackColor = Color.Transparent;
         Click += (_, _) => click();
     }
 
-    protected override void OnMouseEnter(EventArgs e) { over = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { over = down = false; Invalidate(); base.OnMouseLeave(e); }
-    protected override void OnMouseDown(MouseEventArgs e) { down = true; Focus(); Invalidate(); base.OnMouseDown(e); }
-    protected override void OnMouseUp(MouseEventArgs e) { down = false; Invalidate(); base.OnMouseUp(e); }
-    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
-    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
-    protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
-    protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode is Keys.Enter or Keys.Space) OnClick(EventArgs.Empty); base.OnKeyDown(e); }
+    protected override void OnMouseEnter(EventArgs e) {
+        over = true;
+        Invalidate();
+        base.OnMouseEnter(e);
+    }
+
+    protected override void OnMouseLeave(EventArgs e) {
+        over = down = false;
+        Invalidate();
+        base.OnMouseLeave(e);
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e) {
+        down = true;
+        Focus();
+        Invalidate();
+        base.OnMouseDown(e);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e) {
+        down = false;
+        Invalidate();
+        base.OnMouseUp(e);
+    }
+
+    protected override void OnGotFocus(EventArgs e) {
+        Invalidate();
+        base.OnGotFocus(e);
+    }
+
+    protected override void OnLostFocus(EventArgs e) {
+        Invalidate();
+        base.OnLostFocus(e);
+    }
+
+    protected override void OnEnabledChanged(EventArgs e) {
+        Invalidate();
+        base.OnEnabledChanged(e);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e) {
+        if (e.KeyCode is Keys.Enter or Keys.Space)
+            OnClick(EventArgs.Empty);
+        base.OnKeyDown(e);
+    }
 
     // a rectangle with its corners cut inwards
     internal static GraphicsPath Frame(RectangleF r, float c) {
@@ -52,7 +92,10 @@ public class PlayButton : Control {
         var r = new RectangleF(k, k, Width - 2 * k, Height - 2 * k);
         using (var path = Frame(r, 9 * k))
         using (var fill = new SolidBrush(lit ? Color.FromArgb(52, 44, 32) : Ui.Card))
-        using (var edge = new Pen(Color.FromArgb(Enabled ? 230 : 150, Ui.Hot), 1.3f * k)) { g.FillPath(fill, path); g.DrawPath(edge, path); }
+        using (var edge = new Pen(Color.FromArgb(Enabled ? 230 : 150, Ui.Hot), 1.3f * k)) {
+            g.FillPath(fill, path);
+            g.DrawPath(edge, path);
+        }
         using var font = new Font(Ui.Serif, 12.5f * Math.Clamp(Height / (46 * k), 1, 1.5f));
         using var ink = new SolidBrush(Enabled ? Ui.Fg : Color.FromArgb(196, 188, 170));
         using var centre = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
@@ -60,19 +103,28 @@ public class PlayButton : Control {
     }
 
     protected override void OnPaint(PaintEventArgs e) {
-        var g = e.Graphics; float k = DeviceDpi / 96f;
+        var g = e.Graphics;
+        float k = DeviceDpi / 96f;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
         bool lit = Enabled && (over || Focused);
-        if (Quiet) { PaintQuiet(g, k, lit); return; }
+        if (Quiet) {
+            PaintQuiet(g, k, lit);
+            return;
+        }
         var gold = Enabled ? Ui.Hot : Color.FromArgb(120, Ui.Dim);
         var r = new RectangleF(1.5f * k, 1.5f * k, Width - 3 * k, Height - 3 * k);
 
         using (var path = Frame(r, 12 * k))
-        using (var fill = new LinearGradientBrush(r, Enabled ? (lit ? Color.FromArgb(196, 62, 46) : Ui.Cinnabar) : Color.FromArgb(70, 46, 44), Enabled ? Color.FromArgb(96, 24, 20) : Color.FromArgb(40, 30, 30), down ? 270f : 90f))
-        using (var edge = new Pen(gold, 1.8f * k)) { g.FillPath(fill, path); g.DrawPath(edge, path); }
+        using (var fill = new LinearGradientBrush(r, Enabled ? (lit ? Color.FromArgb(196, 62, 46) : Ui.Cinnabar) : Color.FromArgb(70, 46, 44), Enabled
+            ? Color.FromArgb(96, 24, 20) : Color.FromArgb(40, 30, 30), down ? 270f : 90f))
+        using (var edge = new Pen(gold, 1.8f * k)) {
+            g.FillPath(fill, path);
+            g.DrawPath(edge, path);
+        }
         using (var path = Frame(RectangleF.Inflate(r, -5 * k, -5 * k), 9 * k))
-        using (var thin = new Pen(Color.FromArgb(lit ? 190 : 105, gold), k)) g.DrawPath(thin, path);
+        using (var thin = new Pen(Color.FromArgb(lit ? 190 : 105, gold), k))
+            g.DrawPath(thin, path);
 
         float mid = Height / 2f;
         using (var mark = new SolidBrush(gold))
