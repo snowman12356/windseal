@@ -18,7 +18,8 @@ public static class Shapes2D {
 // The lettering for the menu and the page titles: ZCOOL XiaoWei, packed inside the program. Without it the usual serif is used.
 public static class TitleFont {
     [System.Runtime.InteropServices.DllImport("gdi32")] static extern nint AddFontMemResourceEx(nint data, int size, nint none, ref int count);
-    static readonly PrivateFontCollection own = new(); static readonly FontFamily family = Load();
+    static readonly PrivateFontCollection own = new();
+    static readonly FontFamily family = Load();
 
     static FontFamily Load() {
         using var s = typeof(TitleFont).Assembly.GetManifestResourceStream("ZCOOLXiaoWei-Regular.ttf");

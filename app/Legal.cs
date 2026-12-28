@@ -19,10 +19,12 @@ public class LegalWindow : Form {
         Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, BackColor = Ui.Card,
         ForeColor = Ui.Fg, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 10f), HideSelection = true
     };
+
     public readonly ComboBox Pick = new() {
         DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Ui.Card, ForeColor = Ui.Fg,
         Dock = DockStyle.Top
     };
+
     public string Words => box.Text;
 
     public LegalWindow(int page = 0) {
@@ -51,6 +53,7 @@ public class LegalWindow : Form {
 
 public partial class MainForm {
     Label loaderCredit;
+
     // the number is read from the loader itself, so it changes when the loader is updated
     static string LoaderCredit(string v) =>
         "With its own mod loader" + (v == "" ? "" : " " + v)

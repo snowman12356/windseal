@@ -7,19 +7,32 @@ namespace WwmTool;
 // a mesh exactly as the game had it: vertex format, raw vertex data, indices, and the index ranges it's drawn in
 public class GameMesh {
     public class Attr {
-        public string Sem; public int Idx, Fmt, Slot, Off, Rate;
+        public string Sem;
+        public int Idx, Fmt, Slot, Off, Rate;
     }
 
     public class Sl {
-        public int Slot, Stride; public byte[] Data;
+        public int Slot, Stride;
+        public byte[] Data;
     }
 
     public class Rg {
         public int Count, First, Base;
     }
 
-    public string Id; public List<Attr> Els = new(); public List<Sl> Slots = new(); public List<Rg> Ranges = new(); public float[] B0; public bool Moving; public uint[] Index; public int Count,
-        Base; /* already added to Index */ public List<Rg> AllRanges = new();
+    public string Id;
+    public List<Attr> Els = new();
+    public List<Sl> Slots = new();
+    public List<Rg> Ranges = new();
+    public float[] B0;
+    public bool Moving;
+    public uint[] Index;
+
+    public int Count,
+        Base;
+
+    /* already added to Index */
+    public List<Rg> AllRanges = new();
 
     public static GameMesh Load(string f, string id) {
         using var r = new BinaryReader(new MemoryStream(File.ReadAllBytes(f)));
@@ -89,16 +102,21 @@ public class GameMesh {
         return m;
     }
 
-    public Attr El(string s, int i = 0) => Els.FirstOrDefault(e => e.Sem == s && e.Idx == i && e.Rate == 0); Sl SlotOf(Attr e) =>
-        Slots.FirstOrDefault(s => s.Slot == e.Slot);
+    public Attr El(string s, int i = 0) => Els.FirstOrDefault(e => e.Sem == s && e.Idx == i && e.Rate == 0);
+
+    Sl SlotOf(Attr e) => Slots.FirstOrDefault(s => s.Slot == e.Slot);
 
     public Vector4 Get(Attr e, int v) {
         var s = SlotOf(e);
         return Fmt.Read(s.Data, v * s.Stride + e.Off, e.Fmt);
     }
 
-    int Mode => B0 == null ? 0 : (int)(B0[80] + .01f); Vector3 Lo => new(B0[72], B0[73], B0[74]); Vector3 Hi => new(B0[76], B0[77], B0[78]); bool UvWide =>
-        B0 != null && (int)(B0[81] + .01f) >= 1;
+    int Mode => B0 == null ? 0 : (int)(B0[80] + .01f);
+    Vector3 Lo => new(B0[72], B0[73], B0[74]);
+    Vector3 Hi => new(B0[76], B0[77], B0[78]);
+
+    bool UvWide => B0 != null && (int)(B0[81] + .01f) >= 1;
+
     // the same unpacking the game's vertex shader does
     bool Packed(Vector4 p) => Mode is 1 or 2 && Math.Abs(p.W - 255) > .001f;
 
@@ -149,20 +167,26 @@ public class GameMesh {
     }
 
     Vector4 PackUv(Vector2 u) => AnyPacked && UvWide ? new((u.X + .5f) / 2, (u.Y + .5f) / 2, 0, 0) : new(u, 0, 0);
-    static bool Un(Attr e) => e.Fmt is 28 or 87 or 24 or 11 or 35; public Vector3 Dir(Attr e, int v) {
+    static bool Un(Attr e) => e.Fmt is 28 or 87 or 24 or 11 or 35;
+
+    public Vector3 Dir(Attr e, int v) {
 
         var p = Get(e, v);
         var d = new Vector3(p.X, p.Y, p.Z);
         return Un(e) ? d * 2 - Vector3.One : d;
     }
 
-    static Vector4 PackDir(Attr e, Vector3 d, float w) => Un(e) ? new((d + Vector3.One) / 2, w) : new(d, w); static Vector3 N(Vector3 v) {
+    static Vector4 PackDir(Attr e, Vector3 d, float w) => Un(e) ? new((d + Vector3.One) / 2, w) : new(d, w);
+
+    static Vector3 N(Vector3 v) {
 
         float l = v.Length();
         return l > 1e-8f ? v / l : Vector3.UnitY;
     }
 
-    public bool Skinned => El("BLENDINDICES") != null && El("BLENDWEIGHT") != null; public (int[] j, float[] w) Skin(int v) {
+    public bool Skinned => El("BLENDINDICES") != null && El("BLENDWEIGHT") != null;
+
+    public (int[] j, float[] w) Skin(int v) {
 
         var a = Get(El("BLENDINDICES"), v);
         var b = Get(El("BLENDWEIGHT"), v);
@@ -395,8 +419,14 @@ public class GameMesh {
 
     // ---------- in: a mesh from an edited .glb, written in the original's vertex format
     public class Edited {
-        public string Id; public List<(int part, uint[] ix)> Parts = new(); public List<Vector3> P = new(), Nn = new(); public List<Vector2> U0 = new(),
-            U1 = new(); public List<(int[] j, float[] w)> S = new();
+        public string Id;
+        public List<(int part, uint[] ix)> Parts = new();
+        public List<Vector3> P = new(), Nn = new();
+
+        public List<Vector2> U0 = new(),
+            U1 = new();
+
+        public List<(int[] j, float[] w)> S = new();
     }
 
     public static List<Edited> ReadGlb(string file) {
@@ -767,6 +797,7 @@ public static class Fmt {
             61 or 62 => 1,
             _ => throw new Exception("Vertex format " + f + " isn't supported yet.")
         };
+
     public static int Parts(int f) =>
         f switch {
             6 or 7 or 8 => 3,
@@ -774,7 +805,9 @@ public static class Fmt {
             41 or 42 or 54 or 56 or 57 or 61 or 62 => 1,
             _ => 4
         };
-    static float H(byte[] b, int o) => (float)BitConverter.ToHalf(b, o); static float S(int v, float m) => Math.Max(-1, v / m);
+
+    static float H(byte[] b, int o) => (float)BitConverter.ToHalf(b, o);
+    static float S(int v, float m) => Math.Max(-1, v / m);
 
     public static Vector4 Read(byte[] b, int o, int f) {
         float F(int i) => BitConverter.ToSingle(b, o + 4 * i);
@@ -884,7 +917,11 @@ public static class Fmt {
 
 // nearest original point; among points in the same place, the one with the closest UV
 sealed class Tree {
-    readonly Vector3[] p; readonly Vector2[] u; readonly int[] ix; public Tree(Vector3[] pts, Vector2[] uv) {
+    readonly Vector3[] p;
+    readonly Vector2[] u;
+    readonly int[] ix;
+
+    public Tree(Vector3[] pts, Vector2[] uv) {
 
         p = pts;
         u = uv;
@@ -894,7 +931,9 @@ sealed class Tree {
         Split(0, ix.Length, 0);
     }
 
-    static float A(Vector3 v, int a) => a == 0 ? v.X : a == 1 ? v.Y : v.Z; void Split(int lo, int hi, int a) {
+    static float A(Vector3 v, int a) => a == 0 ? v.X : a == 1 ? v.Y : v.Z;
+
+    void Split(int lo, int hi, int a) {
 
         if (hi - lo < 9)
             return;

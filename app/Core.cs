@@ -10,18 +10,36 @@ using System.Text.RegularExpressions;
 namespace WwmTool;
 
 public class Settings {
-    public string Win64r { get; set; } = ""; public string ModsDir { get; set; } = ""; public string LastBuild { get; set; } = ""; public Dictionary<string,
-        string> Names {
-        get; set;
-    } = new(); public string TexturesDir { get; set; } = ""; public string BackupsDir { get; set; } = ""; public string RemovedDir { get; set; } = ""; public string LibraryDir { get; set; } = ""; public string Paint { get; set; } = ""; public string Blender { get; set; } = ""; public string RunBefore { get; set; } = ""; public string RunAfter { get; set; } = ""; public List<string> Removals { get; set; } = new(); public List<string> Order { get; set; } = new(); public bool Warned {
+    public string Win64r { get; set; } = "";
+    public string ModsDir { get; set; } = "";
+    public string LastBuild { get; set; } = "";
 
-        get; set;
-    }
+    public Dictionary<string, string> Names { get; set; } = new();
 
-    string Or(string v, string d) => v == "" ? Path.Combine(Home, d) : v; public string Textures => Or(TexturesDir, "Textures"); public string Backup =>
-        Or(BackupsDir, "Backups"); public string Removed => Or(RemovedDir, "Removed mods"); public string Library =>
-        Or(LibraryDir, "Library"); public string Previews => Path.Combine(Home, "Previews");
-    public static string Home = AppContext.BaseDirectory; static string File_ => Path.Combine(Home, "settings.json");
+    public string TexturesDir { get; set; } = "";
+    public string BackupsDir { get; set; } = "";
+    public string RemovedDir { get; set; } = "";
+    public string LibraryDir { get; set; } = "";
+    public string Paint { get; set; } = "";
+    public string Blender { get; set; } = "";
+    public string RunBefore { get; set; } = "";
+    public string RunAfter { get; set; } = "";
+    public List<string> Removals { get; set; } = new();
+    public List<string> Order { get; set; } = new();
+    public bool Warned { get; set; }
+
+    string Or(string v, string d) => v == "" ? Path.Combine(Home, d) : v;
+    public string Textures => Or(TexturesDir, "Textures");
+
+    public string Backup => Or(BackupsDir, "Backups");
+
+    public string Removed => Or(RemovedDir, "Removed mods");
+
+    public string Library => Or(LibraryDir, "Library");
+
+    public string Previews => Path.Combine(Home, "Previews");
+    public static string Home = AppContext.BaseDirectory;
+    static string File_ => Path.Combine(Home, "settings.json");
     public string Label(uint m) => Names.TryGetValue(m.ToString("x8"), out var n) ? n : m.ToString("x8");
 
     public static Settings Load() {
@@ -77,8 +95,10 @@ public static class Game {
         return null;
     }
 
-    static readonly bool pretendClosed = Environment.GetEnvironmentVariable("WWMTOOL_TEST_CLOSED") == "1"; public static bool Running =>
-        !pretendClosed && Process.GetProcessesByName("wwm").Length > 0;
+    static readonly bool pretendClosed = Environment.GetEnvironmentVariable("WWMTOOL_TEST_CLOSED") == "1";
+
+    public static bool Running => !pretendClosed && Process.GetProcessesByName("wwm").Length > 0;
+
     public static bool LoaderOn(string w) => File.Exists(Path.Combine(w, "dxgi.dll"));
     public static bool LoaderKnown(string w) => IsLoader(Path.Combine(w, LoaderOn(w) ? "dxgi.dll" : "dxgi.dll.off"));
 
@@ -221,15 +241,26 @@ public static class Game {
 }
 
 public class Mod {
-    public string Dir, Name, Group = ""; public bool On; public List<string> Keys = new(),
-        RawKeys = new(); public List<uint> Meshes = new(); public string[] AllInis => Directory.GetFiles(Dir, "*.ini", SearchOption.AllDirectories);
+    public string Dir, Name, Group = "";
+    public bool On;
+
+    public List<string> Keys = new(),
+        RawKeys = new();
+
+    public List<uint> Meshes = new();
+    public string[] AllInis => Directory.GetFiles(Dir, "*.ini", SearchOption.AllDirectories);
     // the ones the game reads: the loader skips every file and folder whose name starts with DISABLED
     public string[] Inis => AllInis.Where(f => !Path.GetRelativePath(Dir, f).Split('\\').Any(Mods.IsOff)).ToArray();
 }
 
 public static class Mods {
-    const string Off = "DISABLED_"; public static string Root(Settings s) =>
-        Path.Combine(s.ModsDir, "Mods"); public static Func<bool> CanReload = () => false; public static void Ready() {
+    const string Off = "DISABLED_";
+
+    public static string Root(Settings s) => Path.Combine(s.ModsDir, "Mods");
+
+    public static Func<bool> CanReload = () => false;
+
+    public static void Ready() {
 
         if (Game.Running && !CanReload())
             throw new Exception("Close the game first, then try again.");
@@ -246,7 +277,9 @@ public static class Mods {
     }
 
     // the tool writes DISABLED_, but the loader goes by DISABLED alone, and other tools write "DISABLED Hat" or "DISABLEDHat"
-    public static bool IsOff(string n) => n.StartsWith("DISABLED", StringComparison.OrdinalIgnoreCase); public static string Bare(string n) =>
+    public static bool IsOff(string n) => n.StartsWith("DISABLED", StringComparison.OrdinalIgnoreCase);
+
+    public static string Bare(string n) =>
         IsOff(n) && (n.StartsWith(Off, StringComparison.OrdinalIgnoreCase) ? n[9..].TrimStart(' ') : n[8..].TrimStart('-', ' ')) is { Length: > 0 } b ? b : n;
 
     public static List<Mod> List(Settings s) {
@@ -332,8 +365,10 @@ public static class Mods {
     }
 
     public static List<string> Groups(Settings s) => List(s).Select(m => m.Group).Where(g => g != "").Distinct().ToList();
-    static string Place(Settings s, string group, string name, bool on) =>
-        Path.Combine(Root(s), group, (on ? "" : Off) + name); static void Free(Settings s, string group, string name) {
+
+    static string Place(Settings s, string group, string name, bool on) => Path.Combine(Root(s), group, (on ? "" : Off) + name);
+
+    static void Free(Settings s, string group, string name) {
 
         var at = Path.Combine(Root(s), group);
         if (Directory.Exists(at) && Directory.GetDirectories(at).Any(d => Bare(Path.GetFileName(d)).Equals(name, StringComparison.OrdinalIgnoreCase)))
@@ -897,15 +932,25 @@ public static class Backups {
 }
 
 public class Row {
-    public int I; public uint Ib, Known, Count, Frame, Flag; public ulong Ps;
+    public int I;
+    public uint Ib, Known, Count, Frame, Flag;
+    public ulong Ps;
 }
 
 public class Mesh {
-    public uint Ib; public bool Known; public uint Indices; public List<Row> Rows = new(); public string Id => Ib.ToString("x8");
+    public uint Ib;
+    public bool Known;
+    public uint Indices;
+    public List<Row> Rows = new();
+    public string Id => Ib.ToString("x8");
 }
 
 public sealed class Hunter : IDisposable {
-    const int H = 632, R = 48, N = 8192; readonly MemoryMappedFile f; readonly MemoryMappedViewAccessor v; readonly System.Threading.Timer beat; volatile bool on;
+    const int H = 632, R = 48, N = 8192;
+    readonly MemoryMappedFile f;
+    readonly MemoryMappedViewAccessor v;
+    readonly System.Threading.Timer beat;
+    volatile bool on;
 
     public Hunter(string name = null) {
         name ??= Environment.GetEnvironmentVariable("WWMTOOL_TEST_MEMORY") ?? @"Local\WwmHuntV1";
@@ -914,8 +959,15 @@ public sealed class Hunter : IDisposable {
         beat = new(_ => { if (on) v.Write(12, (uint)Environment.TickCount); }, null, 0, 250);
     }
 
-    uint G(int o) => v.ReadUInt32(o); public bool Connected => G(0) == 0x544E5548 && unchecked((uint)Environment.TickCount - G(16)) < 3000; public bool Full =>
-        G(28) > 0; public bool CanReload => Connected && G(4) >= 2; public bool CanPreview => Connected && G(4) >= 4; public void Want(HashSet<uint> ids) {
+    uint G(int o) => v.ReadUInt32(o);
+    public bool Connected => G(0) == 0x544E5548 && unchecked((uint)Environment.TickCount - G(16)) < 3000;
+
+    public bool Full => G(28) > 0;
+
+    public bool CanReload => Connected && G(4) >= 2;
+    public bool CanPreview => Connected && G(4) >= 4;
+
+    public void Want(HashSet<uint> ids) {
 
         if (!CanPreview)
             return;
@@ -987,7 +1039,8 @@ public sealed class Hunter : IDisposable {
 
     public void Blink(Func<uint, bool> pick) => SetFlags(r => (pick(r.Ib) ? 1u : 0u) | (r.Flag & 6));
     // two things to ask for instead of one mesh: who wears what, and all the meshes marked with Together
-    public const uint Who = 1, Many = 2; public bool CanPeople => Connected && G(4) >= 6;
+    public const uint Who = 1, Many = 2;
+    public bool CanPeople => Connected && G(4) >= 6;
     public void Together(HashSet<uint> ids) => SetFlags(r => (r.Flag & 3) | (ids.Contains(r.Ib) ? 4u : 0u));
 
     public async Task<int> Export(uint ib, string dir) {
@@ -1021,7 +1074,8 @@ public sealed class Hunter : IDisposable {
 }
 
 public class Tex {
-    public string Png, AlphaPng; public int Slot;
+    public string Png, AlphaPng;
+    public int Slot;
 }
 
 public static unsafe class Tex_ {
@@ -1248,15 +1302,15 @@ public static unsafe class Tex_ {
             Parallel.For(0, nh,
                 y => {
                     for (int x = 0; x < nw; x++)
-                    for (int q = 0; q < 4; q++) {
-                        int x0 = Math.Min(2 * x, ow - 1), x1 = Math.Min(2 * x + 1, ow - 1),
-                    y0 = Math.Min(2 * y, oh - 1),
-                    y1 = Math.Min(2 * y + 1,
-                        oh - 1);
-                        c[(y * nw + x) * 4
-                            + q] = (byte)((src[(y0 * ow + x0) * 4 + q] + src[(y0 * ow + x1) * 4 + q] + src[(y1 * ow + x0) * 4 + q] + src[(y1 * ow + x1) * 4 + q]
-                            + 2) / 4);
-                    }
+                        for (int q = 0; q < 4; q++) {
+                            int x0 = Math.Min(2 * x, ow - 1), x1 = Math.Min(2 * x + 1, ow - 1),
+                        y0 = Math.Min(2 * y, oh - 1),
+                        y1 = Math.Min(2 * y + 1,
+                            oh - 1);
+                            c[(y * nw + x) * 4
+                                + q] = (byte)((src[(y0 * ow + x0) * 4 + q] + src[(y0 * ow + x1) * 4 + q] + src[(y1 * ow + x0) * 4 + q] + src[(y1 * ow + x1) * 4 + q]
+                                + 2) / 4);
+                        }
                 });
             a = c;
             w = nw;
@@ -1434,6 +1488,7 @@ public static unsafe class Dds {
     [DllImport("d3d11")]
     static extern int D3D11CreateDevice(nint ad, int type, nint sw, uint flags, int* fl, uint nfl, uint sdk, out nint dev, out int got,
         out nint ctx);
+
     static readonly byte[] VS = { 68, 88, 66, 67, 74, 169, 159, 151, 54, 220, 19, 224, 235, 31, 234, 183, 192, 170, 154, 77, 1, 0, 0, 0, 124, 2, 0, 0, 5, 0, 0, 0,
         52, 0, 0, 0, 160, 0, 0, 0, 212, 0, 0, 0, 8, 1, 0, 0, 224, 1, 0, 0, 82, 68, 69, 70, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 60, 0, 0, 0, 0, 5, 254,
         255, 0, 1, 0, 0, 60, 0, 0, 0, 82, 68, 49, 49, 60, 0, 0, 0, 24, 0, 0, 0, 32, 0, 0, 0, 40, 0, 0, 0, 36, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 77, 105, 99, 114,
@@ -1465,12 +1520,17 @@ public static unsafe class Dds {
 
     [StructLayout(LayoutKind.Sequential)]
     struct T2 {
-        public uint W, H, Mips, Arr; public int Fmt; public uint Count, Quality; public int Usage; public uint Bind, Cpu, Misc;
+        public uint W, H, Mips, Arr;
+        public int Fmt;
+        public uint Count, Quality;
+        public int Usage;
+        public uint Bind, Cpu, Misc;
     }
 
     [StructLayout(LayoutKind.Sequential)]
     struct Sub {
-        public nint P; public uint Row, Depth;
+        public nint P;
+        public uint Row, Depth;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -1478,7 +1538,9 @@ public static unsafe class Dds {
         public float X, Y, W, H, A, B;
     }
 
-    static nint V(nint o, int i) => ((nint*)*(nint*)o)[i]; static void Ok(int hr, string what) {
+    static nint V(nint o, int i) => ((nint*)*(nint*)o)[i];
+
+    static void Ok(int hr, string what) {
 
         if (hr < 0)
             throw new Exception("The graphics card couldn't read this picture (" + what + ").");
@@ -1573,14 +1635,21 @@ public static unsafe class Dds {
 
 // "Is it blinking?" – halves the candidates each time
 public class Finder {
-    public List<uint> Left; List<uint> half; public Finder(IEnumerable<uint> all) {
+    public List<uint> Left;
+    List<uint> half;
+
+    public Finder(IEnumerable<uint> all) {
 
         Left = all.Distinct().ToList();
         Next();
     }
 
-    public IReadOnlyList<uint> Half => half; public bool Done => Left.Count <= 1; void Next() =>
-        half = Left.Take((Left.Count + 1) / 2).ToList(); public void Answer(bool yes) {
+    public IReadOnlyList<uint> Half => half;
+    public bool Done => Left.Count <= 1;
+
+    void Next() => half = Left.Take((Left.Count + 1) / 2).ToList();
+
+    public void Answer(bool yes) {
 
         var h = half.ToHashSet();
         Left = yes ? half : Left.Where(x => !h.Contains(x)).ToList();
@@ -1593,8 +1662,12 @@ public class Finder {
 // the shape side of a set: <set>\shape\<id>.wwmmesh as the game had it, <set>\shape.glb for Blender, <set>\edited shape.glb coming back
 public static class Shapes {
     public const string PartName = @"([0-9a-f]{8})_part([0-9]{1,6})(?![0-9])";   // what the parts of a mesh are called in Blender
-    public static string Out(string set) => Path.Combine(set, "shape.glb"); public static string Back(string set) =>
-        Path.Combine(set, "edited shape.glb"); static string Raw(string set) => Path.Combine(set, "shape");
+    public static string Out(string set) => Path.Combine(set, "shape.glb");
+
+    public static string Back(string set) => Path.Combine(set, "edited shape.glb");
+
+    static string Raw(string set) => Path.Combine(set, "shape");
+
     public static List<GameMesh> Load(string set) => !Directory.Exists(Raw(set)) ? new()
         : Directory.GetFiles(Raw(set), "*.wwmmesh").OrderBy(x => x).Select(f => GameMesh.Load(f, Path.GetFileNameWithoutExtension(f))).ToList();
 

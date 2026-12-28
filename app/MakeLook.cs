@@ -4,7 +4,8 @@ namespace WwmTool;
 // The three steps of Make a mod as one slim line: 1 Pick it, 2 Change it, 3 Make it. The one you're on is gold and underlined
 public class StepBar : Control {
     static readonly string[] Steps = { "Pick it", "Change it", "Make it" };
-    int current, over = -1; public event Action<int> Picked;
+    int current, over = -1;
+    public event Action<int> Picked;
 
     public int Current {
         get => current; set {

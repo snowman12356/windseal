@@ -8,8 +8,14 @@ namespace WwmTool;
 
 // One thing collected from the game: <library>\<id>\ holds its pictures, its shape and a small picture of it.
 public class Asset {
-    public string Id, Dir; public int Triangles,
-        Pictures; public DateTime Added; public uint Ib => Convert.ToUInt32(Id, 16); public string Thumb => Path.Combine(Dir, "thumb.png");
+    public string Id, Dir;
+
+    public int Triangles,
+        Pictures;
+
+    public DateTime Added;
+    public uint Ib => Convert.ToUInt32(Id, 16);
+    public string Thumb => Path.Combine(Dir, "thumb.png");
 }
 
 // Everything the game has drawn while collecting. Nothing is read from the game's own files, and what's in here is
@@ -306,9 +312,17 @@ public static class Library {
 public class Tiles : Control {
     // the dark scrollbar Windows has, in place of the white one
     [DllImport("uxtheme", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(nint window, string app, string ids);
-    readonly VScrollBar bar = new() { Dock = DockStyle.Right, Visible = false }; readonly Dictionary<string,
-        Bitmap> thumbs = new(); List<Asset> items = new(); readonly HashSet<string> picked = new(); int anchor = -1;
-    public Func<Asset, string> Title = a => a.Id; public Func<Asset, string> Mark = _ => null; public event Action Picked, Opened;
+    readonly VScrollBar bar = new() { Dock = DockStyle.Right, Visible = false };
+
+    readonly Dictionary<string,
+        Bitmap> thumbs = new();
+
+    List<Asset> items = new();
+    readonly HashSet<string> picked = new();
+    int anchor = -1;
+    public Func<Asset, string> Title = a => a.Id;
+    public Func<Asset, string> Mark = _ => null;
+    public event Action Picked, Opened;
 
     public Tiles() {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable,
@@ -321,9 +335,16 @@ public class Tiles : Control {
         bar.Scroll += (_, _) => Invalidate();
     }
 
-    float K => DeviceDpi / 96f; int W => (int)(156 * K); int H => (int)(196 * K); int Gap => (int)(10 * K); int Across =>
-        Math.Max(1, (Width - bar.Width) / (W + Gap)); int Down => (items.Count + Across - 1) / Across * (H + Gap);
-    public List<Asset> Items => items; public List<Asset> Selected => items.Where(a => picked.Contains(a.Id)).ToList();
+    float K => DeviceDpi / 96f;
+    int W => (int)(156 * K);
+    int H => (int)(196 * K);
+    int Gap => (int)(10 * K);
+
+    int Across => Math.Max(1, (Width - bar.Width) / (W + Gap));
+
+    int Down => (items.Count + Across - 1) / Across * (H + Gap);
+    public List<Asset> Items => items;
+    public List<Asset> Selected => items.Where(a => picked.Contains(a.Id)).ToList();
 
     public void Set(List<Asset> list) {
         items = list;
@@ -510,13 +531,31 @@ public class Tiles : Control {
 }
 
 public partial class MainForm {
-    readonly Tiles wall = new(); List<Asset> assets = new(); bool collecting; int gained; readonly Label libInfo = Ui.Txt("",
-        true); readonly TextBox libFind = new() {
-            BackColor = Ui.Card, ForeColor = Ui.Fg, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "Search by name or ID", Font = new Font("Segoe UI", 11f),
-            Margin = new(0, 8, 14, 0)
-        }; readonly AntdUI.Select libSort = Sorter("Newest first", "Name", "Biggest first",
-                "Changed by a mod"); readonly AntdUI.Checkbox libNow = Chk("On screen now"); AntdUI.Button collect,
-            use, swap, inBlender, showIt, libName, libDelete; readonly SemaphoreSlim reading = new(1); HashSet<uint> nowDrawn = new(); string libNote = "", libShown;
+    readonly Tiles wall = new();
+    List<Asset> assets = new();
+    bool collecting;
+    int gained;
+
+    readonly Label libInfo = Ui.Txt("",
+        true);
+
+    readonly TextBox libFind = new() {
+        BackColor = Ui.Card, ForeColor = Ui.Fg, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "Search by name or ID",
+        Font = new Font("Segoe UI", 11f),
+        Margin = new(0, 8, 14, 0)
+    };
+
+    readonly AntdUI.Select libSort = Sorter("Newest first", "Name", "Biggest first",
+                "Changed by a mod");
+
+    readonly AntdUI.Checkbox libNow = Chk("On screen now");
+
+    AntdUI.Button collect,
+            use, swap, inBlender, showIt, libName, libDelete;
+
+    readonly SemaphoreSlim reading = new(1);
+    HashSet<uint> nowDrawn = new();
+    string libNote = "", libShown;
 
     Control LibraryPage() {
         libFind.Width = LogicalToDeviceUnits(210);

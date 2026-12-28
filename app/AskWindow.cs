@@ -4,11 +4,15 @@ namespace WwmTool;
 
 // Every small question: a centred title, the boxes to fill in and the buttons, in the Play button's cut-corner gold frame
 public class AskWindow : Form {
-    [DllImport("user32")] static extern bool ReleaseCapture(); [DllImport("user32")] static extern nint SendMessage(nint h, int m, nint w, nint l);
+    [DllImport("user32")] static extern bool ReleaseCapture();
+    [DllImport("user32")] static extern nint SendMessage(nint h, int m, nint w, nint l);
     // given instead of a list to choose from: a command with a button to pick a program, and a box for DLLs, one per line
     public static readonly string[] Program = { "Programs|*.exe;*.bat;*.cmd" }, Dlls = { "DLLs|*.dll" };
-    readonly List<Control> boxes = new(); readonly int wide; public string[] Answers => boxes.Select(b => b.Text.Trim()).ToArray();
-    int U(float x) => LogicalToDeviceUnits((int)x); static float Cut => 12;
+    readonly List<Control> boxes = new();
+    readonly int wide;
+    public string[] Answers => boxes.Select(b => b.Text.Trim()).ToArray();
+    int U(float x) => LogicalToDeviceUnits((int)x);
+    static float Cut => 12;
 
     public AskWindow(string title, string ok, (string label, string val, string[] pick)[] ask) {
         Text = title;
@@ -177,7 +181,9 @@ public class AskWindow : Form {
 
     // the dark box around something to fill in; its edge turns gold while you're in it
     sealed class Field : Panel {
-        readonly Control box; public Field(Control c) {
+        readonly Control box;
+
+        public Field(Control c) {
 
             box = c;
             DoubleBuffered = true;

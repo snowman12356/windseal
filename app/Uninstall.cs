@@ -29,7 +29,9 @@ public static class Bin {
 public static class Uninstall {
     public class Plan {
         public List<string> Program = new(), Mods = new(), Loader = new(), Mine = new(),
-            Shortcuts = new(); public IEnumerable<string> All => Shortcuts.Concat(Loader).Concat(Mods).Concat(Mine).Concat(Program);
+            Shortcuts = new();
+
+        public IEnumerable<string> All => Shortcuts.Concat(Loader).Concat(Mods).Concat(Mine).Concat(Program);
     }
 
     static bool There(string p) => File.Exists(p) || Directory.Exists(p);
@@ -167,11 +169,16 @@ public static class Uninstall {
 
 public class UninstallWindow : Form {
     readonly AntdUI.Radio keep = Dot("Keep my mods"),
-        drop = Dot("Remove my mods and the mod loader"); readonly AntdUI.Checkbox mine = new() {
-            Text = "Also remove my pictures, library and backups",
-            AutoSizeMode = AntdUI.TAutoSize.Auto, ForeColor = Ui.Fg, Font = new Font("Segoe UI Semibold", 10.5f), Margin = new(0, 0, 0, 2)
-        };
-    public bool RemoveMods => drop.Checked; public bool RemoveMine => mine.Checked;
+        drop = Dot("Remove my mods and the mod loader");
+
+    readonly AntdUI.Checkbox mine = new() {
+        Text = "Also remove my pictures, library and backups",
+        AutoSizeMode = AntdUI.TAutoSize.Auto, ForeColor = Ui.Fg, Font = new Font("Segoe UI Semibold", 10.5f), Margin = new(0, 0, 0, 2)
+    };
+
+    public bool RemoveMods => drop.Checked;
+    public bool RemoveMine => mine.Checked;
+
     static AntdUI.Radio Dot(string t) =>
         new() {
             Text = t, AutoCheck = true, AutoSizeMode = AntdUI.TAutoSize.Auto, ForeColor = Ui.Fg, Font = new Font("Segoe UI Semibold", 10.5f),

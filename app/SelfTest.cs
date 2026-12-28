@@ -2,7 +2,10 @@ using System.IO.Compression;
 namespace WwmTool;
 // runs on a throwaway copy: <dir>\game\Win64r and <dir>\mods
 static class SelfTest {
-    static StreamWriter o; static int bad; static void T(string n, bool ok, string more = "") {
+    static StreamWriter o;
+    static int bad;
+
+    static void T(string n, bool ok, string more = "") {
 
         o.WriteLine((ok ? "ok    " : "FAIL  ") + n + (more == "" ? "" : "  [" + more + "]"));
         o.Flush();

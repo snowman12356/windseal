@@ -26,7 +26,10 @@ public partial class MainForm {
         BackColor = Ui.Card, ForeColor = Ui.Fg, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "Name, group or key",
         Font = new Font("Segoe UI", 11f), Margin = new(3, 8, 18, 0), Width = 300
     };
-    string lastPick; int by = 4; bool flipped;   // the column the list is sorted by (4 is the load order), and whether it was clicked again
+
+    string lastPick;
+    int by = 4;
+    bool flipped;   // the column the list is sorted by (4 is the load order), and whether it was clicked again
     static readonly string[] HeadText = { "On", "Mod", "Group", "Keys in the game", "Load order", "" };
 
     void SortBy(int column) {

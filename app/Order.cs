@@ -7,6 +7,7 @@ namespace WwmTool;
 // change the same mesh and the loader would otherwise take them the wrong way round; it's taken out again when it isn't needed.
 public static class Order {
     const string Mark = "; load order, set by ", Sign = Mark + "Windseal";   // Mark alone also finds lines written under the tool's old name
+
     static readonly Regex Head = new(@"^\s*\[([^\]]+)\]"), Hash = new(@"^\s*hash\s*=\s*([0-9a-fA-F]{8})\s*$", RegexOptions.IgnoreCase),
         Pri = new(@"^\s*match_priority\s*=\s*(-?\d+)\s*$", RegexOptions.IgnoreCase), Space = new(@"^\s*namespace\s*=\s*(.+?)\s*$", RegexOptions.IgnoreCase);
 
@@ -72,11 +73,15 @@ public static class Order {
     }
 
     class Part {
-        public uint Mesh; public int Line, PriLine = -1, Own; public string Space;
+        public uint Mesh;
+        public int Line, PriLine = -1, Own;
+        public string Space;
     }
 
     class File1 {
-        public string Path, Raw; public string[] Lines; public List<Part> Parts = new();
+        public string Path, Raw;
+        public string[] Lines;
+        public List<Part> Parts = new();
     }
 
     static List<File1> Files(Settings s, Mod m) {
@@ -186,9 +191,17 @@ public static class Order {
 
 // A list whose lines can be dragged up and down, once something listens to Moved.
 public class OrderGrid : DataGridView {
-    public event Action<int, int> Moved; public event Action<int> Nudged; public Func<int, bool> CanDrag = _ => true;
-    public Func<int, string> Held = _ => ""; int from = -1, line = -1; bool dragging; Point start,
-        mouse; readonly System.Windows.Forms.Timer edge = new() { Interval = 90 };
+    public event Action<int, int> Moved;
+    public event Action<int> Nudged;
+    public Func<int, bool> CanDrag = _ => true;
+    public Func<int, string> Held = _ => "";
+    int from = -1, line = -1;
+    bool dragging;
+
+    Point start,
+        mouse;
+
+    readonly System.Windows.Forms.Timer edge = new() { Interval = 90 };
     public bool Dragging => dragging;
 
     public OrderGrid() {

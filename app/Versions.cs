@@ -11,10 +11,14 @@ public static class Versions {
     public record Place(string Folder, string Shop);   // Shop: Steam, Epic or "" for any other
     record EpicGame(string Folder, string Address, string Version);
 
-    const string Bin = @"Engine\Binaries\Win64r"; static readonly Regex Named = new(@"where\s*winds\s*meet|^wwm|燕云十六声|燕雲十六聲", RegexOptions.IgnoreCase);
+    const string Bin = @"Engine\Binaries\Win64r";
+    static readonly Regex Named = new(@"where\s*winds\s*meet|^wwm|燕云十六声|燕雲十六聲", RegexOptions.IgnoreCase);
+
     // tests point these somewhere else
     public static string EpicNotes = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-        @"Epic\EpicGamesLauncher\Data\Manifests"); public static Func<IEnumerable<string>> Installed = FromWindows,
+        @"Epic\EpicGamesLauncher\Data\Manifests");
+
+    public static Func<IEnumerable<string>> Installed = FromWindows,
         Looked = LookAround;
 
     static bool Has(string w) {
@@ -138,7 +142,11 @@ public static class Versions {
     // where the running game was started from. Windows tells this about any program; the game itself isn't touched
     [DllImport("kernel32", SetLastError = true)]
     static extern nint OpenProcess(int access, bool inherit,
-        int id); [DllImport("kernel32")] static extern bool CloseHandle(nint h); [DllImport("kernel32",
+        int id);
+
+    [DllImport("kernel32")] static extern bool CloseHandle(nint h);
+
+    [DllImport("kernel32",
             CharSet = CharSet.Unicode)]
     static extern bool QueryFullProcessImageName(nint h,
         int flags, StringBuilder name, ref int size);

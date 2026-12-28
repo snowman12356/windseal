@@ -10,6 +10,7 @@ static class Ui {
     public static readonly Color Bg = Color.FromArgb(18, 19, 21), Card = Color.FromArgb(28, 29, 32), Line = Color.FromArgb(78, 68, 49),
         Fg = Color.FromArgb(233, 225, 207), Dim = Color.FromArgb(164, 156, 140), Hot = Color.FromArgb(204, 172, 112), Good = Color.FromArgb(104, 190, 130),
         Bad = Color.FromArgb(232, 116, 104);
+
     public const string Serif = "Constantia";
     public static readonly Color Cinnabar = Color.FromArgb(164, 48, 38);
     public static readonly Color Ink = Color.FromArgb(28, 22, 8);
@@ -119,9 +120,22 @@ static class Ui {
 }
 
 public partial class MainForm : Form {
-    public static Action<Exception> Fault; public static Action<string> Note; readonly Settings s = Settings.Load(); readonly FlowLayoutPanel nav; readonly Panel body; readonly Dictionary<string,
-        (NavItem b, Control c)> pages = new(); readonly System.Windows.Forms.Timer tick = new() { Interval = 700 }; readonly Label foot = Ui.Txt("", true),
-        about = Ui.Txt("", true); Hunter hunter; ToolTip tip = new();
+    public static Action<Exception> Fault;
+    public static Action<string> Note;
+    readonly Settings s = Settings.Load();
+    readonly FlowLayoutPanel nav;
+    readonly Panel body;
+
+    readonly Dictionary<string,
+        (NavItem b, Control c)> pages = new();
+
+    readonly System.Windows.Forms.Timer tick = new() { Interval = 700 };
+
+    readonly Label foot = Ui.Txt("", true),
+        about = Ui.Txt("", true);
+
+    Hunter hunter;
+    ToolTip tip = new();
 
     public MainForm() {
         HandleCreated += (_, _) => Ui.DarkBar(this);
@@ -374,8 +388,13 @@ public partial class MainForm : Form {
     readonly FlowLayoutPanel health = new() {
         FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true,
         Padding = new(0, 2, 0, 6)
-    }; readonly Label big = Ui.Txt("", false, 13f, true),
-        dx = Ui.Txt("", true); PlayButton play, plain; DateTime started;
+    };
+
+    readonly Label big = Ui.Txt("", false, 13f, true),
+        dx = Ui.Txt("", true);
+
+    PlayButton play, plain;
+    DateTime started;
     Button pickDx;
 
     // the game was found while it runs: from then on it's known, whatever shop it came from
@@ -532,9 +551,17 @@ public partial class MainForm : Form {
     }
 
     // ---------- my mods
-    readonly OrderGrid mg = (OrderGrid)Ui.Grid(("", 7), ("Mod", 40), ("Group", 26), ("Keys in the game", 60), ("", 5), ("", 5)); Dictionary<string,
-        List<Clash>> clashes = new(); List<Mod> mods = new(); ToolCard reload,
-        empty; readonly PartName modPart = new("Your mods");
+    readonly OrderGrid mg = (OrderGrid)Ui.Grid(("", 7), ("Mod", 40), ("Group", 26), ("Keys in the game", 60), ("", 5), ("", 5));
+
+    Dictionary<string,
+        List<Clash>> clashes = new();
+
+    List<Mod> mods = new();
+
+    ToolCard reload,
+        empty;
+
+    readonly PartName modPart = new("Your mods");
     Mod Sel() => mg.CurrentRow?.Tag as Mod ?? throw new Exception("Pick a mod in the list first.");
 
     Control ModsPage() {
@@ -811,34 +838,96 @@ public partial class MainForm : Form {
     }
 
     // ---------- make a mod
-    int stepNow = 1; readonly StepBar st = new(); readonly Panel[] sp = new Panel[3]; bool live; readonly DataGridView hg = Ui.Grid(("What it is", 46), ("Size", 26),
-        ("Notes", 50)); readonly List<uint> order = new(); readonly Dictionary<uint,
-        Mesh> last = new(); readonly Dictionary<uint, Bitmap> thumbs = new(); readonly Dictionary<uint,
-        DateTime> asked = new(); static readonly Bitmap none = new(44, 44); bool filling; readonly FlowLayoutPanel side = new() {
-            Dock = DockStyle.Right,
-            Width = 250, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new(16, 0, 0, 0),
-            BackColor = Ui.Bg
-        }; HashSet<uint> baseline; Finder finder; HashSet<uint> blink = new(); readonly Label ask = Ui.Txt("", false, 14f, true),
-        hint = Ui.Txt("", true, 10f); int fit; HashSet<uint> without; Button wear, main1, yes, no, stop1, onlyNew, bl, name, copy, ex, hideGot, hideSel, hideParts,
-        me; FlowLayoutPanel adv; readonly CheckBox full = Chk("Show the full list"), flash = Chk("Blink what I select", true),
-        now = Chk("On screen now", true); static CheckBox Chk(string t, bool on = false) =>
+    int stepNow = 1;
+    readonly StepBar st = new();
+    readonly Panel[] sp = new Panel[3];
+    bool live;
+
+    readonly DataGridView hg = Ui.Grid(("What it is", 46), ("Size", 26),
+        ("Notes", 50));
+
+    readonly List<uint> order = new();
+
+    readonly Dictionary<uint,
+        Mesh> last = new();
+
+    readonly Dictionary<uint, Bitmap> thumbs = new();
+
+    readonly Dictionary<uint,
+        DateTime> asked = new();
+
+    static readonly Bitmap none = new(44, 44);
+    bool filling;
+
+    readonly FlowLayoutPanel side = new() {
+        Dock = DockStyle.Right,
+        Width = 250, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new(16, 0, 0, 0),
+        BackColor = Ui.Bg
+    };
+
+    HashSet<uint> baseline;
+    Finder finder;
+    HashSet<uint> blink = new();
+
+    readonly Label ask = Ui.Txt("", false, 14f, true),
+        hint = Ui.Txt("", true, 10f);
+
+    int fit;
+    HashSet<uint> without;
+
+    Button wear, main1, yes, no, stop1, onlyNew, bl, name, copy, ex, hideGot, hideSel, hideParts,
+        me;
+
+    FlowLayoutPanel adv;
+
+    readonly CheckBox full = Chk("Show the full list"), flash = Chk("Blink what I select", true),
+        now = Chk("On screen now", true);
+
+    static CheckBox Chk(string t, bool on = false) =>
             new() {
                 Text = t, Checked = on, AutoSizeMode = AntdUI.TAutoSize.Auto, ForeColor = Ui.Fg, Font = new Font("Segoe UI", 10.5f), Margin = new(4, 7, 14, 0)
             };
+
     readonly FlowLayoutPanel gal = new() {
         AutoScroll = true,
         BackColor = Ui.Bg
-    }; readonly Label texInfo = Ui.Txt("",
-            true); readonly AntdUI.Select sets = PickOnly(new() {
-                List = true, Width = 360, Height = 42,
-                Margin = new(0, 0, 8,
+    };
+
+    readonly Label texInfo = Ui.Txt("",
+            true);
+
+    readonly AntdUI.Select sets = PickOnly(new() {
+        List = true, Width = 360, Height = 42,
+        Margin = new(0, 0, 8,
                     8)
-            }); string setDir; bool fromMod; FlowLayoutPanel shapeBar; readonly Label shapeInfo = Ui.Txt(""); readonly CheckBox useShape = Chk("Use my edited shape"); readonly CheckBox allPics = Chk("Show everything"),
-        more = Chk("More options"); Button glbBtn, clear; DateTime shapeSeen; bool shapeOk; readonly Label fin = Ui.Txt("", false, 14f, true),
-        fin2 = Ui.Txt("", true, 10f); readonly AntdUI.Input nm = new() { Width = 420, Height = 44 }; readonly AntdUI.Select gp = new() {
-            Width = 420, Height = 44,
-            List = true
-        }; Button build; Label l1,
+    });
+
+    string setDir;
+    bool fromMod;
+    FlowLayoutPanel shapeBar;
+    readonly Label shapeInfo = Ui.Txt("");
+    readonly CheckBox useShape = Chk("Use my edited shape");
+
+    readonly CheckBox allPics = Chk("Show everything"),
+        more = Chk("More options");
+
+    Button glbBtn, clear;
+    DateTime shapeSeen;
+    bool shapeOk;
+
+    readonly Label fin = Ui.Txt("", false, 14f, true),
+        fin2 = Ui.Txt("", true, 10f);
+
+    readonly AntdUI.Input nm = new() { Width = 420, Height = 44 };
+
+    readonly AntdUI.Select gp = new() {
+        Width = 420, Height = 44,
+        List = true
+    };
+
+    Button build;
+
+    Label l1,
         l2;
 
     Control MakePage() {
@@ -923,7 +1012,9 @@ public partial class MainForm : Form {
         return Stack(st, host);
     }
 
-    string shownSet, namedFor; void Step(int n) {
+    string shownSet, namedFor;
+
+    void Step(int n) {
 
         stepNow = n;
         for (int i = 0; i < 3; i++) {
@@ -958,7 +1049,9 @@ public partial class MainForm : Form {
         Buttons();
     }
 
-    List<uint> sideNow = new(); int sideThumbs; string sideNames = "";
+    List<uint> sideNow = new();
+    int sideThumbs;
+    string sideNames = "";
 
     void Side() {
         var l = Chosen();
@@ -1115,6 +1208,7 @@ public partial class MainForm : Form {
     }
 
     bool justFit;
+
     public static List<uint> OutfitOf(HashSet<uint> off, List<HashSet<uint>> on) =>
         on.SelectMany(x => x).GroupBy(x => x).Where(g => !off.Contains(g.Key) && g.Count() * 4 >= on.Count * 3).Select(g => g.Key).ToList();
 
@@ -1550,7 +1644,12 @@ public partial class MainForm : Form {
     }
 
     sealed class Shown {
-        public string Png; public bool Usual; public DateTime Seen, Made; public CheckBox Box; public Label Info; public PictureBox View;
+        public string Png;
+        public bool Usual;
+        public DateTime Seen, Made;
+        public CheckBox Box;
+        public Label Info;
+        public PictureBox View;
     }
 
     // only the pictures you would normally change, unless you ask for everything
@@ -1586,7 +1685,9 @@ public partial class MainForm : Form {
         }
     }
 
-    static readonly SemaphoreSlim two = new(2); static async void Thumb(string p, PictureBox pb) {
+    static readonly SemaphoreSlim two = new(2);
+
+    static async void Thumb(string p, PictureBox pb) {
 
         await two.WaitAsync();
         try {
@@ -1617,7 +1718,9 @@ public partial class MainForm : Form {
     }
 
     List<string> Ticked() => gal.Controls.Cast<Control>().SelectMany(c => c.Controls.OfType<CheckBox>()).Where(c => c.Checked).Select(c => (string)c.Tag).ToList();
-    bool Shape => setDir != null && useShape.Checked && shapeOk; void LoadFinish() {
+    bool Shape => setDir != null && useShape.Checked && shapeOk;
+
+    void LoadFinish() {
 
         int n = setDir == null ? 0 : Ticked().Count;
         bool sh = Shape;
@@ -1841,7 +1944,9 @@ public partial class MainForm : Form {
 
 // the version is set in one place, <Version> in the project file
 public static class About {
-    public const string Author = "snowman12356"; public static string Version => typeof(About).Assembly.GetName().Version is { } v
+    public const string Author = "snowman12356";
+
+    public static string Version => typeof(About).Assembly.GetName().Version is { } v
         ? v.Major + "." + v.Minor + (v.Build > 0 ? "." + v.Build : "") : "";
 }
 

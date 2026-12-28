@@ -97,16 +97,20 @@ public class KeyPane : Panel {
     readonly FlowLayoutPanel rows = new() {
         Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true,
         BackColor = Ui.Card
-    }; readonly Label shut = new() {
+    };
+
+    readonly Label shut = new() {
         Text = "✕", ForeColor = Ui.Dim, BackColor = Ui.Card, Cursor = Cursors.Hand,
         TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 11f)
     };
-    readonly ToolTip hint = new(); public string Shown {
 
-        get; private set;
-    }
+    readonly ToolTip hint = new();
+    public string Shown { get; private set; }
 
-    public event Action<ModKey, string> Picked; public event Action AddOne, Rename; public event Action<Control> More; string note, noteFor;
+    public event Action<ModKey, string> Picked;
+    public event Action AddOne, Rename;
+    public event Action<Control> More;
+    string note, noteFor;
 
     // a line under the heading after a change; it goes away with the next mod
     public void Note(string dir, string text) {
@@ -260,16 +264,30 @@ public class KeyPane : Panel {
 
 // a key drawn like a keyboard key, with what it does under it
 public class KeyRow : Control {
-    readonly ModKey key; readonly Font cap = new("Segoe UI Semibold", 10.5f), title = new("Segoe UI Semibold", 10.5f),
-        small = new("Segoe UI", 9.5f); const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
-    const string Waiting = "Press a key…"; bool waiting, over; Keys lone; public event Action<string> Picked;
-    float K => DeviceDpi / 96f; string CapText => waiting ? Waiting : key.Press; int CapW =>
+    readonly ModKey key;
+
+    readonly Font cap = new("Segoe UI Semibold", 10.5f), title = new("Segoe UI Semibold", 10.5f),
+        small = new("Segoe UI", 9.5f);
+
+    const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+    const string Waiting = "Press a key…";
+    bool waiting, over;
+    Keys lone;
+    public event Action<string> Picked;
+    float K => DeviceDpi / 96f;
+    string CapText => waiting ? Waiting : key.Press;
+
+    int CapW =>
         Math.Min(Width,
             Math.Max((int)(34 * K),
-                TextRenderer.MeasureText(CapText, cap, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width + (int)(20 * K))); int CapH =>
-        (int)(28 * K);
+                TextRenderer.MeasureText(CapText, cap, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width + (int)(20 * K)));
+
+    int CapH => (int)(28 * K);
+
     // the words go beside the key when there's room, and under it when there isn't
-    bool Beside => Width - CapW - (int)(12 * K) > (int)(110 * K); Rectangle Words => Beside ? new(CapW + (int)(12 * K), 0, Width - CapW - (int)(12 * K), 9999)
+    bool Beside => Width - CapW - (int)(12 * K) > (int)(110 * K);
+
+    Rectangle Words => Beside ? new(CapW + (int)(12 * K), 0, Width - CapW - (int)(12 * K), 9999)
         : new(0, CapH + (int)(5 * K), Width, 9999);
 
     public KeyRow(ModKey k, int w) {
@@ -369,7 +387,9 @@ public class KeyRow : Control {
         }
     }
 
-    bool Loose => !key.Raw.Contains(' '); void Take(string raw) {
+    bool Loose => !key.Raw.Contains(' ');
+
+    void Take(string raw) {
 
         End();
         if (!raw.Equals(key.Raw, StringComparison.OrdinalIgnoreCase))

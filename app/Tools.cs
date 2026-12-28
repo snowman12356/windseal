@@ -4,7 +4,10 @@ namespace WwmTool;
 
 // A card with cut corners like the Play button: a gold ink picture, a name and a line under it. With an action the whole card is a button.
 public class ToolCard : Control {
-    readonly bool button; bool over; readonly string art; string line = "";
+    readonly bool button;
+    bool over;
+    readonly string art;
+    string line = "";
 
     public ToolCard(string name, string art, string line, Action click = null) {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor,

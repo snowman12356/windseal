@@ -10,7 +10,10 @@ namespace WwmTool;
 public static class Hiding {
     // Of: which piece the triangle that starts at this index belongs to, -1 for none. Part: which part of the mesh a piece is in
     public class Thing {
-        public GameMesh M; public int[] Of; public List<int> Part = new(); public int Pieces => Part.Count;
+        public GameMesh M;
+        public int[] Of;
+        public List<int> Part = new();
+        public int Pieces => Part.Count;
     }
 
     // a part is a stretch the game draws by itself; a piece is what hangs together inside a part
@@ -136,13 +139,33 @@ public static class Hiding {
 // The thing itself, to turn around and click on. Striped is what was clicked: red when it will be hidden, gold when whole things are picked
 public class PartView : Control {
     class Item {
-        public Hiding.Thing T; public Vector3[] P; public Vector2[] Uv; public byte[] Tex; public int Tw, Th, First;
+        public Hiding.Thing T;
+        public Vector3[] P;
+        public Vector2[] Uv;
+        public byte[] Tex;
+        public int Tw, Th, First;
     }
 
-    readonly List<Item> items = new(); readonly List<(string id, int piece,
-        int part)> all = new(); public readonly HashSet<int> Gone = new(); public event Action Changed;
-    int[] ids = Array.Empty<int>(); byte[] rgb = Array.Empty<byte>(); Bitmap shown; float yaw = .45f, pitch = .12f, zoom = 1,
-        size = 1; Vector3 mid; int over = -1; Point down; bool dragging, pressed; bool small, without; readonly bool pick;
+    readonly List<Item> items = new();
+
+    readonly List<(string id, int piece,
+        int part)> all = new();
+
+    public readonly HashSet<int> Gone = new();
+    public event Action Changed;
+    int[] ids = Array.Empty<int>();
+    byte[] rgb = Array.Empty<byte>();
+    Bitmap shown;
+
+    float yaw = .45f, pitch = .12f, zoom = 1,
+        size = 1;
+
+    Vector3 mid;
+    int over = -1;
+    Point down;
+    bool dragging, pressed;
+    bool small, without;
+    readonly bool pick;
 
     public bool Small {
         get => small; set {
@@ -158,7 +181,8 @@ public class PartView : Control {
         }
     }
 
-    public int Parts => all.Select(x => x.part).Distinct().Count(); public int Pieces => all.Count;
+    public int Parts => all.Select(x => x.part).Distinct().Count();
+    public int Pieces => all.Count;
     // how many things to click are hidden, counted the way they're picked now
     public int Hidden => small ? Gone.Count : Gone.Select(x => all[x].part).Distinct().Count();
 
@@ -406,7 +430,8 @@ public class PartView : Control {
 }
 
 public class HideWindow : Form {
-    public readonly PartView View; readonly Label info = Ui.Txt("", true, 10f);
+    public readonly PartView View;
+    readonly Label info = Ui.Txt("", true, 10f);
 
     public HideWindow(string set) {
         HandleCreated += (_, _) => Ui.DarkBar(this);

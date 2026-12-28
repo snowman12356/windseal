@@ -10,7 +10,9 @@ public static class Seal {
 
     static PointF[][] Read(string shapes) =>
         shapes.Split('|').Select(p => p.Split(' ').Select(float.Parse).Chunk(2).Select(c => new PointF(c[0], c[1])).ToArray()).ToArray();
-    static readonly PointF[] edge = Read(Edge)[0], line = Read(Line)[0]; static readonly PointF[][] wind = Read(Wind);
+
+    static readonly PointF[] edge = Read(Edge)[0], line = Read(Line)[0];
+    static readonly PointF[][] wind = Read(Wind);
 
     public static void Draw(Graphics g, RectangleF r, float k) {
         var was = g.Save();

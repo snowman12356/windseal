@@ -6,20 +6,25 @@ public class IniEditor : Form {
     readonly Settings s;
     readonly Mod mod;
     readonly Func<Task<bool>> reload;
+
     public readonly TextBox Box = new() {
         Multiline = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Both, WordWrap = false, AcceptsTab = true,
         AcceptsReturn = true, MaxLength = 0, HideSelection = false, Font = new Font("Consolas", 10.5f), BackColor = Ui.Card, ForeColor = Ui.Fg,
         BorderStyle = BorderStyle.None
     };
+
     readonly ComboBox files = new() {
         DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Ui.Card, ForeColor = Ui.Fg,
         Margin = new(0, 6, 10, 0)
     };
+
     readonly Label info = Ui.Txt("", true);
+
     readonly TextBox find = new() {
         BackColor = Ui.Card, ForeColor = Ui.Fg, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "Find (Enter)",
         Margin = new(10, 8, 0, 0)
     };
+
     readonly string[] paths;
     string path, loaded = "";
     bool crlf, old;   // old = in a text format the game can't read, so saving is worth it even with no edits

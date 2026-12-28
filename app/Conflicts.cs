@@ -99,7 +99,8 @@ public static class Conflicts {
                 continue;
             for (int a = 0; a < by.Count; a++)
                 for (int b = a + 1; b < by.Count; b++) {
-                    var hit = by[a].SelectMany(x => by[b].Select(y => (x: x.spot, y: y.spot))).FirstOrDefault(p => g.Key.kind == "key" || Meets(p.x, p.y, g.Key.kind));
+                    var hit = by[a].SelectMany(x => by[b].Select(y => (x: x.spot, y: y.spot)))
+                        .FirstOrDefault(p => g.Key.kind == "key" || Meets(p.x, p.y, g.Key.kind));
                     if (hit.x == null)
                         continue;
                     var what = g.Key.kind == "mesh" ? s.Names.TryGetValue(g.Key.Id, out var n) ? n + " (" + g.Key.Id + ")" : g.Key.Id : g.Key.Id;

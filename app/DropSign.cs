@@ -4,7 +4,8 @@ namespace WwmTool;
 
 // Covers the page while something is dragged over the window, and says what will happen when it's let go.
 public class DropSign : Control {
-    string head = "", more = ""; bool good;
+    string head = "", more = "";
+    bool good;
 
     public DropSign() {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);

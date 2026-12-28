@@ -69,6 +69,7 @@ public static class IniText {
     }
 
     public static string[] Lines(string file) => Read(file).Replace("\r\n", "\n").Split('\n');
+
     static IEnumerable<string> Names(string t) =>
         Regex.Matches(t, @"(?im)^\s*filename\s*=\s*(.+?)\s*$").Select(m => m.Groups[1].Value).Where(n => n.Any(c => c > 126)).Distinct();
 

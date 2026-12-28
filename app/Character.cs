@@ -9,7 +9,8 @@ public static class People {
     }
 
     public class Person {
-        public List<Worn> Wears = new(); public long Size => Wears.Sum(x => (long)x.Indices);
+        public List<Worn> Wears = new();
+        public long Size => Wears.Sum(x => (long)x.Indices);
     }
 
     public static List<Worn> Read(string file) {
@@ -65,11 +66,12 @@ public class CharacterWindow : Form {
         Nothing, Get, Hide, Other
     }
 
-    public Wish Want {
-        get; private set;
-    }
+    public Wish Want { get; private set; }
 
-    public readonly PartView View; readonly List<uint> ids; readonly Label info = Ui.Txt("", true, 10f); readonly AntdUI.Button get, hide;
+    public readonly PartView View;
+    readonly List<uint> ids;
+    readonly Label info = Ui.Txt("", true, 10f);
+    readonly AntdUI.Button get, hide;
     public List<uint> Picked => View.Result().Keys.Select(x => Convert.ToUInt32(x, 16)).OrderBy(ids.IndexOf).ToList();
 
     public CharacterWindow(List<(Hiding.Thing t, string png)> things, List<Matrix4x4> at, bool more, Func<uint, string> named) {
@@ -174,9 +176,9 @@ public partial class MainForm {
                     w.Ib.ToString("x8"));
                             if (!File.Exists(f + ".png")
                         && File.Exists(f + ".wwmtex"))
-                            using (var b = Tex_.Small(f + ".wwmtex"))
-                                b?.Save(f
-                        + ".png");
+                                using (var b = Tex_.Small(f + ".wwmtex"))
+                                    b?.Save(f
+                            + ".png");
                             things.Add((Hiding.Split(m), File.Exists(f + ".png") ? f + ".png"
                         : null));
                             at.Add(w.At * home);
