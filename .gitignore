@@ -1,0 +1,58 @@
+# Windseal: the repo is this folder (Source). Everything else in the project
+# folder (mods, backups, pictures, settings, notes) is outside it and stays private.
+
+# built files: these belong in a release, not in the source
+bin/
+obj/
+*.exe
+*.exe.*
+*.dll
+*.dll.*
+*.obj
+*.lib
+*.exp
+*.pdb
+*.res
+*.zip
+/loader/built/
+
+# logs, and settings that hold paths on one PC
+*.log
+settings.json
+settings (damaged).json
+wwm_dx12.ini
+
+# if Windseal is ever run from this folder: what it makes, and the publisher's artwork
+/Backgrounds/
+/Backups/
+/Ini history/
+/Library/
+/Previews/
+/Removed mods/
+/Textures/
+
+# someone else's project, looked at once and not used by the build
+/loader/ProjectBunny/
+
+# shader and mesh files that may come from the game
+/tests/ui/standin/
+
+# old experiments and one-off scripts
+/tests/label/
+/tests/research-tools/
+/tests/ui/probe/
+
+# only used by alltests.ps1 below
+/tests/ui/edit.py
+/tests/ui/send.py
+
+# holds a path with the owner's Windows user name: fix line 5 before taking this out
+/tests/ui/alltests.ps1
+
+# editors and Windows
+.vs/
+.vscode/
+*.user
+__pycache__/
+Thumbs.db
+desktop.ini

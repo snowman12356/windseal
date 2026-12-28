@@ -1,0 +1,5 @@
+LIBRARY dxgi
+EXPORTS
+  CreateDXGIFactory = my_CreateDXGIFactory
+  CreateDXGIFactory1 = my_CreateDXGIFactory1
+  CreateDXGIFactory2 = my_CreateDXGIFactory2

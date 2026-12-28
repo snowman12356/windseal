@@ -1,0 +1,52 @@
+# Windseal loader
+
+Runs 3DMigoto/GIMI-style mods in Where Winds Meet, DirectX 12. One file, `dxgi.dll`, next to `wwm.exe`.
+GPL-3.0-or-later (LICENSE.txt). Uses MinHook by Tsuda Kageyu (BSD, `minhook\LICENSE.txt`). The `.ini` format and the ID
+formulas are those of 3DMigoto by Chiri, Bo3b Johnson and Ian Munsie. Contains nothing from the older wwm-dx12 loader.
+
+It hides nothing from the game or its anti-cheat. Modding can get an account banned.
+
+## Files
+- `src\main.cpp` start, passes everything else on to Windows' own dxgi.dll
+- `src\engine.cpp` follows DirectX, knows meshes, draws mods
+- `src\mods.cpp` reads mods, keys, saved presets
+- `src\hunt.inl` finding and exporting for Windseal, over the shared memory `Local\WwmHuntV1`
+- `src\gpu.cpp` loads pictures, meshes and shaders in the background
+- `build.bat <folder>` builds dxgi.dll there; `built\` holds the last tested one
+- `tests\` the stand-in game on the game's own DirectX files, a picture compare, a mod reader test, small mods
+
+## Settings
+Reads `wwm_dx12.ini` (`mods_dir`, `mods_on`, `debug`, `load_dll`), in UTF-8, UTF-16 or this PC's own text format, and so for mods' `.ini` files. Writes `windseal_loader.log` in the game folder.
+`load_dll = <whole path>` loads one more DLL into the game, such as ReShade64.dll; one line for each. DirectX 12 with mods on only.
+F10 reloads all mods; `[Hunting] reload_config` in `d3dx.ini` changes the key.
+
+## Works
+Texture swaps, model swaps, hiding by mesh or shader, `handling = skip`, `draw`/`drawindexed` (also `from_caller`, `auto`),
+command lists, custom compute shaders, on-screen labels, constants, `global persist`, if/elif/else, `$active`-style
+conditions, keys (cycle, toggle, hold), `match_priority`, `match_first_index`, namespaces, replacement vertex shaders
+(below). For Windseal: finding by blinking, exporting shapes and pictures, small pictures, live reload,
+and since 0.3 who wears what, and reading several meshes together (`ASK_WHO`, `ASK_MANY` in `hunt.inl`).
+
+## Replacement vertex shaders
+Put `<the game's shader ID, 16 characters>-vs.dxil` in a folder called `ShaderFixes_DX12`, inside the mod or next to `Mods`.
+They have to be compiled for DirectX 12 (DXIL) and take the same inputs as the game's. One is used only where a mod draws a
+mesh with that shader; the rest of the game keeps its own. If two have the same ID, the one next to `Mods` wins. They are read
+when the game starts, not on F10.
+
+## Not yet
+- replacement pixel shaders, and `.hlsl` or `.txt` files in `ShaderFixes_DX12`
+- mods in DirectX 11: the game runs there without mods
+- `ResourceX = copy ...` / `ref ...`, matching by picture or vertex buffer ID, `[ShaderRegex]`
+- `match_first_index` where the game draws a mesh indirectly: the parts can't be told apart there
+
+## Worth knowing
+The first constants of a mesh with bones start with where it stands (3 rows of 4). All the pieces one person wears have the
+same place, in the world and in the character screen; Windseal goes by that to find a whole outfit.
+
+The game brings its own newer DirectX 12. After a reset it gives every command list its own function table that leads
+straight into the graphics driver, so following the shared functions misses nearly every draw. See `ownTable`.
+
+The game makes its big texture table again and again (7 times in the first 3 minutes of play). Places in `g_big` are used
+again; 0.1 ran out after 8.
+
+Tests: give every run its own `WWMTOOL_TEST_MEMORY`. Two tests on one name switch each other off.

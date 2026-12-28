@@ -1,0 +1,55 @@
+CREDITS
+
+Windseal is made by snowman12356.
+
+
+THE GAME
+  Where Winds Meet is made by Everstone Studio and published by NetEase Games.
+  The game, its names, art, models, textures and all other assets belong to
+  their owners. Windseal is an unofficial, fan-made tool. It isn't made,
+  approved or supported by them, and no game files come with it.
+
+
+THE MOD LOADER
+  Windseal has a mod loader of its own, by snowman12356, GPL-3.0-or-later.
+  It is a separate file (dxgi.dll) with its own licence and source code.
+  It stands on the work of:
+  3DMigoto, which makes this kind of modding possible, GPL-3.0
+    Its mod format, and the way it gives meshes and shaders their IDs
+    Chiri, Bo3b Johnson and Ian Munsie (DarkStarSword), with Ulf Jälmgrant
+    (Flugan), Vic Lee, ColAngel and David Lockwood (davegl1234)
+    https://github.com/bo3b/3Dmigoto
+  MinHook, BSD 2-Clause License
+    Copyright (c) 2009-2017 Tsuda Kageyu
+    Parts copyright (c) 2008-2009 Vyacheslav Patkov
+    https://github.com/TsudaKageyu/minhook
+    Licence: LICENSE.txt in the loader's minhook folder
+
+
+WHAT IT ALSO WORKS WITH (not included)
+  Blender, for editing shapes, https://www.blender.org
+  7-Zip by Igor Pavlov, for opening .rar and .7z files, https://www.7-zip.org
+
+
+WHAT IS INSIDE WINDSEAL
+  AntdUI 2.5.2, the buttons and menus, Apache License 2.0
+    Copyright (c) Tom. https://github.com/AntdUI/AntdUI
+    Used unchanged. AntdUI itself includes code from:
+      SVG.NET, Microsoft Public License (Ms-PL)
+        Copyright (c) svg-net. https://github.com/svg-net/SVG
+      Vanara, MIT License. https://github.com/dahall/Vanara
+      ChineseCalendar, MIT License. https://gitee.com/lipz89/ChineseCalendar
+      and ideas from STTextBox, MIT License.
+        https://github.com/DebugST/STTextBox
+  ZCOOL XiaoWei, the lettering of the menu and page titles, SIL Open Font
+  License 1.1. Used unchanged.
+    Copyright 2018 The ZCOOL XiaoWei Project Authors
+    https://github.com/googlefonts/xiaowei
+    Licence: OFL.txt
+  .NET 8 and Windows Forms, MIT License
+    Copyright (c) .NET Foundation and Contributors
+    https://github.com/dotnet
+
+The full licence texts are in Apache-2.0.txt, Ms-PL.txt, MIT.txt,
+GPL-3.0.txt and OFL.txt. If your name is missing or wrong here, please say so and it will
+be fixed.

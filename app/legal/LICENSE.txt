@@ -1,0 +1,83 @@
+WINDSEAL LICENCE
+
+In plain words (the legal text below is what counts):
+
+  - Anyone may use Windseal, for free.
+  - You may change it and share it, changed or not, as long as you keep this
+    file and the credits with it.
+  - You may not sell it, or anything that is mostly Windseal.
+  - Mods you make or manage with Windseal are yours. They can be free or paid.
+    This licence puts no limits on them.
+  - There is no warranty. Using mods in the game can get your account banned.
+
+
+----------------------------------------------------------------------------
+"Commons Clause" License Condition v1.0
+
+The Software is provided to you by the Licensor under the License, as defined
+below, subject to the following condition.
+
+Without limiting other conditions in the License, the grant of rights under
+the License will not include, and the License does not grant to you, the right
+to Sell the Software.
+
+For purposes of the foregoing, "Sell" means practicing any or all of the rights
+granted to you under the License to provide to third parties, for a fee or
+other consideration (including without limitation fees for hosting or
+consulting/ support services related to the Software), a product or service
+whose value derives, entirely or substantially, from the functionality of the
+Software. Any license notice or attribution required by the License must also
+include this Commons Clause License Condition notice.
+
+Software: Windseal
+
+License: MIT License
+
+Licensor: snowman12356
+
+
+----------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 snowman12356
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+----------------------------------------------------------------------------
+Mods
+
+A mod is not part of the Software, and its value does not derive from the
+functionality of the Software in the sense above, only because it was made,
+edited, packed, installed or tested with Windseal. The Licensor claims no
+rights in such mods. Their makers choose their own terms and may charge for
+them. Rights that others hold, such as those of the game's owners, still apply.
+
+
+----------------------------------------------------------------------------
+Two parts under a different licence
+
+These parts are not under the terms above. They are under the GNU General
+Public License, version 3 or (at your option) any later version; see
+GPL-3.0.txt:
+
+  - the mod loader, dxgi.dll, and its source
+  - the Python script Windseal writes for Blender ("open in blender.py")
+
+What Windseal is built on has its own licences. See CREDITS.txt.
