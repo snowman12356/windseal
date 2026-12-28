@@ -43,7 +43,7 @@ public static class Uninstall {
         // what came in the zip, and the settings and small pictures it made for itself
         foreach (var f in Legal.Text("shipped.txt").Split('\n').Select(x => x.Trim()).Where(x => x != ""))
             p.Program.Add(Path.Combine(home, f));
-        foreach (var f in new[] { "settings.json", "settings.json.new", "settings (damaged).json", "Previews" })
+        foreach (var f in new[] { "settings.json", "settings.json.new", "settings (damaged).json", "windseal.log", "windseal.old.log", "Previews" })
             p.Program.Add(Path.Combine(home, f));
         p.Program = p.Program.Where(There).ToList();
         if (mods) {

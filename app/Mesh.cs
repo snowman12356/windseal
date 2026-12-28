@@ -387,8 +387,12 @@ public class GameMesh {
             g["textures"] = texs;
         }
         var js = JsonSerializer.SerializeToUtf8Bytes(g);
+        SafeFile.Make(file, to => WriteGlb(to, js, bin.ToArray()));
+    }
+
+    static void WriteGlb(Stream to, byte[] js, byte[] bin) {
         int pad = (4 - js.Length % 4) % 4;
-        using var w2 = new BinaryWriter(File.Create(file));
+        using var w2 = new BinaryWriter(to);
         w2.Write(0x46546C67);
         w2.Write(2);
         w2.Write((uint)(12 + 8 + js.Length + pad + 8 + bin.Length));
@@ -398,7 +402,7 @@ public class GameMesh {
         w2.Write(Encoding.ASCII.GetBytes(new string(' ', pad)));
         w2.Write((int)bin.Length);
         w2.Write(0x004E4942);
-        w2.Write(bin.ToArray());
+        w2.Write(bin);
     }
 
     // the game winds triangles the other way round from glTF; the normals say which way is out

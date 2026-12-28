@@ -172,6 +172,7 @@ public static class Order {
                 var text = string.Join("\n", l);
                 if (text == f.Raw)
                     continue;
+                IniText.Keep(m, f.Path);
                 IniText.Write(f.Path, text);
                 changed++;
             }
@@ -181,6 +182,7 @@ public static class Order {
                 var raw = IniText.Read(f);
                 var t = Strip(raw);
                 if (t != raw) {
+                    IniText.Keep(m, f);
                     IniText.Write(f, t);
                     changed++;
                 }

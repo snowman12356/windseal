@@ -64,8 +64,7 @@ public static class IniText {
     }
 
     public static string Read(string file) {
-        var dir = Path.GetDirectoryName(file);
-        return Text(File.ReadAllBytes(file), n => { try { return File.Exists(Path.Combine(dir, n)); } catch (ArgumentException) { return false; } });
+        return Text(File.ReadAllBytes(file), n => Beside(file, n) is { } there && File.Exists(there));
     }
 
     public static string[] Lines(string file) => Read(file).Replace("\r\n", "\n").Split('\n');
@@ -106,6 +105,19 @@ public static class IniText {
         return Path.Combine(d, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".ini");
     }
 
+    // before the tool changes a mod's .ini by itself: a copy goes to Ini history, unless the newest one there already is this file.
+    // The load order lines don't count, since Windseal takes those out again
+    public static void Keep(Mod m, string file) {
+        var d = History(m, file);
+        var last = Directory.Exists(d) ? Directory.GetFiles(d, "*.ini").Max(StringComparer.Ordinal) : null;
+        if (last == null || Order.Strip(Read(last)) != Order.Strip(Read(file)))
+            File.Copy(file, NewCopy(m, file), true);
+    }
+
+    // a file named in an .ini, or null when it's a whole path. A mod only has files next to its .ini, and just looking whether
+    // \\server\file is there would already tell that server who's asking
+    public static string Beside(string ini, string name) => Path.IsPathRooted(name) ? null : Path.Combine(Path.GetDirectoryName(ini), name);
+
     // saves a mod's .ini files as UTF-8 where they aren't, keeping the original in Ini history. Returns how many
     public static int Fix(Mod m) {
         int n = 0;
@@ -113,14 +125,14 @@ public static class IniText {
             var b = File.ReadAllBytes(f);
             if (Good(b))
                 continue;
-            File.WriteAllBytes(NewCopy(m, f), b);
+            SafeFile.Write(NewCopy(m, f), b);
             Write(f, Read(f));
             n++;
         }
         return n;
     }
 
-    public static void Write(string file, string text) => File.WriteAllText(file, text, Plain);
+    public static void Write(string file, string text) => SafeFile.Write(file, Plain.GetBytes(text));
 
     // Mac computers store Korean and accented letters in pieces; a mod's .ini has them whole, so the names wouldn't match
     [DllImport("normaliz", CharSet = CharSet.Unicode, SetLastError = true)] static extern int NormalizeString(int form, string s, int n, StringBuilder to, int max);
@@ -198,6 +210,7 @@ public static class LoaderIni {
     public static void SetDlls(string w, List<string> l) {
         if (!HasDir(w))
             throw new Exception("The mod loader's settings (wwm_dx12.ini) aren't in the game folder.");
+        SafeFile.KeepToday(At(w), "wwm_dx12");
         IniText.Write(At(w), Dir.Replace(Dll.Replace(Read(At(w)), ""), m => m.Value + string.Concat(l.Select(x => "\r\nload_dll = " + x)), 1));
     }
 
@@ -205,6 +218,7 @@ public static class LoaderIni {
 
     public static void SetModsDir(string w, string d) {
         var t = Dir.Replace(Read(At(w)), m => m.Groups[1].Value + d);
+        SafeFile.KeepToday(At(w), "wwm_dx12");
         IniText.Write(At(w), t);
     }
 }

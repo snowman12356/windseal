@@ -42,12 +42,28 @@ public class Settings {
     static string File_ => Path.Combine(Home, "settings.json");
     public string Label(uint m) => Names.TryGetValue(m.ToString("x8"), out var n) ? n : m.ToString("x8");
 
+    // something to tell the person about the settings that were just loaded
+    public static string Trouble;
+
+    // another program, such as a virus scanner, may hold the file for a moment. Starting without it would lose what's in it
+    static string Text() {
+        for (int i = 0; ; i++)
+            try {
+                return File.ReadAllText(File_);
+            } catch (IOException) when (i < 20) { Thread.Sleep(100); }
+    }
+
     public static Settings Load() {
         Settings s = null;
-        try {
-            if (File.Exists(File_))
-                s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(File_));
-        } catch { try { File.Copy(File_, Path.Combine(Home, "settings (damaged).json"), true); } catch { } }
+        Trouble = null;
+        if (File.Exists(File_))
+            try {
+                s = JsonSerializer.Deserialize<Settings>(Text());
+            } catch (JsonException e) {
+                Log.Error("settings.json is damaged", e);
+                SafeFile.Quietly("keep the damaged settings", () => File.Copy(File_, Path.Combine(Home, "settings (damaged).json"), true));
+                Trouble = "Your settings were damaged, so Windseal starts with new ones. Names and load order are gone.\nThe old file: settings (damaged).json";
+            }
         s ??= new();
         foreach (var p in typeof(Settings).GetProperties())
             if (p.CanWrite && p.PropertyType == typeof(string) && p.GetValue(s) == null)
@@ -64,9 +80,12 @@ public class Settings {
         return s;
     }
 
+    static readonly JsonSerializerOptions Readable = new() { WriteIndented = true, IgnoreReadOnlyProperties = true };
+    static readonly object saving = new();
+
     public void Save() {
-        File.WriteAllText(File_ + ".new", JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(File_ + ".new", File_, true);
+        lock (saving)
+            SafeFile.Write(File_, JsonSerializer.Serialize(this, Readable));
     }
 }
 
@@ -314,6 +333,12 @@ public static class Mods {
                 try {
                     var d = x;
                     var n = Path.GetFileName(d);
+                    if (n.EndsWith(".part", StringComparison.OrdinalIgnoreCase) && n.Length > 5) {   // a rename that was cut off halfway
+                        d = Unique(Path.Combine(at, n[..^5]));
+                        Directory.Move(x, d);
+                        n = Path.GetFileName(d);
+                        done.Add(n);
+                    }
                     var t = n.TrimEnd(' ', '.');
                     if (t != n) {
                         d = Unique(Path.Combine(at, t == "" ? "Mod" : t));
@@ -412,7 +437,12 @@ public static class Mods {
         if (same && on == m.On) {
             var t = Unique(to + ".part");
             Shift(m.Dir, t, m.Name);
-            Directory.Move(t, to);
+            try {
+                Directory.Move(t, to);
+            } catch {
+                Directory.Move(t, m.Dir);   // half renamed, it would be missing from the list
+                throw;
+            }
         } else
             Shift(m.Dir, to, m.Name);
         Tidy(s, Path.GetDirectoryName(m.Dir));
@@ -744,7 +774,9 @@ public static class Mods {
                         r.Add(at() + ": the mesh ID is still empty (00000000).");
                 }
                 if (k == "filename" || (k is "vs" or "ps" or "cs" && v.Contains('.') && sec.StartsWith("CustomShader", StringComparison.OrdinalIgnoreCase))) {
-                    if (!File.Exists(Path.Combine(Path.GetDirectoryName(f), v)))
+                    if (IniText.Beside(f, v) is not { } file)
+                        r.Add(at() + ": \"" + v + "\" is a whole path. A mod can only use files in its own folder.");
+                    else if (!File.Exists(file))
                         r.Add(at() + ": the file \"" + v + "\" is missing.");
                 } else if (!sec.StartsWith("Resource", StringComparison.OrdinalIgnoreCase) && !v.StartsWith("ref")) {
                     if (Whole(v) is { } w)
@@ -825,6 +857,7 @@ public static class Mods {
         if (gated == 0)
             throw new Exception("There's nothing in this mod that a key could switch.");
         var all = o1.ToString().TrimEnd('\n') + "\n";
+        File.Copy(f, IniText.NewCopy(m, f), true);
         IniText.Write(f, crlf ? all.Replace("\n", "\r\n") : all);
     }
 
@@ -840,8 +873,8 @@ public static class Mods {
             var u = Regex.Replace(t, @"(?im)^(\s*hash\s*=\s*)" + a.ToString("x8") + @"\b", q => { n++; return q.Groups[1].Value + b.ToString("x8"); });
             if (u == t)
                 continue;
-            File.WriteAllText(IniText.NewCopy(m, f), t, Encoding.Latin1);
-            File.WriteAllText(f, u, Encoding.Latin1);
+            SafeFile.Write(IniText.NewCopy(m, f), Encoding.Latin1.GetBytes(t));
+            SafeFile.Write(f, Encoding.Latin1.GetBytes(u));
         }
         return n;
     }
@@ -863,11 +896,37 @@ public static class Folders {
                 throw new Exception("That folder isn't empty and isn't a mods folder. Pick an empty one.");
             if (!Directory.Exists(s.ModsDir))
                 throw new Exception("Your current mods folder is missing, so there's nothing to copy. Restore a backup first, or pick a folder that already has your mods.");
-            Mods.CopyDir(s.ModsDir, d);
+            Fill(s.ModsDir, d);
         }
         LoaderIni.SetModsDir(s.Win64r, d);
         s.ModsDir = d;
         s.Save();
+    }
+
+    // copies a mods folder into an empty one. d3dx.ini comes last, because it's what makes a folder count as a mods folder
+    static void Fill(string from, string d) {
+        bool made = !Directory.Exists(d);
+        var part = Path.Combine(d, "copy.part");
+        var there = new List<string>();
+        try {
+            Mods.CopyDir(from, part);
+            foreach (var x in Directory.GetFileSystemEntries(part).OrderBy(x => Path.GetFileName(x).Equals("d3dx.ini", StringComparison.OrdinalIgnoreCase))) {
+                var to = Path.Combine(d, Path.GetFileName(x));
+                Directory.Move(x, to);
+                there.Add(to);
+            }
+            Directory.Delete(part);
+        } catch {
+            foreach (var x in there)
+                if (Directory.Exists(x))
+                    SafeFile.Remove(x);
+                else
+                    SafeFile.Quietly("remove " + x, () => File.Delete(x));
+            SafeFile.Remove(part);
+            if (made && Directory.Exists(d))
+                SafeFile.Quietly("remove " + d, () => Directory.Delete(d));
+            throw;
+        }
     }
 }
 
@@ -891,13 +950,17 @@ public static class Backups {
             }
             Directory.Move(part, to);
             return to;
-        } catch { try { if (Directory.Exists(part)) Mods.Delete(part); } catch { } throw; }
+        } catch {
+            SafeFile.Remove(part);
+            throw;
+        }
     }
 
     public static List<string> List(Settings s) => Directory.Exists(s.Backup)
         ? Directory.GetDirectories(s.Backup).Where(d => !d.EndsWith(".part") && File.Exists(Path.Combine(d, "mods", "d3dx.ini"))).OrderByDescending(x => x).ToList()
         : new();
 
+    // all of it or nothing: when a step fails, the mods and the game's files go back to how they were
     public static void Restore(Settings s, string b) {
         Game.NeedClosed();
         if (!File.Exists(Path.Combine(b, "mods", "d3dx.ini")))
@@ -907,12 +970,34 @@ public static class Backups {
         bool had = Directory.Exists(s.ModsDir);
         if (had)
             Make(s, "before restore");
+        var before = GameFiles.Select(f => Path.Combine(s.Win64r, f)).ToDictionary(p => p, p => File.Exists(p) ? File.ReadAllBytes(p) : null);
         var old = Mods.Unique(s.ModsDir.TrimEnd('\\') + ".old");
         if (had)
             Directory.Move(s.ModsDir, old);
         try {
             Mods.CopyDir(Path.Combine(b, "mods"), s.ModsDir);
-        } catch { if (Directory.Exists(s.ModsDir)) Mods.Delete(s.ModsDir); if (had) Directory.Move(old, s.ModsDir); throw; }
+            PutGameFiles(s, b);
+        } catch {
+            foreach (var (p, was) in before)
+                SafeFile.Quietly("put back " + p, () => PutBack(p, was));
+            if (Directory.Exists(s.ModsDir))
+                Mods.Delete(s.ModsDir);
+            if (had)
+                Directory.Move(old, s.ModsDir);
+            throw;
+        }
+        if (had)
+            SafeFile.Remove(old);
+    }
+
+    static void PutBack(string p, byte[] was) {
+        if (was == null)
+            File.Delete(p);
+        else if (!File.Exists(p) || !File.ReadAllBytes(p).AsSpan().SequenceEqual(was))
+            SafeFile.Write(p, was);
+    }
+
+    static void PutGameFiles(Settings s, string b) {
         bool Ours(string f) => f.StartsWith("dxgi") && Game.IsLoader(Path.Combine(b, "game", f));
         bool loader = GameFiles.Any(Ours);   // another loader in an old backup stays there
         foreach (var f in GameFiles) {
@@ -923,11 +1008,8 @@ public static class Backups {
             else if (loader && f.StartsWith("dxgi") && File.Exists(p))
                 File.Delete(p);
         }
-        var ini = Path.Combine(s.Win64r, "wwm_dx12.ini");
-        if (File.Exists(ini))
+        if (File.Exists(Path.Combine(s.Win64r, "wwm_dx12.ini")))
             LoaderIni.SetModsDir(s.Win64r, s.ModsDir);
-        if (had)
-            Mods.Delete(old);
     }
 }
 
@@ -1269,8 +1351,12 @@ public static unsafe class Tex_ {
         } else if (!ownAlpha)
             for (int i = 3; i < a.Length; i += 4)
                 a[i] = 255;
+        SafeFile.Make(dds, to => WriteDds(to, a, w, h, srgb));
+    }
+
+    static void WriteDds(Stream to, byte[] a, int w, int h, bool srgb) {
         int mips = 1 + (int)Math.Floor(Math.Log2(Math.Max(w, h)));
-        using var f = new BinaryWriter(File.Create(dds));
+        using var f = new BinaryWriter(to);
         f.Write(0x20534444);
         f.Write(124);
         f.Write(0x2100F);
@@ -1469,17 +1555,23 @@ public static unsafe class Tex_ {
             using var j = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(p, ".json")));
             var f = j.RootElement.GetProperty("file").GetString();
             f = Home(s, f) ?? throw new Exception(Path.GetFileName(f) + " isn't in its mod any more. Open the mod's pictures again.");
-            var keep = Path.Combine(s.Backup, "Original pictures", string.Join("\\", Path.GetRelativePath(Mods.Root(s), f).Split('\\').Select(Mods.Bare)));
-            if (!File.Exists(keep)) {
-                Directory.CreateDirectory(Path.GetDirectoryName(keep));
-                File.Copy(f, keep);
-            }
-            var tmp = f + ".new";
-            ToDds(p, p[..^4] + "_alpha.png", j.RootElement.GetProperty("srgb").GetBoolean(), tmp);
-            File.Move(tmp, f, true);
+            KeepOriginal(s, f);
+            ToDds(p, p[..^4] + "_alpha.png", j.RootElement.GetProperty("srgb").GetBoolean(), f);
             n++;
         }
         return n;
+    }
+
+    // a mod's picture as it was before the first change, in the backups folder. every = also when it was changed before, under a new name
+    public static void KeepOriginal(Settings s, string f, bool every = false) {
+        var keep = Path.Combine(s.Backup, "Original pictures", string.Join("\\", Path.GetRelativePath(Mods.Root(s), f).Split('\\').Select(Mods.Bare)));
+        if (File.Exists(keep)) {
+            if (!every || File.ReadAllBytes(keep).AsSpan().SequenceEqual(File.ReadAllBytes(f)))
+                return;
+            keep = Path.ChangeExtension(keep, null) + DateTime.Now.ToString(" yyyyMMdd-HHmmss-fff") + Path.GetExtension(keep);
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(keep));
+        File.Copy(f, keep);
     }
 }
 

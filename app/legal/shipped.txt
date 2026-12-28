@@ -19,6 +19,7 @@ Source\fonts\ZCOOLXiaoWei-Regular.ttf
 Source\Hide.cs
 Source\KeyNames.cs
 Source\KeyPane.cs
+Source\Log.cs
 Source\Legal.cs
 Source\Library.cs
 Source\MakeLook.cs
@@ -29,6 +30,7 @@ Source\ModsPage.cs
 Source\Order.cs
 Source\PlayButton.cs
 Source\Presets.cs
+Source\SafeFile.cs
 Source\Seal.cs
 Source\SelfTest.cs
 Source\Tools.cs

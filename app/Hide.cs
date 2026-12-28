@@ -89,7 +89,7 @@ public static class Hiding {
         if (l.Values.All(x => x.Count == 0))
             File.Delete(Note(set));
         else
-            File.WriteAllText(Note(set), JsonSerializer.Serialize(l.Where(x => x.Value.Count > 0).ToDictionary(x => x.Key, x => x.Value.Order())));
+            SafeFile.Write(Note(set), JsonSerializer.Serialize(l.Where(x => x.Value.Count > 0).ToDictionary(x => x.Key, x => x.Value.Order())));
     }
 
     // returns the ini lines and writes the new index buffer; tex = the lines that swap its pictures

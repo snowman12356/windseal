@@ -26,8 +26,8 @@ public static class Presets {
             bool Under(string l, string k) => l.TrimStart().StartsWith(k, StringComparison.OrdinalIgnoreCase);
             if (!lines.Any(l => Under(l, a)))
                 return;
-            File.WriteAllText(file, string.Join("\r\n", lines.Where(l => !Under(l, b)).Select(l => Under(l, a) ? b + l.TrimStart()[a.Length..] : l)) + "\r\n",
-                new UTF8Encoding(false));
+            SafeFile.KeepToday(file, "d3dx_user");
+            SafeFile.Write(file, string.Join("\r\n", lines.Where(l => !Under(l, b)).Select(l => Under(l, a) ? b + l.TrimStart()[a.Length..] : l)) + "\r\n");
         } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // the move itself worked; the presets go back to their defaults
     }
 
@@ -118,13 +118,7 @@ public static class Presets {
         Mods.Ready();
         var file = UserFile(s);
         var lines = File.Exists(file) ? File.ReadAllLines(file).ToList() : new List<string>();
-        if (File.Exists(file)) {
-            var copy = Path.Combine(Settings.Home, "Ini history", "d3dx_user " + DateTime.Now.ToString("yyyy-MM-dd") + ".ini");
-            if (!File.Exists(copy)) {
-                Directory.CreateDirectory(Path.GetDirectoryName(copy));
-                File.Copy(file, copy);
-            }
-        }
+        SafeFile.KeepToday(file, "d3dx_user");
         var line = c.UserName + " = " + value;
         int i = lines.FindIndex(l => l.LastIndexOf('=') > 0 && l[..l.LastIndexOf('=')].Trim().Equals(c.UserName, StringComparison.OrdinalIgnoreCase));
         if (i >= 0)
@@ -137,7 +131,7 @@ public static class Presets {
             }
             lines.Insert(head + 1, line);
         }
-        File.WriteAllText(file, string.Join("\r\n", lines) + "\r\n", new UTF8Encoding(false));
+        SafeFile.Write(file, string.Join("\r\n", lines) + "\r\n");
     }
 }
 

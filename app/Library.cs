@@ -162,8 +162,8 @@ public static class Library {
                 Mods.Ready();
                 var dds = Path.Combine(into.Dir, "t00.dds");
                 using var j = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(png, ".json")));
-                Tex_.ToDds(png, png[..^4] + "_alpha.png", j.RootElement.GetProperty("srgb").GetBoolean(), dds + ".new");
-                File.Move(dds + ".new", dds, true);
+                Tex_.KeepOriginal(s, dds, true);
+                Tex_.ToDds(png, png[..^4] + "_alpha.png", j.RootElement.GetProperty("srgb").GetBoolean(), dds);
                 return into.Name;
             }
             var name = Mods.Clean(s.Names.TryGetValue(a.Id, out var n) ? n : "Picture for " + a.Id);
@@ -785,7 +785,7 @@ public partial class MainForm {
         var by = Mods.List(s).FirstOrDefault(m => m.On && m.Meshes.Contains(a.Ib));
         Mod into = null;
         if (by != null && by.Meshes.Distinct().Count() == 1 && File.Exists(Path.Combine(by.Dir, "t00.dds"))) {
-            if (!Ask("\"" + by.Name + "\" already changes this. Update that mod?"))
+            if (!Ask("\"" + by.Name + "\" already changes this. Update that mod?\n\nThe old picture is kept in Backups."))
                 return;
             into = by;
         }

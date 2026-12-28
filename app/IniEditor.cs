@@ -154,7 +154,7 @@ public class IniEditor : Form {
     public void Previous() {
         foreach (var v in Versions) {
             var t = Lines(IniText.Read(v));
-            if (t == Box.Text)
+            if (Order.Strip(t) == Order.Strip(Box.Text))   // the load order lines aren't a version of their own
                 continue;
             Box.Text = t;
             info.Text = "From " + File.GetLastWriteTime(v).ToString("g") + ". Press Save to keep it.";
