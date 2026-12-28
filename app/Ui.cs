@@ -153,7 +153,7 @@ public partial class MainForm : Form {
         AllowDrop = true;
         try {
             hunter = new Hunter();
-        } catch { }
+        } catch (Exception e) { Log.Error("Couldn't set up the connection to the game", e); }
         Mods.CanReload = () => hunter != null && hunter.CanReload;
         nav = new() {
             Dock = DockStyle.Left, Width = LogicalToDeviceUnits(212), FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(12, 18, 10, 10),
@@ -182,7 +182,19 @@ public partial class MainForm : Form {
         Page("Make a mod", MakePage());
         Page("Tools", ToolsPage());
         Go("Play");
-        tick.Tick += (_, _) => { try { Tick(); } catch (Exception e) { foot.Text = e.Message; } };
+        jobs = new(this);
+        tick.Tick += (_, _) => {
+            try {
+                Tick();
+            } catch (Exception e) {
+                Log.Once("While looking at the game", e);
+                foot.Text = e.Message;
+            }
+        };
+        Shown += (_, _) => {
+            if (Settings.Trouble is { } t)
+                Say(t);
+        };
         tick.Start();
         FormClosed += (_, _) => hunter?.Dispose();
         WireDrop();
@@ -308,7 +320,8 @@ public partial class MainForm : Form {
     }
 
     void Bad(Exception e) {
-        UseWaitCursor = false;
+        if (e.GetType() != typeof(Exception))   // those are Windseal's own messages, not faults
+            Log.Error("Told to the person", e);
         Fault?.Invoke(e);
         if (Fault == null)
             MessageBox.Show(this, e.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -323,14 +336,15 @@ public partial class MainForm : Form {
     async void TryAsync(Func<Task> a) {
         try {
             await a();
-        } catch (Exception e) { Bad(e); } finally { UseWaitCursor = false; }
+        } catch (Exception e) { Bad(e); }
     }
 
-    async Task Work(Action a) {
-        UseWaitCursor = true;
-        try {
-            await Task.Run(a);
-        } finally { UseWaitCursor = false; }
+    readonly Jobs jobs;
+    Task Work(Action a) => jobs.Run(a);
+
+    static Task Now(Action a) {
+        a();
+        return Task.CompletedTask;
     }
 
     bool Ask(string q) => MessageBox.Show(this, q, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
@@ -1113,7 +1127,7 @@ public partial class MainForm : Form {
                     }
                     File.Delete(f);
                 }
-        } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Once("Couldn't fetch the small pictures", e); }
         var ask = new HashSet<uint>();
         foreach (var i in want) {
             if (thumbs.ContainsKey(i))
@@ -1125,7 +1139,7 @@ public partial class MainForm : Form {
                     try {
                         thumbs[i] = Tex_.Open(p);
                         continue;
-                    } catch { }
+                    } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Log.Once("Couldn't open " + p, e); }
                 }
             } else if ((DateTime.Now - t).TotalSeconds > 6) {
                 if ((DateTime.Now - t).TotalSeconds < 60)
@@ -1264,12 +1278,9 @@ public partial class MainForm : Form {
         } finally {
             busy = false;
             main1.Enabled = true;
-            if (Directory.Exists(d)
-            && (!whole || !Directory.EnumerateFiles(d).Any() && !Directory.Exists(Path.Combine(d, "shape"))))
-                try {
-                    Directory.Delete(d,
-            true);
-                } catch (IOException) { }
+            bool empty = Directory.Exists(d) && !Directory.EnumerateFiles(d).Any() && !Directory.Exists(Path.Combine(d, "shape"));
+            if (!whole || empty)
+                SafeFile.Remove(d);
             Tick();
         }
         if (!whole)
@@ -1340,7 +1351,7 @@ public partial class MainForm : Form {
         baseline = null;
         try {
             hunter?.Stop();
-        } catch { }
+        } catch (Exception e) { Log.Error("Couldn't stop finding", e); }
         order.Clear();
         last.Clear();
         filling = true;
@@ -1537,8 +1548,7 @@ public partial class MainForm : Form {
             try {
                 (int changed,
             List<string> notes) r = default;
-                await Work(() => r = Shapes.Try(d,
-                Shapes.Back(d)));
+                await Task.Run(() => r = Shapes.Try(d, Shapes.Back(d)));
                 if (d != setDir)
                     return;
                 shapeOk = r.changed > 0;
@@ -1628,22 +1638,22 @@ public partial class MainForm : Form {
                     Checked = ed
                 };
                 tip.SetToolTip(cb, cb.Text + (t < 0 ? "" : "   (t" + t + " " + mh + ")"));
-                card.Tag = new Shown {
+                card.Tag = new PictureCard {
                     Png = p, Usual = usual, Seen = File.GetLastWriteTime(p), Box = cb,
                     Info = new Label { Text = e.GetProperty("w").GetInt32() + " × " + e.GetProperty("h").GetInt32(), Bounds = new(10, 234, 190, 28) }, View = pb,
                     Made = File.GetLastWriteTime(j)
                 };
-                var lb = ((Shown)card.Tag).Info;
+                var lb = ((PictureCard)card.Tag).Info;
                 lb.Text += ed ? "   edited" : "";
                 lb.ForeColor = ed ? Ui.Hot : Ui.Dim;
                 card.Controls.AddRange(new Control[] { pb, cb, lb });
                 gal.Controls.Add(card);
                 Thumb(p, pb);
-            } catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or IOException) { } /* a damaged file is left out */
+            } catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or IOException) { Log.Once("Left out a damaged picture, " + j, e); }
         ShowCards();
     }
 
-    sealed class Shown {
+    sealed class PictureCard {
         public string Png;
         public bool Usual;
         public DateTime Seen, Made;
@@ -1654,9 +1664,9 @@ public partial class MainForm : Form {
 
     // only the pictures you would normally change, unless you ask for everything
     void ShowCards() {
-        bool any = gal.Controls.Cast<Control>().Any(c => ((Shown)c.Tag).Usual);
+        bool any = gal.Controls.Cast<Control>().Any(c => ((PictureCard)c.Tag).Usual);
         foreach (Control c in gal.Controls) {
-            var q = (Shown)c.Tag;
+            var q = (PictureCard)c.Tag;
             c.Visible = allPics.Checked || !any || q.Usual || q.Box.Checked;
         }
         if (glbBtn != null)
@@ -1666,7 +1676,7 @@ public partial class MainForm : Form {
     // a saved picture is noticed and ticked without pressing anything
     void LookAtPictures() {
         foreach (Control c in gal.Controls) {
-            var q = (Shown)c.Tag;
+            var q = (PictureCard)c.Tag;
             if (!File.Exists(q.Png))
                 continue;
             var at = File.GetLastWriteTime(q.Png);
@@ -1714,7 +1724,7 @@ public partial class MainForm : Form {
                 b.Dispose();
             else
                 pb.Image = b;
-        } catch { } finally { two.Release(); }
+        } catch (Exception e) { Log.Once("No small picture of " + p, e); } finally { two.Release(); }
     }
 
     List<string> Ticked() => gal.Controls.Cast<Control>().SelectMany(c => c.Controls.OfType<CheckBox>()).Where(c => c.Checked).Select(c => (string)c.Tag).ToList();
@@ -1979,8 +1989,19 @@ static class Program {
             MessageBox.Show("Windseal is already open.", "Windseal");
             return 0;
         }
-        Application.ThreadException += (_, e) => MessageBox.Show(e.Exception.Message, "Windseal");
-        Application.Run(new MainForm());
+        Application.ThreadException += (_, e) => {
+            Log.Error("Not expected", e.Exception);
+            MessageBox.Show(e.Exception.Message, "Windseal");
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("Stopped by: " + e.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, e) => Log.Error("In the background", e.Exception);
+        try {
+            Application.Run(new MainForm());
+        } catch (Exception e) {
+            Log.Error("Couldn't start", e);
+            MessageBox.Show("Windseal couldn't start: " + e.Message + "\n\nwindseal.log, next to the program, says more.", "Windseal");
+            return 1;
+        }
         return 0;
     }
 }

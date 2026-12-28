@@ -15,6 +15,7 @@ Source\DropSign.cs
 Source\Finding.cs
 Source\IniEditor.cs
 Source\IniText.cs
+Source\Jobs.cs
 Source\fonts\ZCOOLXiaoWei-Regular.ttf
 Source\Hide.cs
 Source\KeyNames.cs

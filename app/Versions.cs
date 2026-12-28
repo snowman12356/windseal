@@ -91,7 +91,7 @@ public static class Versions {
                     "com.epicgames.launcher://apps/" + (id.Contains("") ? Uri.EscapeDataString(id[2]) : string.Join("%3A", id.Select(Uri.EscapeDataString)))
                         + "?action=launch&silent=true",
                     S("AppVersionString")));
-            } catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException) { }
+            } catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException) { Log.Once("Couldn't read Epic's " + f, e); }
         return l;
     }
 
@@ -117,7 +117,7 @@ public static class Versions {
                         if (k.GetValue(v) is string x && Regex.Match(x, @"^\s*""?([a-z]:\\[^""]+?\.(exe|ico))", RegexOptions.IgnoreCase) is { Success: true } m)
                             l.Add(Path.GetDirectoryName(m.Groups[1].Value));
                 }
-            } catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+            } catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { Log.Once("Couldn't read the installed programs", e); }
         return l;
     }
 

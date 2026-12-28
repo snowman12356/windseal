@@ -65,7 +65,7 @@ public partial class MainForm {
     static bool IsPicture(string f) => Regex.IsMatch(f, @"\.(png|jpe?g|bmp)$", RegexOptions.IgnoreCase);
 
     DragDropEffects DragSeen(string[] files) {
-        if (files == null || files.Length == 0)
+        if (files == null || files.Length == 0 || jobs.Working)
             return DragDropEffects.None;
         // on the library a picture goes onto the thing under the mouse, so the page has to stay visible
         if (On("Library") && files.All(IsPicture)) {

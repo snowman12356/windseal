@@ -28,7 +28,7 @@ public static class Presets {
                 return;
             SafeFile.KeepToday(file, "d3dx_user");
             SafeFile.Write(file, string.Join("\r\n", lines.Where(l => !Under(l, b)).Select(l => Under(l, a) ? b + l.TrimStart()[a.Length..] : l)) + "\r\n");
-        } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // the move itself worked; the presets go back to their defaults
+        } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("The presets of " + to + " start over", e); }   // the move itself worked; the presets go back to their defaults
     }
 
     public static List<Choice> Read(Settings s, Mod m) {

@@ -108,7 +108,7 @@ public static class Uninstall {
                 try {
                     if (string.Equals(Target(f), exe, StringComparison.OrdinalIgnoreCase))
                         r.Add(f);
-                } catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or ArgumentException or InvalidCastException) { }
+                } catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or ArgumentException or InvalidCastException) { }   // a shortcut that can't be read isn't ours
         return r.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
@@ -131,7 +131,7 @@ public static class Uninstall {
                     File.SetAttributes(x, FileAttributes.Normal);
                     File.Delete(x);
                 }
-            } catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException) { }
+            } catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException) { }   // it's still there, so it's reported below
             if (There(x))
                 left.Add(x);
             else if (!p.Shortcuts.Contains(x) && !p.Loader.Contains(x))
@@ -151,7 +151,7 @@ public static class Uninstall {
         try {
             if (Directory.Exists(d) && Path.GetPathRoot(d) != d && !Directory.EnumerateFileSystemEntries(d).Any())
                 Directory.Delete(d);
-        } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // an empty folder that stays does no harm
     }
 
     // a program can't delete itself while it runs, so Windows does it a moment after it closes. The folder goes only if it's empty
@@ -274,7 +274,8 @@ public partial class MainForm {
         tick.Stop();
         try {
             hunter?.Stop();
-        } catch (Exception) { }
+        } catch (Exception e) { Log.Error("Couldn't stop finding", e); }
+        Log.Off = true;
         List<string> left = null;
         await Work(() => left = Uninstall.Run(plan));
         var home = Settings.Home.TrimEnd('\\');

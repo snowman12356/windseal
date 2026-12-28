@@ -92,6 +92,7 @@ public class Settings {
 public static class Game {
     public const string App = "3564740";
     static string SteamDir() => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+    static bool CantRead(Exception e) => e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException;
     public static string Find() => Versions.All().FirstOrDefault()?.Folder;
 
     public static string FindSteam() {
@@ -105,7 +106,7 @@ public static class Game {
                     foreach (Match m in Regex.Matches(File.ReadAllText(v), "\"path\"\\s+\"([^\"]+)\""))
                         libs.Add(m.Groups[1].Value.Replace(@"\\", @"\"));
             }
-        } catch { }
+        } catch (Exception e) when (CantRead(e)) { Log.Once("Couldn't read where Steam keeps its games", e); }
         foreach (var l in libs) {
             var p = Path.GetFullPath(Path.Combine(l, @"steamapps\common\Where Winds Meet\Engine\Binaries\Win64r"));
             if (File.Exists(Path.Combine(p, "wwm.exe")))
@@ -204,7 +205,7 @@ public static class Game {
                 if (m.Success)
                     return m.Groups[1].Value[0] - '0';
             }
-        } catch { }
+        } catch (Exception e) when (CantRead(e)) { Log.Once("Couldn't read Steam's DirectX choice", e); }
         return null;
     }
 
@@ -212,7 +213,7 @@ public static class Game {
         try {
             var m = Regex.Matches(ReadLog(w), @"session: DirectX (\d+)");
             return m.Count > 0 ? int.Parse(m[^1].Groups[1].Value) : 0;
-        } catch { return 0; }
+        } catch (Exception e) when (CantRead(e)) { return 0; }   // no log yet
     }
 
     public static string Build(string w) {
@@ -221,7 +222,10 @@ public static class Game {
         try {
             var acf = Path.GetFullPath(Path.Combine(w, @"..\..\..\..\..\appmanifest_" + App + ".acf"));
             return Regex.Match(File.ReadAllText(acf), "\"buildid\"\\s+\"(\\d+)\"").Groups[1].Value;
-        } catch { return ""; }
+        } catch (Exception e) when (CantRead(e)) {
+            Log.Once("Couldn't read the game's version", e);
+            return "";
+        }
     }
 
     public static List<(bool ok, string text)> Health(Settings s) {
@@ -254,7 +258,7 @@ public static class Game {
                 A(!bad, t.Contains("ready for finding") ? "Last DirectX 12 start: mods and finding both loaded"
                     : "Mod loader has started before", "Last start: the mod loader ran into a problem and switched mods off. The loader log says more");
             }
-        } catch (IOException) { }
+        } catch (IOException) { }   // the game is writing it right now; the next look gets it
         return r;
     }
 }
@@ -322,7 +326,7 @@ public static class Mods {
                     l.Add(Read(d, group));
                 else
                     Walk(s, d, group == "" ? n : group + "\\" + n, l, deep + 1);
-            } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Once("Left out of the list, " + d, e); }
     }   // one that can't be opened doesn't take the others with it
 
     // Windows can't open a folder whose name ends in a space or a dot, but zips and other systems can bring one. It gets the name without
@@ -347,7 +351,7 @@ public static class Mods {
                     }
                     if (deep < 2 && !Directory.EnumerateFiles(d, "*.ini").Any())
                         In(d, deep + 1);
-                } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Once("Couldn't put the name right of " + x, e); }
         }
         if (Directory.Exists(Root(s)))
             In(Root(s), 0);
@@ -481,7 +485,10 @@ public static class Mods {
         else {
             try {
                 CopyDir(m.Dir, to);
-            } catch { try { Delete(to); } catch { } throw; }
+            } catch {
+                SafeFile.Remove(to);
+                throw;
+            }
             Delete(m.Dir);
         }
         s.Removals.Add(to);
@@ -629,9 +636,13 @@ public static class Mods {
                     }
                     names.Add(n);
                 }
-            } catch { foreach (var d in begun) try { if (Directory.Exists(d)) Delete(d); } catch { } throw; }
+            } catch {
+                foreach (var d in begun)
+                    SafeFile.Remove(d);
+                throw;
+            }
             return (names, skipped);
-        } finally { try { Delete(tmp); } catch { } }
+        } finally { SafeFile.Remove(tmp); }
     }
 
     // false means Windows' own unzipping can't read it; 7-Zip knows more kinds and gets the next try
@@ -1148,7 +1159,7 @@ public sealed class Hunter : IDisposable {
     public void Dispose() {
         try {
             Stop();
-        } catch { }
+        } catch (Exception e) { Log.Error("Couldn't stop finding", e); }
         beat.Dispose();
         v.Dispose();
         f.Dispose();
@@ -1472,7 +1483,7 @@ public static unsafe class Tex_ {
             IniText.Write(Path.Combine(src, id + ".ini"), ini.ToString() + res);
             Mods.Install(s, src, group);
             return name;
-        } finally { try { Directory.Delete(tmp, true); } catch { } }
+        } finally { SafeFile.Remove(tmp); }
     }
 
     public static Bitmap Small(string f) {

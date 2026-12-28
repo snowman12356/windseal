@@ -63,7 +63,7 @@ public static class Library {
         GameMesh m = null;
         try {
             m = Shapes.Load(part).FirstOrDefault();
-        } catch (Exception) { }   // an unusual shape still leaves its pictures
+        } catch (Exception e) { Log.Error("No shape for " + id, e); }   // an unusual shape still leaves its pictures
         if (n == 0 && m == null)
             return null;
         var pic = Colour(part, id);
@@ -124,16 +124,12 @@ public static class Library {
         if (!Directory.Exists(s.Library))
             return;
         foreach (var d in Directory.GetDirectories(s.Library, "*.part"))
-            try {
-                Mods.Delete(d);
-            } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            SafeFile.Remove(d);
         var shared = Path.Combine(s.Library, Shared);
         if (Directory.Exists(shared))
             foreach (var f in Directory.GetFiles(shared))
                 if (Links(f) == 1)
-                    try {
-                        File.Delete(f);
-                    } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                    SafeFile.Quietly("remove " + f, () => File.Delete(f));
     }
 
     [DllImport("kernel32", SetLastError = true)] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, [Out] byte[] info);
@@ -172,7 +168,7 @@ public static class Library {
             for (int i = 2; used.Contains(free); i++)
                 free = name + " " + i;
             return Tex_.MakeMod(s, free, "", a.Ib, new[] { png });
-        } finally { try { Mods.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+        } finally { SafeFile.Remove(tmp); }
     }
 
     // ---------- small pictures: the thing itself with its colours on, not just its flat texture
@@ -661,13 +657,15 @@ public partial class MainForm {
 
     // starts reading from the game if that isn't on yet; false when the game has to be started first
     bool GoLive() {
+        if (hunter == null)
+            throw new Exception("Windseal couldn't set up its connection to the game, so this doesn't work right now. windseal.log says why.");
         if (live && hunter.Connected)
             return true;
         if (live)
             StopHunt();
-        if (hunter == null || !hunter.Connected) {
+        if (!hunter.Connected) {
             if (!Game.Running && Ask("Start the game with mods?"))
-                Launch(true);
+                TryAsync(() => Launch(true));
             else if (Game.Running)
                 throw new Exception("The game isn't connected yet. Load your character first. If it still doesn't connect, the game is running without mods or in DirectX 11.");
             return false;
@@ -732,17 +730,19 @@ public partial class MainForm {
                 if (n >= 0)
                     try {
                         got = await Task.Run(() => Library.Add(s, ib, part));
-                    } catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or ExternalException) { if (!Library.Room(s)) continue; }
+                    } catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or ExternalException) {
+                        Log.Error("Couldn't add " + ib.ToString("x8") + " to the library", e);
+                        if (!Library.Room(s))
+                            continue;
+                    }
                 if (got != null) {
                     have.Add(ib);
                     gained++;
                     assets.Insert(0, got);
                     wall.Forget(got.Id);
                     ShowAssets();
-                } else if (Directory.Exists(part))
-                    try {
-                        Mods.Delete(part);
-                    } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                } else
+                    SafeFile.Remove(part);
             }
         } finally {
             collecting = false;

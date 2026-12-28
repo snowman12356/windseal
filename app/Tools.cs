@@ -256,7 +256,7 @@ public class PartName : Control {
 
 public partial class MainForm {
     // one folder or program. Clear is there only when it isn't on its default
-    record Place(string Name, string Where, string About, Action Change, Action Clear = null);
+    record Place(string Name, string Where, string About, Func<Task> Change, Action Clear = null);
     readonly List<(ToolCard card, AntdUI.Button reset)> places = new();
 
     ToolCard loaderCard;
@@ -347,10 +347,10 @@ public partial class MainForm {
         return whole;
     }
 
-    void UsePlace(int i, bool reset) => Try(() => {
+    void UsePlace(int i, bool reset) => TryAsync(async () => {
         var p = Places()[i];
         if (!reset)
-            p.Change();
+            await p.Change();
         else if (p.Clear != null) {
             p.Clear();
             s.Save();
@@ -400,7 +400,14 @@ public partial class MainForm {
             using var d = new OpenFileDialog { Filter = filter + "|" + filter, Title = t };
             return d.ShowDialog(this) == DialogResult.OK ? d.FileName : null;
         }
-        void Own(string t, Action<string> put) {
+        async Task PickMods() {
+            var d = Dir("Pick your mods folder, or an empty folder to copy your setup into");
+            if (d == null)
+                return;
+            await Work(() => Folders.UseMods(s, d));
+            Say("Mods folder changed");
+        }
+        Task Own(string t, Action<string> put) => Now(() => {
             var d = Dir(t);
             if (d == null)
                 return;
@@ -408,25 +415,26 @@ public partial class MainForm {
                 throw new Exception("Pick a folder outside the mods folder, or the game would try to load what's in it.");
             put(d);
             s.Save();
-        }
+        });
+        Task Program(string t, string filter, Action<string> put) => Now(() => {
+            if (Exe(t, filter) is not { } f)
+                return;
+            put(f);
+            s.Save();
+        });
         return new() {
-            new("Mods", s.ModsDir, "An empty folder gets a copy of your current setup. The old folder stays where it is.",
-                () => { var d = Dir("Pick your mods folder, or an empty folder to copy your setup into"); if (d == null) return; UseWaitCursor = true; try { Folders.UseMods(s,
-                    d); } finally { UseWaitCursor = false; } Say("Mods folder changed"); }),
+            new("Mods", s.ModsDir, "An empty folder gets a copy of your current setup. The old folder stays where it is.", PickMods),
             new("Pictures", s.Textures, "", () => Own("Where should pictures go?", d => s.TexturesDir = d), s.TexturesDir == "" ? null : () => s.TexturesDir = ""),
             new("Library", s.Library, "Things you collected from the game. What's already there stays in the old folder.",
-                () => Own("Where should the library go?", d => s.LibraryDir = d), s.LibraryDir == ""
-                ? null : () => s.LibraryDir = ""),
+                () => Own("Where should the library go?", d => s.LibraryDir = d), s.LibraryDir == "" ? null : () => s.LibraryDir = ""),
             new("Backups", s.Backup, "", () => Own("Where should backups go?", d => s.BackupsDir = d), s.BackupsDir == "" ? null : () => s.BackupsDir = ""),
-            new("Removed mods", s.Removed, "", () => Own("Where should removed mods go?", d => s.RemovedDir = d), s.RemovedDir == "" ? null
-                : () => s.RemovedDir = ""),
-            new("Game", s.Win64r == "" ? "Not found" : s.Win64r, "", PickGame),
-            new("Paint program", s.Paint == "" ? "Windows default"
-                : s.Paint, "", () => { if (Exe("Pick your paint program", "*.exe") is { } f) { s.Paint = f; s.Save(); } }, s.Paint == "" ? null
-                : () => s.Paint = ""),
-            new("Blender", Shapes.FindBlender(s) ?? "Not found", "", () => { if (Exe("Find blender.exe", "blender.exe") is { } f) { s.Blender = f; s.Save(); } },
-                s.Blender == ""
-                ? null : () => s.Blender = ""),
+            new("Removed mods", s.Removed, "", () => Own("Where should removed mods go?", d => s.RemovedDir = d),
+                s.RemovedDir == "" ? null : () => s.RemovedDir = ""),
+            new("Game", s.Win64r == "" ? "Not found" : s.Win64r, "", () => Now(PickGame)),
+            new("Paint program", s.Paint == "" ? "Windows default" : s.Paint, "", () => Program("Pick your paint program", "*.exe", f => s.Paint = f),
+                s.Paint == "" ? null : () => s.Paint = ""),
+            new("Blender", Shapes.FindBlender(s) ?? "Not found", "", () => Program("Find blender.exe", "blender.exe", f => s.Blender = f),
+                s.Blender == "" ? null : () => s.Blender = ""),
         };
     }
 

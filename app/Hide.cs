@@ -81,7 +81,7 @@ public static class Hiding {
             if (set != null && File.Exists(Note(set)))
                 return JsonSerializer.Deserialize<Dictionary<string,
                     HashSet<int>>>(File.ReadAllText(Note(set)))?.Where(x => x.Value is { Count: > 0 }).ToDictionary(x => x.Key, x => x.Value) ?? new();
-        } catch (Exception e) when (e is JsonException or IOException) { }
+        } catch (Exception e) when (e is JsonException or IOException) { Log.Once("Couldn't read the hidden parts of " + set, e); }
         return new();
     }
 
@@ -125,7 +125,7 @@ public static class Hiding {
             Directory.CreateDirectory(src);
             IniText.Write(Path.Combine(src, id + ".ini"), ini.ToString());
             return Mods.Install(s, src, "").names.Single();
-        } finally { try { Directory.Delete(tmp, true); } catch (IOException) { } }
+        } finally { SafeFile.Remove(tmp); }
     }
 
     public static void Free(Settings s, IEnumerable<uint> l) {

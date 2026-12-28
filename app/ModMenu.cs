@@ -105,10 +105,6 @@ public partial class MainForm {
             to.Add(i);
             return i;
         }
-        Task Now(Action a) {
-            a();
-            return Task.CompletedTask;
-        }
         void Bar(ToolStripItemCollection to) => to.Add(new ToolStripSeparator());
         var title = new ToolStripMenuItem("") {
             Name = "title", Enabled = false, Font = new Font(Ui.Serif, 13f),

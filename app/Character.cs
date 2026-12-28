@@ -182,7 +182,7 @@ public partial class MainForm {
                             things.Add((Hiding.Split(m), File.Exists(f + ".png") ? f + ".png"
                         : null));
                             at.Add(w.At * home);
-                        } catch (Exception e) when (e is not OutOfMemoryException) { /* a piece that can't be read is left out */ }
+                        } catch (Exception e) when (e is not OutOfMemoryException) { Log.Error("Left out a piece that can't be read, " + w.Ib.ToString("x8"), e); }
                 });
                 if (!live)
                     return;
@@ -200,7 +200,12 @@ public partial class MainForm {
                 wish = win.Want;
                 want = win.Picked;
             }
-        } finally { busy = false; me.Enabled = true; try { if (Directory.Exists(tmp)) Mods.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } Tick(); }
+        } finally {
+            busy = false;
+            me.Enabled = true;
+            SafeFile.Remove(tmp);
+            Tick();
+        }
         if (!live)
             return;
         if (wish == CharacterWindow.Wish.Hide)

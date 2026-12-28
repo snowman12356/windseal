@@ -220,7 +220,11 @@ public class KeyPane : Panel {
                 AccessibleName = "Picture of " + m.Name
             };
             box.Disposed += (_, _) => image.Dispose();
-            box.Click += (_, _) => { try { Ui.Open(f); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { } };
+            box.Click += (_, _) => {
+                try {
+                    Ui.Open(f);
+                } catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { MessageBox.Show(FindForm(), e.Message, "Windseal"); }
+            };
             hint.SetToolTip(box, Path.GetFileName(f));
             rows.Controls.Add(box);
             return;
