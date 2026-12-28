@@ -68,6 +68,7 @@ public static partial class Mods {
         if (ids != null && ids.Now(b) != b)
             throw new Exception(b.ToString("x8") + " is an old ID: it was changed to " + ids.Now(b).ToString("x8") + " for all mods. Undo that first, in More, Changed mesh IDs.");
         int n = 0;
+        var todo = new List<(string file, byte[] was, byte[] now)>();
         foreach (var f in m.Inis) {
             var t = File.ReadAllText(f, Encoding.Latin1);
             var u = MeshIds.Swap(t, x => {
@@ -78,8 +79,19 @@ public static partial class Mods {
             });
             if (u == t)
                 continue;
-            SafeFile.Write(IniText.NewCopy(m, f), Encoding.Latin1.GetBytes(t));
-            SafeFile.Write(f, Encoding.Latin1.GetBytes(u));
+            todo.Add((f, Encoding.Latin1.GetBytes(t), Encoding.Latin1.GetBytes(u)));
+        }
+        int done = 0;
+        try {
+            foreach (var (f, was, now) in todo) {
+                SafeFile.Write(IniText.NewCopy(m, f), was);
+                SafeFile.Write(f, now);
+                done++;
+            }
+        } catch {   // a mod with half its IDs changed is worse than one that wasn't touched
+            foreach (var (f, was, _) in todo.Take(done))
+                SafeFile.Quietly("put back " + f, () => SafeFile.Write(f, was));
+            throw;
         }
         return n;
     }

@@ -20,7 +20,7 @@ static class Program {
         }
         Application.ThreadException += (_, e) => {
             Log.Error("Not expected", e.Exception);
-            MessageBox.Show(e.Exception.Message, "Windseal");
+            MessageBox.Show(Plain.Words(e.Exception), "Windseal");
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("Stopped by: " + e.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, e) => Log.Error("In the background", e.Exception);
@@ -28,7 +28,7 @@ static class Program {
             Application.Run(new MainForm());
         } catch (Exception e) {
             Log.Error("Couldn't start", e);
-            MessageBox.Show("Windseal couldn't start: " + e.Message + "\n\nwindseal.log, next to the program, says more.", "Windseal");
+            MessageBox.Show("Windseal couldn't start: " + Plain.Words(e) + "\n\nwindseal.log, next to the program, says more.", "Windseal");
             return 1;
         }
         return 0;

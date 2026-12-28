@@ -109,7 +109,7 @@ public sealed partial class FindStep {
             return;
         try {
             await Work(() => Shapes.Write(s, d));
-        } catch (Exception e) { Say("No shape: " + e.Message); }
+        } catch (Exception e) { Say("No shape: " + Plain.Words(e)); }
         if (miss.Count == l.Count)
             throw new Exception("No pictures were found. Keep it on screen and try again. Some things, like effects, don't have any that can be read.");
         if (miss.Count > 0)

@@ -106,7 +106,7 @@ public class IniEditor : InkWindow {
     void Guard(Action a) {
         try {
             a();
-        } catch (Exception e) { MessageBox.Show(this, e.Message, Text); }
+        } catch (Exception e) { MessageBox.Show(this, Plain.Words(e), Text); }
     }
 
     static string Lines(string t) => t.Replace("\0", "").Replace("\r\n", "\n").Replace("\n", "\r\n");
@@ -170,7 +170,7 @@ public class IniEditor : InkWindow {
             bool live = await reload();
             info.Text = "Saved" + (live ? ", live in the game. " : ". ")
                 + (problems.Count == 0 ? "" : problems.Count + " to look at: " + string.Join("   |   ", problems.Take(3)));
-        } catch (Exception e) { MessageBox.Show(this, e.Message, Text); }
+        } catch (Exception e) { MessageBox.Show(this, Plain.Words(e), Text); }
     }
 
     void FindNext() {

@@ -289,9 +289,11 @@ public static partial class Drive {
     [DllImport("kernel32")] static extern bool TerminateProcess(nint h, uint c);
     [DllImport("kernel32")] static extern bool GetExitCodeProcess(nint h, out uint c);
     static int Desk(string root, string[] names) {
-        CreateDesktop("wwmtest", 0, 0, 0, 0x10000000, 0);
+        // one of its own, when suites that click run side by side: a window of another one could lie on top
+        var desk = Environment.GetEnvironmentVariable("DRIVE_DESK") ?? "wwmtest";
+        CreateDesktop(desk, 0, 0, 0, 0x10000000, 0);
         var run = names.Select(n => {
-            var si = new SI { cb = Marshal.SizeOf<SI>(), desk = "wwmtest" };
+            var si = new SI { cb = Marshal.SizeOf<SI>(), desk = desk };
             if (!CreateProcess(null, new StringBuilder("\"" + Environment.ProcessPath + "\" \"" + root + "\" " + n), 0, 0, false, 0x08000000,
                     0, null, ref si, out var pi))
                 throw new Exception("start " + Marshal.GetLastWin32Error());
@@ -328,6 +330,8 @@ public static partial class Drive {
             GetExitCodeProcess(pi.p, out var rc);
             return (int)rc;
         }
+        if (a[0] == "--hold")
+            return Hold(a[1]);
         if (a[0] == "--desk")
             return Desk(a[1], a[2..]);
         Root = a[0];

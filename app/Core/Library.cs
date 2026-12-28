@@ -114,10 +114,13 @@ public static class Library {
     }
 
     public static void Delete(Settings s, List<Asset> list) {
+        var left = new List<string>();
         foreach (var a in list)
-            if (Directory.Exists(a.Dir))
-                Mods.Delete(a.Dir);
+            // renaming is refused when anything in it is open, so a thing goes completely or stays whole. Sweep deletes what's renamed
+            if (Directory.Exists(a.Dir) && !SafeFile.Quietly("delete " + a.Dir, () => Directory.Move(a.Dir, a.Dir + "." + Guid.NewGuid().ToString("N") + ".part")))
+                left.Add(s.Label(a.Ib));
         Sweep(s);
+        Mods.StillInUse(left);
     }
 
     // pictures nothing points to any more, and what a stopped run left behind

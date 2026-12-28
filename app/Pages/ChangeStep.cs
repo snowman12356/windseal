@@ -135,7 +135,7 @@ public sealed partial class ChangeStep : Part {
                 shapeInfo.Text = r.changed == 0 ? "Shape not changed yet"
             : "Shape ready: " + r.changed + (r.changed == 1 ? " part" : " parts") + " changed."
             + (r.notes.Count > 0 ? " " + string.Join(" ", r.notes.Take(3)) : "");
-            } catch (Exception e) { if (d != setDir) return; shapeOk = useShape.Checked = false; shapeInfo.ForeColor = Ui.Bad; shapeInfo.Text = e.Message; }
+            } catch (Exception e) { if (d != setDir) return; shapeOk = useShape.Checked = false; shapeInfo.ForeColor = Ui.Bad; shapeInfo.Text = Plain.Words(e); }
         });
     }
 

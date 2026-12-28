@@ -132,7 +132,7 @@ public class KeyPane : Panel {
             box.Click += (_, _) => {
                 try {
                     Shell.Open(f);
-                } catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { MessageBox.Show(FindForm(), e.Message, "Windseal"); }
+                } catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { MessageBox.Show(FindForm(), Plain.Words(e), "Windseal"); }
             };
             hint.SetToolTip(box, Path.GetFileName(f));
             rows.Controls.Add(box);

@@ -51,7 +51,7 @@ public sealed class Hunter : IDisposable {
         v.Write(568, q);
         for (int i = 0; i < 40; i++) {
             await Task.Delay(50);
-            if (G(572) == q)
+            if (unchecked((int)(G(572) - q)) >= 0)   // several requests at once are answered together, with the newest number
                 return true;
         }
         return false;

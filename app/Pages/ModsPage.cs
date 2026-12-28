@@ -25,7 +25,14 @@ public sealed partial class ModsPage : Page {
     Dictionary<string, List<Clash>> clashes = new();
     public ToolCard reload, empty;
     readonly PartName modPart = new("Your mods");
-    Mod Sel() => mg.CurrentRow?.Tag as Mod ?? throw new Exception("Pick a mod in the list first.");
+
+    Mod Sel() {
+        var m = mg.CurrentRow?.Tag as Mod ?? throw new Exception("Pick a mod in the list first.");
+        if (Directory.Exists(m.Dir))
+            return m;
+        LoadMods();
+        throw new Exception("\"" + m.Name + "\" isn't there any more.");
+    }
 
     public override Control View() {
         var menu = ModMenu();
@@ -86,7 +93,7 @@ public sealed partial class ModsPage : Page {
         beside.Controls.Add(mg);
         beside.Controls.Add(pane);
         bool filling2 = false;
-        mg.CellClick += (_, e) => { if (e.RowIndex >= 0 && e.ColumnIndex is not (0 or 5)) ShowKeys(true); };
+        mg.CellClick += (_, e) => { if (e.RowIndex >= 0 && e.ColumnIndex is not (0 or 5)) Try(() => { Sel(); ShowKeys(true); }); };
         mg.CurrentCellChanged += (_, _) => {
             if (filling2 || !pane.Visible || showing)
                 return;
@@ -129,8 +136,9 @@ public sealed partial class ModsPage : Page {
     }
 
     public async Task Changed(string dir = null) {
-        Order.Apply(s);
-        LoadMods(dir);
+        try {
+            Order.Apply(s);
+        } finally { LoadMods(dir); }   // the folders may have changed already, so the list has to follow
         await Reload();
     }
 
@@ -172,7 +180,7 @@ public sealed partial class ModsPage : Page {
     void ShowKeys(bool open) {
         if (!open && !pane.Visible)
             return;
-        if (mg.CurrentRow?.Tag is Mod m)
+        if (mg.CurrentRow?.Tag is Mod m && Directory.Exists(m.Dir))
             pane.Show(m, ModKeys.Read(s, m));
         else
             pane.Shut();

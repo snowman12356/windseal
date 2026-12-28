@@ -13,7 +13,11 @@ public static class SafeFile {
         try {
             using (var s = File.Create(part))
                 write(s);
-            File.Move(part, file, true);
+            try {
+                File.Move(part, file, true);
+            } catch (UnauthorizedAccessException e) {   // Windows doesn't say which file
+                throw new UnauthorizedAccessException("Access to the path '" + file + "' is denied.", e);
+            }
         } catch {
             Quietly("clean up " + part, () => File.Delete(part));
             throw;

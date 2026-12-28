@@ -79,7 +79,7 @@ public sealed class MainForm : Form {
                 Tick();
             } catch (Exception e) {
                 Log.Once("While looking at the game", e);
-                foot.Text = e.Message;
+                foot.Text = Plain.Words(e);
             }
         };
         Shown += (_, _) => {
@@ -180,7 +180,7 @@ public sealed class MainForm : Form {
     public void Bad(Exception e) {
         if (e.GetType() != typeof(Exception))   // those are Windseal's own messages, not faults
             Log.Error("Told to the person", e);
-        MessageBox.Show(this, e.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        MessageBox.Show(this, Plain.Words(e), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     public void Try(Action a) {

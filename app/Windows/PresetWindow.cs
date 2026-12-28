@@ -32,7 +32,7 @@ public class PresetWindow : InkWindow {
                         Mark();
                         bool live = await reload();
                         info.Text = live ? "Switched in the game" : Game.Running ? "Saved. Restart the game to see it." : "Saved";
-                    } catch (Exception e) { MessageBox.Show(this, e.Message, Text); }
+                    } catch (Exception e) { MessageBox.Show(this, Plain.Words(e), Text); }
                 });
                 buttons.Add((b, value));
                 bar.Controls.Add(b);

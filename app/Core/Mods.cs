@@ -233,11 +233,22 @@ public static partial class Mods {
     }
 
     public static void Purge(Settings s, List<string> dirs) {
+        var left = new List<string>();
         foreach (var d in dirs) {
-            Delete(d);
+            if (Directory.Exists(d) && !SafeFile.Quietly("delete " + d, () => Delete(d))) {
+                left.Add(Path.GetFileName(d));
+                continue;
+            }
             s.Removals.RemoveAll(x => x.Equals(d, StringComparison.OrdinalIgnoreCase));
         }
         s.Save();
+        StillInUse(left);
+    }
+
+    public static void StillInUse(List<string> left) {
+        if (left.Count > 0)
+            throw new Exception("Open in another program, so not deleted:\n• " + string.Join("\n• ", left.Take(12)) + (left.Count > 12 ? "\n• and " + (left.Count - 12) + " more" : "")
+                + "\n\nClose that and try again.");
     }
 
     public static void Duplicate(Settings s, Mod m, string name) {

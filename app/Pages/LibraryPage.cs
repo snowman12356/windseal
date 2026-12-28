@@ -26,7 +26,8 @@ public sealed class LibraryPage : Page {
     readonly Tiles wall = new();
     List<Asset> assets = new();
     public bool collecting;
-    int gained;
+    int gained, run;
+    Task collector = Task.CompletedTask;   // the last one started. After a stop it still finishes what it was reading
     readonly Label libInfo = Ui.Txt("", true);
 
     readonly TextBox libFind = new() {
@@ -61,10 +62,13 @@ public sealed class LibraryPage : Page {
                 var l = wall.Selected;
                 if (!Ask("Delete " + (l.Count == 1 ? "\"" + s.Label(l[0].Ib) + "\"" : l.Count + " things") + " from your library?"))
                     return;
-                await Work(() => Library.Delete(s, l));
-                foreach (var a in l)
-                    wall.Forget(a.Id);
-                await LoadLibrary();
+                try {
+                    await Work(() => Library.Delete(s, l));
+                } finally {
+                    foreach (var a in l)
+                        wall.Forget(a.Id);
+                    await LoadLibrary();
+                }
             }));
         wall.Title = a => s.Label(a.Ib);
         wall.Mark = a => mods.FirstOrDefault(m => m.On && m.Meshes.Contains(a.Ib)) is { } m ? "Changed by " + m.Name : null;
@@ -149,15 +153,20 @@ public sealed class LibraryPage : Page {
         if (!Live.GoLive())
             return;
         collecting = true;
+        int mine = ++run;
+        var before = collector;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        collector = done.Task;
         gained = 0;
         libNote = "";
         LibraryButtons();
         var tries = new Dictionary<uint, int>();
-        var have = assets.Select(a => Convert.ToUInt32(a.Id, 16)).ToHashSet();   // a changed mesh is collected again
         string why = "";
         try {
+            await before;   // two at a time would delete each other's files
+            var have = assets.Select(a => Convert.ToUInt32(a.Id, 16)).ToHashSet();   // a changed mesh is collected again
             await Task.Run(() => { Directory.CreateDirectory(s.Library); Library.Sweep(s); });
-            while (collecting && Live.Active) {
+            while (collecting && mine == run && Live.Active) {
                 if (!hunter.Connected) {
                     why = "The game closed.";
                     break;
@@ -207,8 +216,10 @@ public sealed class LibraryPage : Page {
                     SafeFile.Remove(part);
             }
         } finally {
-            collecting = false;
-            if (!main.IsDisposed) {
+            done.SetResult();
+            if (mine == run)
+                collecting = false;
+            if (mine == run && !main.IsDisposed) {
                 libNote = (why + " Collected " + gained + (gained == 1 ? " new thing." : " new things.")).Trim();
                 LibraryButtons();
             }

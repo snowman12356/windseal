@@ -55,6 +55,7 @@ Source\Core\Mods.cs
 Source\Core\Order.cs
 Source\Core\People.cs
 Source\Core\Pictures.cs
+Source\Core\Plain.cs
 Source\Core\Presets.cs
 Source\Core\SafeFile.cs
 Source\Core\Sets.cs
