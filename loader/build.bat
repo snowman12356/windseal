@@ -1,6 +1,10 @@
 @echo off
 rem builds dxgi.dll into the folder given as the first argument
-call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
+set "W=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+set "V="
+if exist "%W%" for /f "usebackq delims=" %%i in (`"%W%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "V=%%i"
+if not exist "%V%\VC\Auxiliary\Build\vcvars64.bat" echo This needs the Visual Studio Build Tools with C++ & exit /b 1
+call "%V%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
 set S=%~dp0
 cd /d "%~1" || exit /b 1
 cl /nologo /c /O2 /MT /W3 "%S%minhook\src\buffer.c" "%S%minhook\src\hook.c" "%S%minhook\src\trampoline.c" "%S%minhook\src\hde\hde64.c" || exit /b 1

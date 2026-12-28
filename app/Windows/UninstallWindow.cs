@@ -1,6 +1,6 @@
 namespace WwmTool;
 
-public class UninstallWindow : Form {
+public class UninstallWindow : InkWindow {
     readonly AntdUI.Radio keep = Dot("Keep my mods"), drop = Dot("Remove my mods and the mod loader");
 
     readonly AntdUI.Checkbox mine = new() {
@@ -17,19 +17,7 @@ public class UninstallWindow : Form {
             Margin = new(0, 0, 0, 2)
         };
 
-    public UninstallWindow() {
-        HandleCreated += (_, _) => Ui.DarkBar(this);
-        Text = "Uninstall Windseal";
-        BackColor = Ui.Bg;
-        ForeColor = Ui.Fg;
-        Font = new Font("Segoe UI", 10f);
-        StartPosition = FormStartPosition.CenterParent;
-        AutoScaleMode = AutoScaleMode.Dpi;
-        MaximizeBox = MinimizeBox = false;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) DialogResult = DialogResult.Cancel; };
-        int U(int x) => LogicalToDeviceUnits(x);
+    public UninstallWindow() : base("Uninstall Windseal", sized: false) {
         int wide = U(520);
         var p = new FlowLayoutPanel {
             FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,

@@ -2019,14 +2019,18 @@ static void frame(IDXGISwapChain *sc, ID3D12CommandQueue *q) {
         DeleteFileW((g_gameDir + L"\\reload.now").c_str());
         g_reload = true;
     }   // for tests
+    static u64 saveAt;
     if (g_reload.exchange(false)) {
+        if (saveAt) {   // a key was pressed just now: that has to be in the file before it's read again
+            Wr w(g_ml);
+            saveUser(*g_mods);
+        }
         auto m = std::shared_ptr<Mods>(loadMods().release());
         Wr w(g_ml);
         if (g_mods)
             g_old.push_back({ g_now + 8, g_mods });
         g_mods = m;
     }
-    static u64 saveAt;
     static std::shared_ptr<Mods> seen;
     std::vector<Overlay> over;
     std::vector<Job> jobs;

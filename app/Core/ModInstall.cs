@@ -24,8 +24,7 @@ public static partial class Mods {
             if (Directory.Exists(arc))
                 CopyDir(arc, Path.Combine(tmp, Path.GetFileName(arc.TrimEnd('\\'))));
             else if (!Unzip(arc, tmp)) {
-                var z = new[] { @"C:\Program Files\7-Zip\7z.exe", @"C:\Program Files (x86)\7-Zip\7z.exe" }.FirstOrDefault(File.Exists)
-                    ?? throw new Exception("Opening this archive needs 7-Zip. Install it, or extract the mod and drop its folder here.");
+                var z = SevenZip() ?? throw new Exception("Opening this archive needs 7-Zip. Install it, or extract the mod and drop its folder here.");
                 var p = new ProcessStartInfo(z) { CreateNoWindow = true, UseShellExecute = false };
                 foreach (var a in new[] { "x", arc, "-o" + tmp, "-y", "-pnone" })
                     p.ArgumentList.Add(a);
@@ -91,6 +90,17 @@ public static partial class Mods {
             }
             return (names, skipped);
         } finally { SafeFile.Remove(tmp); }
+    }
+
+    // where 7-Zip says it is, or else in the usual places
+    static string SevenZip() {
+        var places = new List<string>();
+        foreach (var hive in new[] { "HKEY_LOCAL_MACHINE", "HKEY_CURRENT_USER" })
+            if (Microsoft.Win32.Registry.GetValue(hive + @"\SOFTWARE\7-Zip", "Path", null) is string d)
+                places.Add(d);
+        foreach (var f in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 })
+            places.Add(Path.Combine(Environment.GetFolderPath(f), "7-Zip"));
+        return places.Select(d => Path.Combine(d, "7z.exe")).FirstOrDefault(File.Exists);
     }
 
     // false means Windows' own unzipping can't read it; 7-Zip knows more kinds and gets the next try

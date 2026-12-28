@@ -9,11 +9,11 @@ It hides nothing from the game or its anti-cheat. Modding can get an account ban
 ## Files
 - `src\main.cpp` start, passes everything else on to Windows' own dxgi.dll
 - `src\engine.cpp` follows DirectX, knows meshes, draws mods
-- `src\mods.cpp` reads mods, keys, saved presets
+- `src\mods.cpp` reads mods, keys, saved presets; `src\version.h` has the version
 - `src\hunt.inl` finding and exporting for Windseal, over the shared memory `Local\WwmHuntV1`
 - `src\gpu.cpp` loads pictures, meshes and shaders in the background
 - `build.bat <folder>` builds dxgi.dll there; `built\` holds the last tested one
-- `tests\` the stand-in game on the game's own DirectX files, a picture compare, a mod reader test, small mods
+- `tests\` the stand-in game on the game's own DirectX files, a picture compare, a mod reader test, a test of the saved settings (`saved.cpp`), small mods
 
 ## Settings
 Reads `wwm_dx12.ini` (`mods_dir`, `mods_on`, `debug`, `load_dll`), in UTF-8, UTF-16 or this PC's own text format, and so for mods' `.ini` files. Writes `windseal_loader.log` in the game folder.

@@ -2,22 +2,11 @@ using System.Drawing.Drawing2D;
 namespace WwmTool;
 
 // What a mark means: which mods, which files and lines, who wins, and the ways out
-public class ConflictWindow : Form {
+public class ConflictWindow : InkWindow {
     public Func<Task> Chosen;   // what the person picked; it runs after the window closes
 
-    public ConflictWindow(Mod m, List<Clash> list, List<Mod> order, Action<Mod, Spot> open, Func<Mod, Mod, Task> win, Func<Mod, Task> off) {
-        HandleCreated += (_, _) => Ui.DarkBar(this);
-        Text = "Conflicts of " + m.Name;
-        BackColor = Ui.Bg;
-        ForeColor = Ui.Fg;
-        Font = new Font("Segoe UI", 10f);
-        StartPosition = FormStartPosition.CenterParent;
-        AutoScaleMode = AutoScaleMode.Dpi;
-        MaximizeBox = MinimizeBox = false;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
-        int U(int x) => LogicalToDeviceUnits(x);
+    public ConflictWindow(Mod m, List<Clash> list, List<Mod> order, Action<Mod, Spot> open, Func<Mod, Mod, Task> win, Func<Mod, Task> off)
+        : base("Conflicts of " + m.Name, sized: false) {
         var rows = new FlowLayoutPanel {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true,
             Padding = new(U(18), U(12), U(18), U(12))

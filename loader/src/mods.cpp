@@ -1039,6 +1039,30 @@ static void runPlain(Section *s, int depth = 0) {   // variables only: for [Cons
         }
 }
 
+static std::wstring userFile() { return g_modsDir + L"\\d3dx_user.ini"; }
+
+// the saved settings: full name in small letters -> value
+static std::map<std::string, std::string> readUser() {
+    std::map<std::string, std::string> r;
+    std::vector<BYTE> b;
+    if (!readFile(userFile(), b))
+        return r;
+    std::string t = textOf(b);
+    for (size_t at = 0; at < t.size();) {
+        size_t e = t.find('\n', at);
+        if (e == std::string::npos)
+            e = t.size();
+        std::string l = trim(t.substr(at, e - at));
+        at = e + 1;
+        size_t q = l.rfind('=');
+        if (l.size() < 4 || l[0] != '$' || q == std::string::npos)
+            continue;
+        size_t from = l[1] == '\\' ? 2 : 1;
+        r[lower(trim(l.substr(from, q - from)))] = trim(l.substr(q + 1));
+    }
+    return r;
+}
+
 std::unique_ptr<Mods> loadMods() {
     auto m = std::make_unique<Mods>();
     {
@@ -1048,25 +1072,11 @@ std::unique_ptr<Mods> loadMods() {
     for (auto *s : m->constants)
         runPlain(s);
     // saved presets win over what the mod starts with
-    std::vector<BYTE> b;
-    if (readFile(g_modsDir + L"\\d3dx_user.ini", b)) {
-        std::string t = textOf(b);
-        for (size_t at = 0; at < t.size();) {
-            size_t e = t.find('\n', at);
-            if (e == std::string::npos)
-                e = t.size();
-            std::string l = trim(t.substr(at, e - at));
-            at = e + 1;
-            size_t q = l.rfind('=');
-            if (l.size() < 4 || l[0] != '$' || q == std::string::npos)
-                continue;
-            std::string k = lower(trim(l.substr(l[1] == '\\' ? 2 : 1, q - (l[1] == '\\' ? 2 : 1)))), v = trim(l.substr(q + 1));
-            auto i = m->vars.find(k);
-            if (i != m->vars.end() && i->second->persist)
-                i->second->v = strtof(v.c_str(), 0);
-            else
-                m->otherUser[k] = v;
-        }
+    m->onDisk = readUser();
+    for (auto &x : m->onDisk) {
+        auto i = m->vars.find(x.first);
+        if (i != m->vars.end() && i->second->persist)
+            i->second->v = strtof(x.second.c_str(), 0);
     }
     size_t n = 0;
     for (auto &x : m->byMesh)
@@ -1079,27 +1089,34 @@ std::unique_ptr<Mods> loadMods() {
     return m;
 }
 
-void saveUser(const Mods &m) {
-    std::string t = "; AUTOMATICALLY GENERATED FILE - DO NOT EDIT\r\n;\r\n; The mod loader writes this file when a setting that is kept (persist)\r\n; changes "
-                    "in the game.\r\n;\r\n[Constants]\r\n";
+// Windseal writes this file too. So only what changed in the game goes in, and the rest stays as it is in the file now
+void saveUser(Mods &m) {
+    auto all = readUser();
     char b[64];
-    std::map<std::string, std::string> all = m.otherUser;
     for (auto &v : m.vars)
         if (v.second->persist) {
+            auto was = m.onDisk.find(v.first);
+            bool same = was != m.onDisk.end() && strtof(was->second.c_str(), 0) == v.second->v;
+            if (same && all.count(v.first))
+                continue;
             sprintf_s(b, "%.9g", v.second->v);
             all[v.first] = b;
         }
+    std::string t = "; AUTOMATICALLY GENERATED FILE - DO NOT EDIT\r\n;\r\n; The mod loader writes this file when a setting that is kept (persist)\r\n; changes "
+                    "in the game.\r\n;\r\n[Constants]\r\n";
     for (auto &v : all)
         t += "$\\" + v.first + " = " + v.second + "\r\n";
-    std::wstring f = g_modsDir + L"\\d3dx_user.ini", n = f + L".new";
+    std::wstring f = userFile(), n = f + L".part";   // not .new, which is what Windseal writes
     HANDLE h = CreateFileW(n.c_str(), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
-    if (h == INVALID_HANDLE_VALUE)
+    DWORD w = 0;
+    bool ok = h != INVALID_HANDLE_VALUE && WriteFile(h, t.data(), (DWORD)t.size(), &w, 0) && w == t.size();
+    if (h != INVALID_HANDLE_VALUE)
+        CloseHandle(h);
+    if (!ok || !MoveFileExW(n.c_str(), f.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        say("couldn't save the settings in d3dx_user.ini (Windows error %lu)", GetLastError());
         return;
-    DWORD w;
-    bool ok = WriteFile(h, t.data(), (DWORD)t.size(), &w, 0) && w == t.size();
-    CloseHandle(h);
-    if (ok)
-        MoveFileExW(n.c_str(), f.c_str(), MOVEFILE_REPLACE_EXISTING);
+    }
+    m.onDisk = std::move(all);
 }
 
 bool (*g_keyDown)(int) = [](int k) {

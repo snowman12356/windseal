@@ -97,6 +97,7 @@ Source\Windows\CharacterWindow.cs
 Source\Windows\ConflictWindow.cs
 Source\Windows\HideWindow.cs
 Source\Windows\IniEditor.cs
+Source\Windows\InkWindow.cs
 Source\Windows\LegalWindow.cs
 Source\Windows\PresetWindow.cs
 Source\Windows\UninstallWindow.cs

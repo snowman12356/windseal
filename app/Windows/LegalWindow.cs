@@ -1,6 +1,6 @@
 namespace WwmTool;
 
-public class LegalWindow : Form {
+public class LegalWindow : InkWindow {
     readonly TextBox box = new() {
         Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, BackColor = Ui.Card,
         ForeColor = Ui.Fg, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 10f), HideSelection = true
@@ -13,17 +13,8 @@ public class LegalWindow : Form {
 
     public string Words => box.Text;
 
-    public LegalWindow(int page = 0) {
-        HandleCreated += (_, _) => Ui.DarkBar(this);
-        Text = "Licence and credits";
-        BackColor = Ui.Bg;
-        ForeColor = Ui.Fg;
-        Font = new Font("Segoe UI", 10f);
-        StartPosition = FormStartPosition.CenterParent;
-        AutoScaleMode = AutoScaleMode.Dpi;
+    public LegalWindow(int page = 0) : base("Licence and credits") {
         MinimizeBox = false;
-        KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
         ClientSize = new(LogicalToDeviceUnits(720), Math.Min(LogicalToDeviceUnits(620), Screen.PrimaryScreen.WorkingArea.Height - 80));
         Padding = new(LogicalToDeviceUnits(12));
         var gap = new Panel { Dock = DockStyle.Top, Height = LogicalToDeviceUnits(10) };

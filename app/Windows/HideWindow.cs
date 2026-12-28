@@ -1,20 +1,11 @@
 namespace WwmTool;
 
-public class HideWindow : Form {
+public class HideWindow : InkWindow {
     public readonly PartView View;
     readonly Label info = Ui.Txt("", true, 10f);
 
-    public HideWindow(string set) {
-        HandleCreated += (_, _) => Ui.DarkBar(this);
-        Text = "Hide parts";
-        BackColor = Ui.Bg;
-        ForeColor = Ui.Fg;
-        Font = new Font("Segoe UI", 10f);
-        StartPosition = FormStartPosition.CenterParent;
-        AutoScaleMode = AutoScaleMode.Dpi;
+    public HideWindow(string set) : base("Hide parts") {
         MinimizeBox = ShowIcon = false;
-        KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
         var l = Shapes.Load(set);
         if (l.Count == 0)
             throw new Exception("There's no shape in this set. Get the thing again in step 1.");

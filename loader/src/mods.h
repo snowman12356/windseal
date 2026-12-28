@@ -127,12 +127,12 @@ struct Mods {
     std::unordered_map<UINT, std::vector<Section *>> byMesh;
     std::unordered_map<u64, std::vector<Section *>> byShader;
     std::vector<Section *> constants, present;
-    std::map<std::string, std::string> otherUser;   // saved values of mods that are off
+    std::map<std::string, std::string> onDisk;   // d3dx_user.ini as it was last read or written, also for mods that are off
     int files = 0;
 };
 
 std::unique_ptr<Mods> loadMods();
-void saveUser(const Mods &m);
+void saveUser(Mods &m);
 extern bool (*g_keyDown)(int vk);   // whether a key is down now; only asked while the game is in front
 void pollKeys(Mods &m, bool inFront, const std::function<void(Section *)> &run);   // reload keys call reloadMods
 void reloadMods();

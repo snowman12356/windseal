@@ -1,9 +1,9 @@
 // Windseal loader: the dxgi.dll the game picks up. It runs mods in DirectX 12 and passes everything else on. It hides nothing:
 // the file, its name and its log are plain to see. GPL-3.0-or-later.
 #include "engine.h"
+#include "version.h"
 #include "../minhook/include/MinHook.h"
 #include <stdlib.h>
-#define LOADER_VERSION "0.5"
 extern "C" __declspec(dllexport) const char WindsealLoader[] = "Windseal loader " LOADER_VERSION;
 
 // everything else goes to Windows' own dxgi.dll, wherever Windows is installed

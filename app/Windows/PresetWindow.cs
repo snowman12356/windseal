@@ -1,22 +1,11 @@
 using System.Globalization;
 namespace WwmTool;
 
-public class PresetWindow : Form {
-    public PresetWindow(Settings s, Mod m, Func<Task<bool>> reload) {
+public class PresetWindow : InkWindow {
+    public PresetWindow(Settings s, Mod m, Func<Task<bool>> reload) : base("Presets of " + m.Name, sized: false) {
         var choices = Presets.Read(s, m);
         if (choices.Count == 0)
             throw new Exception(m.Name + " has no presets.");
-        HandleCreated += (_, _) => Ui.DarkBar(this);
-        Text = "Presets of " + m.Name;
-        BackColor = Ui.Bg;
-        ForeColor = Ui.Fg;
-        Font = new Font("Segoe UI", 10f);
-        StartPosition = FormStartPosition.CenterParent;
-        AutoScaleMode = AutoScaleMode.Dpi;
-        MaximizeBox = MinimizeBox = false;
-        KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
-        FormBorderStyle = FormBorderStyle.FixedDialog;
         var rows = new FlowLayoutPanel {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true,
             Padding = new(16, 12, 16, 8)

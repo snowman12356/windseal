@@ -211,7 +211,8 @@ public static partial class Drive {
             var order = Mods.List(s).FindIndex(m => m.Name == "Body");
             answers.Enqueue(new[] { "My body 帽子" });
             Call(Tree(pane).First(x => x.Name == "pencil"), "OnClick", EventArgs.Empty);
-            await Task.Delay(400);
+            await Wait(() => Find(b, "My body 帽子") != null && Cur(f)?.Name == "My body 帽子");
+            await Task.Delay(100);
             var m2 = Find(b, "My body 帽子");
             T("the pencil renames it", m2 != null && Find(b, "Body") == null, LastBox);
             T("it stays selected, and the section shows the new name",

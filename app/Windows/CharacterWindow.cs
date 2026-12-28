@@ -1,7 +1,7 @@
 using System.Numerics;
 namespace WwmTool;
 
-public class CharacterWindow : Form {
+public class CharacterWindow : InkWindow {
     public enum Wish { Nothing, Get, Hide, Other }
 
     public Wish Want { get; private set; }
@@ -12,17 +12,9 @@ public class CharacterWindow : Form {
     readonly AntdUI.Button get, hide;
     public List<uint> Picked => View.Result().Keys.Select(x => Convert.ToUInt32(x, 16)).OrderBy(ids.IndexOf).ToList();
 
-    public CharacterWindow(List<(Hiding.Thing t, string png)> things, List<Matrix4x4> at, bool more, Func<uint, string> named) {
-        HandleCreated += (_, _) => Ui.DarkBar(this);
-        Text = "Get my character";
-        BackColor = Ui.Bg;
-        ForeColor = Ui.Fg;
-        Font = new Font("Segoe UI", 10f);
-        StartPosition = FormStartPosition.CenterParent;
-        AutoScaleMode = AutoScaleMode.Dpi;
+    public CharacterWindow(List<(Hiding.Thing t, string png)> things, List<Matrix4x4> at, bool more, Func<uint, string> named)
+        : base("Get my character") {
         MinimizeBox = ShowIcon = false;
-        KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
         ids = things.Select(x => Convert.ToUInt32(x.t.M.Id, 16)).ToList();
         View = new PartView(things, new(), at) { Dock = DockStyle.Fill };
         var head = Ui.Txt("Click what you want", false, 17f);

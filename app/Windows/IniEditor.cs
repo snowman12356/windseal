@@ -2,7 +2,7 @@ namespace WwmTool;
 
 // A mod's .ini file, edited as text. It keeps its line endings and is saved as UTF-8, and the
 // version being replaced is copied to "Ini history" next to the tool before every save.
-public class IniEditor : Form {
+public class IniEditor : InkWindow {
     readonly Settings s;
     readonly Mod mod;
     readonly Func<Task<bool>> reload;
@@ -30,21 +30,13 @@ public class IniEditor : Form {
     bool crlf, old;   // old = in a text format the game can't read, so saving is worth it even with no edits
     int open = -1;
 
-    public IniEditor(Settings settings, Mod m, Func<Task<bool>> reloadInGame) {
+    public IniEditor(Settings settings, Mod m, Func<Task<bool>> reloadInGame) : base("Settings of " + m.Name, escape: false) {
         s = settings;
         mod = m;
         reload = reloadInGame;
         paths = m.AllInis.Order(StringComparer.OrdinalIgnoreCase).ToArray();
         if (paths.Length == 0)
             throw new Exception("This mod has no .ini file.");
-        HandleCreated += (_, _) => Ui.DarkBar(this);
-        Text = "Settings of " + m.Name;
-        BackColor = Ui.Bg;
-        ForeColor = Ui.Fg;
-        Font = new Font("Segoe UI", 10f);
-        KeyPreview = true;
-        StartPosition = FormStartPosition.CenterParent;
-        AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new(LogicalToDeviceUnits(900), Math.Min(LogicalToDeviceUnits(660), Screen.PrimaryScreen.WorkingArea.Height - 80));
         files.Width = LogicalToDeviceUnits(240);
         find.Width = LogicalToDeviceUnits(150);
