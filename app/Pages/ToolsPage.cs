@@ -1,14 +1,39 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 namespace WwmTool;
 
-public partial class MainForm {
+// Tools: checks, converters, folders, credits, uninstall
+public sealed class ToolsPage : Page {
+    public ToolsPage(MainForm m) : base(m) { }
+
+    Label loaderCredit;
+
+    // the number is read from the loader itself, so it changes when the loader is updated
+    static string LoaderCredit(string v) =>
+        "With its own mod loader" + (v == "" ? "" : " " + v)
+            + ", based on 3DMigoto's mod format (Chiri, Bo3b, DarkStarSword). Uses MinHook (Tsuda Kageyu), AntdUI (Tom) and .NET (Microsoft).";
+
+    void AddCredits(Control page) {
+        Label Small(string t, Color c, int below) {
+            var l = Ui.Txt(t, true, 8.5f);
+            l.ForeColor = c;
+            l.Margin = new(0, 0, 0, LogicalToDeviceUnits(below));
+            page.Controls.Add(l);
+            return l;
+        }
+        var grey = Color.FromArgb(146, 140, 126);
+        Small("Windseal " + About.Version + " is made by " + About.Author + ". Free to use and share, not to sell.", Ui.Dim, 6);
+        loaderCredit = Small(LoaderCredit(Game.LoaderVersion(s.Win64r)), grey, 4);
+        Small("Where Winds Meet and its assets belong to Everstone Studio and NetEase Games.", grey, 8);
+    }
+
     // one folder or program. Clear is there only when it isn't on its default
     record Place(string Name, string Where, string About, Func<Task> Change, Action Clear = null);
-    readonly List<(ToolCard card, AntdUI.Button reset)> places = new();
 
+    readonly List<(ToolCard card, AntdUI.Button reset)> places = new();
     ToolCard loaderCard;
 
-    Control ToolsPage() {
+    public override Control View() {
         const int Across = 3;
         int U(int n) => LogicalToDeviceUnits(n);
         var t = new TableLayoutPanel { ColumnCount = Across, RowCount = 0 };
@@ -77,7 +102,7 @@ public partial class MainForm {
             return l;
         }
         var links = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new(0) };
-        links.Controls.Add(Link("Licence and credits…", () => Try(() => { using var w = new LegalWindow(); w.ShowDialog(this); })));
+        links.Controls.Add(Link("Licence and credits…", () => Try(() => { using var w = new LegalWindow(); w.ShowDialog(main); })));
         links.Controls.Add(Link("Uninstall…", () => TryAsync(RemoveWindseal)));
         var about = new FlowLayoutPanel {
             Dock = DockStyle.Bottom, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true,
@@ -104,6 +129,8 @@ public partial class MainForm {
         LoadFolders();
     });
 
+    public override void Open() => LoadFolders();
+
     void LoadFolders() {
         var v = Game.LoaderVersion(s.Win64r);
         loaderCredit.Text = LoaderCredit(v);
@@ -121,7 +148,7 @@ public partial class MainForm {
     List<Place> Places() {
         string Dir(string t) {
             using var d = new FolderBrowserDialog { Description = t, UseDescriptionForTitle = true, ShowNewFolderButton = true };
-            return d.ShowDialog(this) == DialogResult.OK ? d.SelectedPath : null;
+            return d.ShowDialog(main) == DialogResult.OK ? d.SelectedPath : null;
         }
         // the ones on this PC to choose from, and picking wwm.exe by hand
         void PickGame() {
@@ -130,7 +157,7 @@ public partial class MainForm {
             var other = l.Where(p => !p.Folder.Equals(s.Win64r, StringComparison.OrdinalIgnoreCase)).ToList();
             string w = null;
             if (other.Count > 0) {
-                var a = AskFor(this, "Which game?", "Use this one", ("", Versions.Label(other[0]), l.Select(Versions.Label).Append(hand).ToArray()));
+                var a = AskFor(main, "Which game?", "Use this one", ("", Versions.Label(other[0]), l.Select(Versions.Label).Append(hand).ToArray()));
                 if (a == null)
                     return;
                 w = l.FirstOrDefault(p => Versions.Label(p) == a[0])?.Folder;
@@ -139,11 +166,11 @@ public partial class MainForm {
             }
             w ??= Exe("Find wwm.exe in Engine\\Binaries\\Win64r", "wwm.exe") is { } f ? Path.GetDirectoryName(f) : null;
             if (w != null && !w.Equals(s.Win64r, StringComparison.OrdinalIgnoreCase))
-                UseGame(w);
+                Play.UseGame(w);
         }
         string Exe(string t, string filter) {
             using var d = new OpenFileDialog { Filter = filter + "|" + filter, Title = t };
-            return d.ShowDialog(this) == DialogResult.OK ? d.FileName : null;
+            return d.ShowDialog(main) == DialogResult.OK ? d.FileName : null;
         }
         async Task PickMods() {
             var d = Dir("Pick your mods folder, or an empty folder to copy your setup into");
@@ -184,21 +211,21 @@ public partial class MainForm {
     }
 
     async Task NewEmpty() {
-        var a = AskFor(this, "New empty mod", "Create", ("Name", "", null), ("Group (optional)", "", Mods.Groups(s).ToArray()), ("Mesh ID (optional)", "", null));
+        var a = AskFor(main, "New empty mod", "Create", ("Name", "", null), ("Group (optional)", "", Mods.Groups(s).ToArray()), ("Mesh ID (optional)", "", null));
         if (a == null)
             return;
         if (a[2] != "" && !Regex.IsMatch(a[2], "^[0-9a-fA-F]{8}$"))
             throw new Exception("A mesh ID is 8 characters, 0-9 and a-f.");
         var d = Mods.Blank(s, a[0], a[1], a[2].ToLowerInvariant());
         Go("My mods");
-        LoadMods(d);
-        Edit(mods.First(x => x.Dir.Equals(d, StringComparison.OrdinalIgnoreCase)));
+        ModList.LoadMods(d);
+        ModList.Edit(mods.First(x => x.Dir.Equals(d, StringComparison.OrdinalIgnoreCase)));
         await Task.CompletedTask;
     }
 
     async Task ToDds() {
         using var d = new OpenFileDialog { Filter = "Pictures|*.png;*.jpg;*.bmp", Multiselect = true };
-        if (d.ShowDialog(this) != DialogResult.OK)
+        if (d.ShowDialog(main) != DialogResult.OK)
             return;
         await Work(() => {
             if (d.FileNames.All(f => f.EndsWith("_alpha.png")))
@@ -218,7 +245,7 @@ public partial class MainForm {
 
     async Task ToPng() {
         using var d = new OpenFileDialog { Filter = "DDS|*.dds", Multiselect = true };
-        if (d.ShowDialog(this) != DialogResult.OK)
+        if (d.ShowDialog(main) != DialogResult.OK)
             return;
         await Work(() => {
             foreach (var f in d.FileNames) {
@@ -249,5 +276,76 @@ public partial class MainForm {
             throw new Exception("There's no loader log yet. It's written when you play with mods.");
         Shell.Open(log);
         return Task.CompletedTask;
+    }
+
+    async Task RemoveWindseal() {
+        Game.NeedClosed();
+        if (Lib.collecting || Live.Busy)
+            throw new Exception("Windseal is still reading from the game. Wait a moment, then try again.");
+        bool mods, own;
+        using (var w = new UninstallWindow()) {
+            if (w.ShowDialog(main) != DialogResult.OK)
+                return;
+            mods = w.RemoveMods;
+            own = w.RemoveMine;
+        }
+        Uninstall.Plan plan = null;
+        await Work(() => plan = Uninstall.Make(s, mods, own));
+        // the things that hurt to lose are named before anything happens
+        if (mods || own) {
+            var l = new List<string>();
+            if (mods) {
+                var n = Mods.List(s).Select(m => m.Name).ToList();
+                l.Add(n.Count == 0 ? "• mod settings"
+                    : "• " + n.Count + (n.Count == 1 ? " mod: " : " mods: ") + string.Join(", ", n.Take(8))
+                    + (n.Count > 8 ? " and " + (n.Count - 8) + " more" : ""));
+                if (plan.Loader.Count > 0)
+                    l.Add("• the mod loader");
+            }
+            if (own)
+                l.Add("• " + plan.Mine.Count + " pictures, library things and backups");
+            if (!Ask("Move these to the Recycle Bin?\n\n" + string.Join("\n", l) + "\n\nAnything too big for it is deleted for good."))
+                return;
+        }
+        main.tick.Stop();
+        try {
+            hunter?.Stop();
+        } catch (Exception e) { Log.Error("Couldn't stop finding", e); }
+        Log.Off = true;
+        List<string> left = null;
+        await Work(() => left = Uninstall.Run(plan));
+        var home = Settings.Home.TrimEnd('\\');
+        var exe = Environment.ProcessPath;
+        var rest = Directory.EnumerateFileSystemEntries(home).Where(x => !x.Equals(exe, StringComparison.OrdinalIgnoreCase)).Select(Path.GetFileName).ToList();
+        MessageBox.Show(main,
+            "Windseal is uninstalled." + (mods ? "" : "\n\nYour mods: " + s.ModsDir)
+                + (rest.Count > 0 ? "\n\nStill in its folder: " + string.Join(", ", rest.Take(10)) + (rest.Count > 10 ? " and more" : "") : "")
+                + (left.Count > 0 ? "\n\nIn use, so not removed:\n" + string.Join("\n", left.Take(6)) : ""),
+            main.Text);
+        Process.Start(Uninstall.Last(exe, home));
+        main.Close();
+    }
+
+    Task WhenPlaying() {
+        var a = new[] { s.RunBefore, s.RunAfter, string.Join("\r\n", LoaderIni.Dlls(s.Win64r)) };
+        while (true) {
+            a = AskFor(main, "When you play", "Save", ("Run before the game starts", a[0], AskWindow.Program),
+                ("Run once the game is running", a[1], AskWindow.Program),
+                ("DLLs to load with your mods, such as ReShade. Only add ones you trust", a[2], AskWindow.Dlls));
+            if (a == null)
+                return Task.CompletedTask;
+            try {
+                var l = Extras.Read(a[2]);
+                if (!l.SequenceEqual(LoaderIni.Dlls(s.Win64r)))
+                    LoaderIni.SetDlls(s.Win64r, l);
+                Extras.Ready(s.Win64r);
+                s.RunBefore = a[0];
+                s.RunAfter = a[1];
+                s.Save();
+                Play.LoadHealth();
+                Say(Game.Running ? "Saved. It counts from the next start" : "Saved");
+                return Task.CompletedTask;
+            } catch (Exception e) { Bad(e); }   // back to the window, with everything still filled in
+        }
     }
 }

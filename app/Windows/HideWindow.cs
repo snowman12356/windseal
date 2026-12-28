@@ -19,9 +19,7 @@ public class HideWindow : Form {
         if (l.Count == 0)
             throw new Exception("There's no shape in this set. Get the thing again in step 1.");
         View = new PartView(l.Select(m => (Hiding.Split(m), Path.Combine(set, m.Id + "_t00.png") is var p && File.Exists(p) ? p : null)).ToList(),
-            Hiding.Load(set)) {
-            Dock = DockStyle.Fill
-        };
+            Hiding.Load(set)) { Dock = DockStyle.Fill };
         AntdUI.Checkbox Tick(string t, Action<bool> go) {
             var c = new AntdUI.Checkbox {
                 Text = t, AutoSizeMode = AntdUI.TAutoSize.Auto, ForeColor = Ui.Fg, Font = new Font("Segoe UI", 10.5f),

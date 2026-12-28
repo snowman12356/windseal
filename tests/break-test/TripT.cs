@@ -17,7 +17,7 @@ public static partial class Drive {
                 Call(f, "Go", "Make a mod");
                 Call(f, "Step", 1);
                 await Press(f, "Start", 1500);
-                T("live", Get<bool>(f, "live"));
+                T("live", Get<bool>(f, "Active"));
                 await go(f, Get<Settings>(f, "s"), hunter);
             });
         } finally { StopGame(); }

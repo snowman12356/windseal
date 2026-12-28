@@ -37,9 +37,7 @@ public static unsafe class TextureFile {
 
     static void Describe(string stem, string mesh, int slot, int w, int h, byte[] b) =>
         File.WriteAllText(stem + ".json",
-            JsonSerializer.Serialize(new {
-                mesh, slot, w, h, srgb = BitConverter.ToInt32(b, 44) != 0, fmt = BitConverter.ToInt32(b, 16)
-            }));
+            JsonSerializer.Serialize(new { mesh, slot, w, h, srgb = BitConverter.ToInt32(b, 44) != 0, fmt = BitConverter.ToInt32(b, 16) }));
 
     static bool HasAlpha(byte[] b, int start) {
         for (int i = start + 3; i < b.Length; i += 4)
@@ -273,8 +271,6 @@ public static unsafe class TextureFile {
         if (alpha)
             Save(b, 0, w, h, png[..^4] + "_alpha.png", true);
         if (file != null)
-            File.WriteAllText(Path.ChangeExtension(png, ".json"), JsonSerializer.Serialize(new {
-                file, w, h, srgb
-            }));
+            File.WriteAllText(Path.ChangeExtension(png, ".json"), JsonSerializer.Serialize(new { file, w, h, srgb }));
     }
 }

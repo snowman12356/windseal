@@ -45,7 +45,7 @@ public static partial class Drive {
                 string Ask() => Get<Label>(f, "ask").Text;
                 List<uint> Chosen() => (List<uint>)Call(f, "Chosen");
                 int Blinking() => hunter.Rows().Where(r => (r.Flag & 1) != 0).Select(r => r.Ib).Distinct().Count();
-                bool Live() => Get<bool>(f, "live");
+                bool Live() => Get<bool>(f, "Active");
                 void Mark(params uint[] k) => Call(f, "Mark", k.ToList());
                 uint Id(int i) => (uint)hg.Rows[i].Tag;
                 f.Go("Make a mod");
@@ -113,7 +113,7 @@ public static partial class Drive {
                 bool could = Buttons(f).Any(x => x.Text == "Cancel");
                 if (could)
                     await Press(f, "Cancel", 200);
-                await Wait(() => !Get<bool>(f, "busy"), 14000);
+                await Wait(() => !Get<bool>(f, "Busy"), 14000);
                 await Task.Delay(500);
                 T("Cancel while pictures are being read stays on step 1", Get<int>(f, "stepNow") == 1,
                     "step " + Get<int>(f, "stepNow") + ", live " + Live() + ", box: " + LastBox);
@@ -161,9 +161,9 @@ public static partial class Drive {
                 B(f, "Get it").PerformClick();
                 await Task.Delay(120);
                 StopGame();
-                await Wait(() => !Get<bool>(f, "busy"), 9000);
+                await Wait(() => !Get<bool>(f, "Busy"), 9000);
                 await Task.Delay(1200);
-                T("the game closing while pictures are read is explained", !Get<bool>(f, "busy") && LastBox != "", LastBox);
+                T("the game closing while pictures are read is explained", !Get<bool>(f, "Busy") && LastBox != "", LastBox);
                 await Wait(() => !Live(), 6000);
                 T("and hunting stops", !Live());
                 f.Go("My mods");
@@ -260,7 +260,7 @@ public static partial class Drive {
                             did = "page " + pages[r.Next(5)];
                             f.Go(did[5..]);
                         } else if (k < 18) {
-                            f.GetType().GetField("started", All).SetValue(f, default(DateTime));
+                            Put(f, "started", default(DateTime));
                             var p = Tree(f).OfType<PlayButton>().Where(x => x.Visible && x.Enabled).ToList();
                             did = "play";
                             if (p.Count > 0)
@@ -340,8 +340,8 @@ public static partial class Drive {
                         StartGame();
                     }
                 }
-                await Wait(() => !f.UseWaitCursor && !Get<bool>(f, "busy"), 12000);
-                T("not stuck at the end", !Get<bool>(f, "busy") && !f.UseWaitCursor);
+                await Wait(() => !f.UseWaitCursor && !Get<bool>(f, "Busy"), 12000);
+                T("not stuck at the end", !Get<bool>(f, "Busy") && !f.UseWaitCursor);
                 T("the mods list still opens", Err(() => f.Go("My mods")) == null);
                 T("no half-moved mods",
                         !Directory.Exists(Get<Settings>(f, "s").ModsDir + "\\Mods")

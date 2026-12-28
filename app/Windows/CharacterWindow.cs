@@ -2,9 +2,7 @@ using System.Numerics;
 namespace WwmTool;
 
 public class CharacterWindow : Form {
-    public enum Wish {
-        Nothing, Get, Hide, Other
-    }
+    public enum Wish { Nothing, Get, Hide, Other }
 
     public Wish Want { get; private set; }
 

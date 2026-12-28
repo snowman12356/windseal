@@ -16,7 +16,7 @@ public static partial class Drive {
             Call(play, "OnClick", EventArgs.Empty);
             await Task.Delay(100);
             T("Yes does, and is remembered", Game.LoaderOn(b.W) && Settings.Load().Warned);
-            f.GetType().GetField("started", All).SetValue(f, default(DateTime));
+            Put(f, "started", default(DateTime));
             Call(f, "Tick");
             Bot.Boxes.Clear();
             Call(play, "OnClick", EventArgs.Empty);

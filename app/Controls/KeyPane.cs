@@ -120,7 +120,7 @@ public class KeyPane : Panel {
         try {
             files = Directory.GetFiles(m.Dir, "*", SearchOption.AllDirectories);
         } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
-        foreach (var f in files.Where(IsPicture).OrderBy(f => Path.GetRelativePath(m.Dir, f).Count(c => c == Path.DirectorySeparatorChar))
+        foreach (var f in files.Where(IsPreview).OrderBy(f => Path.GetRelativePath(m.Dir, f).Count(c => c == Path.DirectorySeparatorChar))
             .ThenBy(f => f, StringComparer.OrdinalIgnoreCase)) {
             if (Small(f, w, U(240)) is not { } image)
                 continue;
@@ -141,7 +141,7 @@ public class KeyPane : Panel {
     }
 
     // an _alpha picture is only the see-through part of another one
-    static bool IsPicture(string f) =>
+    static bool IsPreview(string f) =>
         Path.GetExtension(f).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg"
             && !Path.GetFileNameWithoutExtension(f).EndsWith("_alpha", StringComparison.OrdinalIgnoreCase);
 

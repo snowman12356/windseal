@@ -1,64 +1,196 @@
-using System.Drawing.Drawing2D;
 namespace WwmTool;
 
-// How My mods looks: the same cards and titles as Tools, with a gold frame round the mod you're on
-public partial class MainForm {
-    Control ModsLayout(Control beside) {
-        int U(int n) => LogicalToDeviceUnits(n);
-        ToolCard Card(string name, string art, string line, Action act) => new(name, art, line, act) {
-            Dock = DockStyle.None, Size = new(U(236), U(64)), Margin = new(0, 0, U(8), U(4))
-        };
-        reload = Card("Reload in game", "backups", "Show changes now",
-            () => TryAsync(async () => { if (!await Reload()) throw new Exception("The game didn't answer. Reload needs the game running with mods in DirectX 12."); }));
-        empty = Card("Removed mods", "removed", "", () => TryAsync(Empty));
-        reload.Visible = empty.Visible = false;
+// My mods: the list, its order, its keys, and everything you can do with one mod
+public sealed partial class ModsPage : Page {
+    public ModsPage(MainForm m) : base(m) { }
 
-        var title = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Dock = DockStyle.Top, Height = U(40), Margin = new(0) };
-        title.ColumnStyles.Add(new(SizeType.Percent, 100));
-        title.ColumnStyles.Add(new(SizeType.Absolute, U(230)));
-        title.RowStyles.Add(new(SizeType.Percent, 100));
-        modFind.PlaceholderText = "Search";
-        modFind.Width = U(220);
-        modFind.Margin = new(U(10), U(6), 0, 0);
-        title.Controls.Add(modPart, 0, 0);
-        title.Controls.Add(modFind, 1, 0);
+    public override void Open() => LoadMods();
 
-        pane.More += at => mg.ContextMenuStrip.Show(at, 0, at.Height);
-        CardRows();
-        var page = Stack(Ui.Bar(reload, empty), title, beside);
-        // the dotted box is how a mod is added: drop it there, or click to pick the file
-        page.Controls.Add(new DropArea(PickMod) { Dock = DockStyle.Bottom, Height = U(96) });
-        return page;
+    public override bool Key(Keys key) {
+        if (key == Keys.F2 && mg.CurrentRow != null && !mg.Dragging) {
+            TryAsync(RenameMod);
+            return true;
+        }
+        if (Ui.FindKey(modFind, key))
+            return true;
+        if (key != Keys.Escape || !pane.Visible || mg.Dragging)
+            return false;
+        pane.Shut();
+        return true;
     }
 
-    // each row is drawn as a card with cut corners; the cells then draw only what's in them
-    void CardRows() {
-        mg.BackgroundColor = Ui.Bg;
-        mg.CellBorderStyle = DataGridViewCellBorderStyle.None;
-        mg.RowTemplate.Height = LogicalToDeviceUnits(46);
-        mg.ColumnHeadersDefaultCellStyle.ForeColor = mg.ColumnHeadersDefaultCellStyle.SelectionForeColor = Ui.Dim;
-        mg.Columns[1].DefaultCellStyle.Font = new Font(Ui.Serif, 12.5f);
-        mg.RowPrePaint += (_, e) => {
-            var g = e.Graphics;
-            float k = DeviceDpi / 96f;
-            var was = g.SmoothingMode;
-            bool picked = (e.State & DataGridViewElementStates.Selected) != 0;
-            using (var back = new SolidBrush(Ui.Bg))
-                g.FillRectangle(back, e.RowBounds);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            var r = new RectangleF(e.RowBounds.X + k, e.RowBounds.Y + 2 * k, e.RowBounds.Width - 3 * k, e.RowBounds.Height - 4 * k);
-            if (!picked) {
-                using var plain = new SolidBrush(Ui.Card);
-                g.FillRectangle(plain, r);
-            } else
-                using (var path = PlayButton.Frame(r, 8 * k))
-                using (var fill = new LinearGradientBrush(r, Color.FromArgb(104, 40, 32), Ui.Card, LinearGradientMode.Horizontal))
-                using (var edge = new Pen(Ui.Hot, 1.2f * k)) {
-                    g.FillPath(fill, path);
-                    g.DrawPath(edge, path);
-                }
-            g.SmoothingMode = was;
-            e.PaintParts &= DataGridViewPaintParts.ContentForeground | DataGridViewPaintParts.ErrorIcon;
+    // ---------- my mods
+    readonly OrderGrid mg = (OrderGrid)Ui.Grid(("", 7), ("Mod", 40), ("Group", 26), ("Keys in the game", 60), ("", 5), ("", 5));
+
+    Dictionary<string, List<Clash>> clashes = new();
+    public ToolCard reload, empty;
+    readonly PartName modPart = new("Your mods");
+    Mod Sel() => mg.CurrentRow?.Tag as Mod ?? throw new Exception("Pick a mod in the list first.");
+
+    public override Control View() {
+        var menu = ModMenu();
+        mg.RowTemplate.Height = 46;
+        mg.MultiSelect = false;
+        var no = mg.Columns[4];
+        no.DisplayIndex = 0;
+        no.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+        no.Width = LogicalToDeviceUnits(104);
+        no.DefaultCellStyle.Alignment = no.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        no.DefaultCellStyle.Font = new Font("Segoe UI Semibold", 12f);
+        no.DefaultCellStyle.ForeColor = Ui.Hot;
+        var mark = mg.Columns[5];
+        mark.DisplayIndex = 3;
+        mark.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+        mark.Width = LogicalToDeviceUnits(46);
+        mg.CanDrag = c => InOrder && c is not (0 or 5);
+        mg.Nudged += by => TryAsync(() => Step1(by));
+        modFind.Width = LogicalToDeviceUnits(250);
+        modFind.TextChanged += (_, _) => ShowMods();
+        mg.ColumnHeaderMouseClick += (_, e) => { if (e.Button == MouseButtons.Left) SortBy(e.ColumnIndex); };
+        Heads();
+        mg.Held = i => (mg.Rows[i].Tag as Mod)?.Name ?? "";
+        mg.Moved += (a, to) => TryAsync(() => Reorder((Mod)mg.Rows[a].Tag, to));
+        mg.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+        mg.Columns[0].Width = LogicalToDeviceUnits(64);
+        mg.CellPainting += (_, e) => {
+            if (e.RowIndex < 0 && e.ColumnIndex == 5) {
+                PaintSwordHead(e);
+                return;
+            }
+            if (e.RowIndex >= 0 && e.ColumnIndex == 0 && e.Value is string v)
+                Ui.PaintSwitch(e, v == "On", DeviceDpi / 96f);
+            if (e.RowIndex >= 0 && e.ColumnIndex == 5 && e.Value is "!")
+                ClashMark.PaintMark(e, DeviceDpi / 96f);
         };
+        mg.CellMouseEnter += (_, e) => {
+            if (!mg.Dragging)
+                mg.Cursor = e.RowIndex < 0 || e.RowIndex >= 0 && e.ColumnIndex == 5 && mg.Rows[e.RowIndex].Cells[5].Value is "!"
+        ? Cursors.Hand : Cursors.Default;
+        };
+        mg.MouseDown += (_, e) => { if (e.Button == MouseButtons.Right) missed = mg.HitTest(e.X, e.Y).RowIndex < 0; };
+        mg.CellMouseDown += (_, e) => { if (e.Button == MouseButtons.Right && e.RowIndex >= 0) mg.CurrentCell = mg.Rows[e.RowIndex].Cells[1]; };
+        mg.ContextMenuStrip = menu;
+        mg.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0 && e.ColumnIndex != 5) TryAsync(Flip); };
+        mg.CellClick += (_, e) => {
+            if (e.RowIndex >= 0 && e.ColumnIndex == 0)
+                TryAsync(Flip);
+            if (e.RowIndex >= 0 && e.ColumnIndex == 5 && mg.Rows[e.RowIndex].Cells[5].Value is "!")
+                TryAsync(() => ShowClashes((Mod)mg.Rows[e.RowIndex].Tag));
+        };
+        mg.Columns[3].Visible = false;
+        pane.Width = LogicalToDeviceUnits(300);
+        pane.Picked += (k, raw) => TryAsync(() => ChangeKey(k, raw));
+        pane.AddOne += () => TryAsync(AddKeyTo);
+        pane.Rename += () => TryAsync(RenameMod);
+        var beside = new Panel();
+        beside.Controls.Add(mg);
+        beside.Controls.Add(pane);
+        bool filling2 = false;
+        mg.CellClick += (_, e) => { if (e.RowIndex >= 0 && e.ColumnIndex is not (0 or 5)) ShowKeys(true); };
+        mg.CurrentCellChanged += (_, _) => {
+            if (filling2 || !pane.Visible || showing)
+                return;
+            filling2 = true;
+            main.BeginInvoke(() => { filling2 = false; ShowKeys(false); });
+        };
+        return ModsLayout(beside);
+    }
+
+    void PickMod() {
+        using var d = new OpenFileDialog { Filter = "Mod archives|*.zip;*.rar;*.7z" };
+        if (d.ShowDialog(main) == DialogResult.OK) {
+            var f = d.FileName;
+            TryAsync(() => Install(f));
+        }
+    }
+
+    async Task Empty() {
+        var l = Mods.Gone(s);
+        if (l.Count == 0)
+            throw new Exception("There are no removed mods to delete.");
+        if (!Ask("Delete " + (l.Count == 1 ? "this removed mod" : "these " + l.Count + " removed mods") + " for good?\n\n• "
+            + string.Join("\n• ", l.Take(20).Select(Path.GetFileName)) + (l.Count > 20 ? "\n• and " + (l.Count - 20) + " more" : "") + "\n\nThis can't be undone."))
+            return;
+        try {
+            await Work(() => Mods.Purge(s, l));
+        } finally { LoadMods(); }
+    }
+
+    async Task Reorder(Mod m, int to) {
+        await Work(() => Order.Move(s, m, to));
+        await Changed(m.Dir);
+    }
+
+    async Task Step1(int by) {
+        var m = Sel();
+        int a = mods.IndexOf(m);
+        if (a >= 0 && a + by >= 0 && a + by < mods.Count)
+            await Reorder(m, a + by);
+    }
+
+    public async Task Changed(string dir = null) {
+        Order.Apply(s);
+        LoadMods(dir);
+        await Reload();
+    }
+
+    public async Task Install(string f) {
+        if (f.EndsWith(".glb", StringComparison.OrdinalIgnoreCase)) {
+            Change.TakeShape(f);
+            return;
+        }
+        (List<string> n, List<string> k) = (null, null);
+        await Work(() => { (n, k) = Mods.Install(s, f); Order.Apply(s); });
+        Go("My mods");
+        LoadMods(Path.Combine(Mods.Root(s), n[^1]));
+        TryAsync(Reload);
+        Say("Added: " + string.Join(", ", n) + (k.Count > 0 ? "\n\nLeft out, not safe:\n" + string.Join("\n", k.Take(12)) : ""));
+    }
+
+    // the same mod stays selected, by its folder; two groups can hold mods with the same name
+    public void LoadMods(string pick = null) {
+        if (!Game.Running || Mods.CanReload()) {
+            var named = Mods.Straighten(s);
+            if (named.Count > 0)
+                Say("Renamed so Windows can open it: " + string.Join(", ", named));
+        }
+        int gone = Mods.Gone(s).Count;
+        empty.Visible = gone > 0;
+        empty.Line = gone + " to delete for good";
+        bool asked = pick != null;
+        pick ??= (mg.CurrentRow?.Tag as Mod)?.Dir;
+        mods = Mods.List(s);
+        clashes = Conflicts.Find(s, mods);
+        if (asked && modFind.Text != "" && mods.FirstOrDefault(m => m.Dir.Equals(pick, StringComparison.OrdinalIgnoreCase)) is { } hidden && !Matches(hidden))
+            modFind.Text = "";
+        ShowMods(pick);
+    }
+
+    readonly KeyPane pane = new();
+
+    // opens on a click; while it's open it follows whichever mod is selected
+    void ShowKeys(bool open) {
+        if (!open && !pane.Visible)
+            return;
+        if (mg.CurrentRow?.Tag is Mod m)
+            pane.Show(m, ModKeys.Read(s, m));
+        else
+            pane.Shut();
+    }
+
+    async Task ChangeKey(ModKey k, string raw) {
+        var m = mods.FirstOrDefault(x => x.Dir.Equals(pane.Shown, StringComparison.OrdinalIgnoreCase));
+        if (m == null)
+            return;
+        var press = Mods.Nice(raw);
+        var used = mods.Where(o => o.On && o != m && o.RawKeys.Contains(press, StringComparer.OrdinalIgnoreCase)).Select(o => "\"" + o.Name + "\"").ToList();
+        if (ModKeys.Read(s, m).Any(x => (x.File != k.File || x.Line != k.Line) && x.Press.Equals(press, StringComparison.OrdinalIgnoreCase)))
+            used.Insert(0, "another setting of this mod");
+        if (used.Count > 0 && !Ask(press + " is already used by " + string.Join(" and ", used) + ". Use it anyway?"))
+            return;
+        await Work(() => ModKeys.Change(m, k, raw));
+        await Reload();
+        pane.Note(m.Dir, "Saved" + (KeyNames.Common(raw) ? ". The game may use " + press + " too." : ""));
+        LoadMods(m.Dir);
     }
 }

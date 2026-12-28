@@ -134,7 +134,7 @@ public static partial class Drive {
                     Directory.GetFiles(s.Library, "*", SearchOption.AllDirectories).Length + " files left");
                 await Press(f, "Start collecting", 500);
                 Bot.Boxes.Clear();
-                var ex = (Task)typeof(MainForm).GetMethod("Export", All).Invoke(f, new object[] { new List<uint> { 0xb08e2121 } });
+                var ex = (Task)Call(f, "Export", new List<uint> { 0xb08e2121 });
                 await Wait(() => ex.IsCompleted, 12000);
                 T("Get it works while collecting",
                     ex.IsCompletedSuccessfully && Get<FlowLayoutPanel>(f, "gal").Controls.Count > 0,

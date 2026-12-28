@@ -1,12 +1,32 @@
 using System.Runtime.InteropServices;
 namespace WwmTool;
 
-public partial class MainForm {
+// The Library: collect what the game draws, and use it
+public sealed class LibraryPage : Page {
+    public LibraryPage(MainForm m) : base(m) { }
+
+    public override void Open() => TryAsync(LoadLibrary);
+    public override bool Key(Keys key) => Ui.FindKey(libFind, key);
+
+    List<Asset> SortAssets(List<Asset> l) {
+        switch (libSort.SelectedIndex) {
+            case 1:
+                return l.OrderBy(a => !s.Names.ContainsKey(a.Id)).ThenBy(a => s.Label(a.Ib), StringComparer.OrdinalIgnoreCase)
+                    .ToList();   // the ones you named come first
+            case 2:
+                return l.OrderByDescending(a => a.Triangles).ToList();
+            case 3:
+                var by = mods.Where(m => m.On).SelectMany(m => m.Meshes).ToHashSet();
+                return l.OrderByDescending(a => by.Contains(a.Ib)).ToList();
+            default:
+                return l;
+        }
+    }
+
     readonly Tiles wall = new();
     List<Asset> assets = new();
-    bool collecting;
+    public bool collecting;
     int gained;
-
     readonly Label libInfo = Ui.Txt("", true);
 
     readonly TextBox libFind = new() {
@@ -15,29 +35,25 @@ public partial class MainForm {
         Margin = new(0, 8, 14, 0)
     };
 
-    readonly AntdUI.Select libSort = Sorter("Newest first", "Name", "Biggest first", "Changed by a mod");
-
-    readonly AntdUI.Checkbox libNow = Chk("On screen now");
-
+    readonly AntdUI.Select libSort = Ui.Sorter("Newest first", "Name", "Biggest first", "Changed by a mod");
+    readonly AntdUI.Checkbox libNow = Ui.Chk("On screen now");
     AntdUI.Button collect, use, swap, inBlender, showIt, libName, libDelete;
-
-    readonly SemaphoreSlim reading = new(1);
     HashSet<uint> nowDrawn = new();
     string libNote = "", libShown;
 
-    Control LibraryPage() {
+    public override Control View() {
         libFind.Width = LogicalToDeviceUnits(210);
         collect = Ui.InkBtn("Start collecting", (_, _) => TryAsync(Collect), true);
         use = Ui.InkBtn("Use it  →", (_, _) => TryAsync(async () => { await UseAssets(); }), true);
         swap = Ui.InkBtn("Swap its picture…",
             (_, _) => {
                 using var d = new OpenFileDialog { Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp" };
-                if (d.ShowDialog(this) != DialogResult.OK)
+                if (d.ShowDialog(main) != DialogResult.OK)
                     return;
                 var f = d.FileName;
                 TryAsync(() => SwapPicture(One(), f));
             });
-        inBlender = Ui.InkBtn("Edit in Blender", (_, _) => TryAsync(async () => { if (await UseAssets()) OpenBlender(); }));
+        inBlender = Ui.InkBtn("Edit in Blender", (_, _) => TryAsync(async () => { if (await UseAssets()) Change.OpenBlender(); }));
         showIt = Ui.InkBtn("Blink it in the game", (_, _) => TryAsync(ShowInGame));
         libName = Ui.InkBtn("Name it…", (_, _) => Try(() => { if (NameThing(One().Id)) ShowAssets(); }));
         libDelete = Ui.InkBtn("Delete…",
@@ -69,7 +85,7 @@ public partial class MainForm {
         libFind.Margin = new(U(10), U(6), 0, 0);
         title.Controls.Add(new PartName("Your library"), 0, 0);
         title.Controls.Add(libFind, 1, 0);
-        return Stack(title, Ui.Bar(collect, SortLabel(), libSort, libNow), libInfo, Ui.Bar(use, swap, inBlender, showIt, libName, libDelete), wall);
+        return Ui.Stack(title, Ui.Bar(collect, Ui.SortLabel(), libSort, libNow), libInfo, Ui.Bar(use, swap, inBlender, showIt, libName, libDelete), wall);
     }
 
     Asset One() {
@@ -77,7 +93,7 @@ public partial class MainForm {
         return l.Count == 1 ? l[0] : throw new Exception("Pick one thing in the library first.");
     }
 
-    async Task LoadLibrary() {
+    public async Task LoadLibrary() {
         mods = Mods.List(s);
         assets = await Task.Run(() => Library.List(s));
         libShown = null;
@@ -105,14 +121,14 @@ public partial class MainForm {
         Ui.Primary(collect, !collecting && n == 0);
         use.Visible = libDelete.Visible = n > 0;
         swap.Visible = inBlender.Visible = libName.Visible = n == 1;
-        showIt.Visible = n > 0 && live && hunter?.Connected == true;
+        showIt.Visible = n > 0 && Live.Active && hunter?.Connected == true;
         use.Text = n > 1 ? "Use these " + n + "  →" : "Use it  →";
         libInfo.Text = collecting ? "Collected " + gained + ". " + libNote : libNote != "" ? libNote : assets.Count == 0
             ? "Empty. Play with mods, then press Start collecting." : assets.Count.ToString("N0") + (assets.Count == 1 ? " thing" : " things");
     }
 
-    void LibraryTick() {
-        if (live && hunter.Connected)
+    public override void Look() {
+        if (Live.Active && hunter.Connected)
             nowDrawn = hunter.Meshes(true).Select(m => m.Ib).ToHashSet();
         else
             nowDrawn = new();
@@ -120,27 +136,6 @@ public partial class MainForm {
             ShowAssets();
         else
             LibraryButtons();
-    }
-
-    // starts reading from the game if that isn't on yet; false when the game has to be started first
-    bool GoLive() {
-        if (hunter == null)
-            throw new Exception("Windseal couldn't set up its connection to the game, so this doesn't work right now. windseal.log says why.");
-        if (live && hunter.Connected)
-            return true;
-        if (live)
-            StopHunt();
-        if (!hunter.Connected) {
-            if (!Game.Running && Ask("Start the game with mods?"))
-                TryAsync(() => Launch(true));
-            else if (Game.Running)
-                throw new Exception("The game isn't connected yet. Load your character first. If it still doesn't connect, the game is running without mods or in DirectX 11.");
-            return false;
-        }
-        hunter.Start();
-        live = true;
-        mods = Mods.List(s);
-        return true;
     }
 
     async Task Collect() {
@@ -151,7 +146,7 @@ public partial class MainForm {
         }
         if (!Library.Room(s))
             throw new Exception("There's less than 5 GB free on that drive. Make some room, or pick another place for the library in Tools.");
-        if (!GoLive())
+        if (!Live.GoLive())
             return;
         collecting = true;
         gained = 0;
@@ -162,7 +157,7 @@ public partial class MainForm {
         string why = "";
         try {
             await Task.Run(() => { Directory.CreateDirectory(s.Library); Library.Sweep(s); });
-            while (collecting && live) {
+            while (collecting && Live.Active) {
                 if (!hunter.Connected) {
                     why = "The game closed.";
                     break;
@@ -189,11 +184,11 @@ public partial class MainForm {
                 Asset got = null;
                 if (Directory.Exists(part))
                     await Task.Run(() => Mods.Delete(part));
-                await reading.WaitAsync();
+                await Live.Reading.WaitAsync();
                 int n;
                 try {
-                    n = live ? await hunter.Export(ib, part) : -1;
-                } finally { reading.Release(); }
+                    n = Live.Active ? await hunter.Export(ib, part) : -1;
+                } finally { Live.Reading.Release(); }
                 if (n >= 0)
                     try {
                         got = await Task.Run(() => Library.Add(s, ib, part));
@@ -213,7 +208,7 @@ public partial class MainForm {
             }
         } finally {
             collecting = false;
-            if (!IsDisposed) {
+            if (!main.IsDisposed) {
                 libNote = (why + " Collected " + gained + (gained == 1 ? " new thing." : " new things.")).Trim();
                 LibraryButtons();
             }
@@ -227,8 +222,8 @@ public partial class MainForm {
         if (l.Count > 12)
             throw new Exception("That's a lot at once. Pick up to 12 things.");
         string d = null;
-        await Work(() => d = Library.Use(s, l, SetDir(l.Select(a => a.Ib).ToList())));
-        OpenSet(d);
+        await Work(() => d = Library.Use(s, l, Find.SetDir(l.Select(a => a.Ib).ToList())));
+        Change.OpenSet(d);
         return true;
     }
 
@@ -237,17 +232,17 @@ public partial class MainForm {
         var seen = hunter.Meshes(true).Select(m => m.Ib).ToHashSet();
         if (!l.Overlaps(seen))
             throw new Exception("The game isn't drawing it right now.");
-        blink = l;
-        hunter.Blink(blink.Contains);
+        Live.Blink = l;
+        hunter.Blink(Live.Blink.Contains);
         await Task.Delay(5000);
-        if (ReferenceEquals(blink, l)) {
-            blink = new();
-            if (live)
+        if (ReferenceEquals(Live.Blink, l)) {
+            Live.Blink = new();
+            if (Live.Active)
                 hunter.Blink(_ => false);
         }
     }
 
-    async Task SwapPicture(Asset a, string picture) {
+    public async Task SwapPicture(Asset a, string picture) {
         var by = Mods.List(s).FirstOrDefault(m => m.On && m.Meshes.Contains(a.Ib));
         Mod into = null;
         if (by != null && by.Meshes.Distinct().Count() == 1 && File.Exists(Path.Combine(by.Dir, "t00.dds"))) {
@@ -264,5 +259,5 @@ public partial class MainForm {
     }
 
     // a picture dropped on the library goes on the thing under the mouse, or else on the one that's selected
-    Asset DropTarget(string f, Point screen) => On("Library") && IsPicture(f) ? wall.At(wall.PointToClient(screen)) ?? One() : null;
+    public Asset DropTarget(string f, Point screen) => On("Library") && MainForm.IsPicture(f) ? wall.At(wall.PointToClient(screen)) ?? One() : null;
 }

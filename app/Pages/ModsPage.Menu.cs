@@ -1,6 +1,82 @@
+using System.Text.RegularExpressions;
 namespace WwmTool;
 
-public partial class MainForm {
+// What you can do with one mod
+public sealed partial class ModsPage {
+    async Task Flip() {
+        var m = Sel();
+        if (!m.On) {
+            Mods.Ready();
+            IniText.Fix(m);
+        }
+        await Changed(Mods.Set(s, m, !m.On));
+    }
+
+    async Task RenameMod() {
+        var m = Sel();
+        var a = AskFor(main, "Rename " + m.Name, "Rename", ("", m.Name, null));
+        if (a == null || a[0] == m.Name)
+            return;
+        await Changed(Mods.Move(s, m, m.Group, a[0], m.On));
+    }
+
+    async Task AddKeyTo() {
+        var m = Sel();
+        var a = AskFor(main, "On/off key for " + m.Name, "Add it", ("F1 to F12, a letter or a number", "F6", null));
+        if (a == null)
+            return;
+        Mods.AddKey(s, m, a[0].ToUpperInvariant());
+        await Changed();
+    }
+
+    async Task ShowClashes(Mod m) {
+        if (!clashes.TryGetValue(m.Dir, out var l)) {
+            Say(m.On ? m.Name + " has no conflicts." : m.Name + " is off.");
+            return;
+        }
+        Func<Task> then;
+        using (var w = new ConflictWindow(m, l, mods,
+            (who, p) => Try(() => { using var ed = new IniEditor(s, who, Reload); ed.GoTo(p.File, p.Line); ed.ShowDialog(main); }),
+            (winner, over) => Reorder(winner, mods.FindIndex(x => x.Dir == over.Dir)), async x => await Changed(Mods.Set(s, x, false)))) {
+            w.ShowDialog(main);
+            then = w.Chosen;
+        }
+        if (then != null)
+            await then();
+        else
+            LoadMods();
+    }
+
+    public void Edit(Mod m) {
+        using var w = new IniEditor(s, m, Reload);
+        w.ShowDialog(main);
+        LoadMods();
+    }
+
+    async Task FixId() {
+        var m = Sel();
+        if (m.Meshes.Count == 0)
+            throw new Exception("This mod doesn't change any mesh.");
+        if (Live.Active)
+            Live.Found(Find.Chosen());
+        var seen = Live.Active ? hunter.Meshes(false).Select(x => x.Ib).ToHashSet() : null;
+        var ids = m.Meshes.Distinct().ToList();
+        var olds = ids.OrderBy(x => seen != null && seen.Contains(x))
+            .Select(x => x.ToString("x8") + (seen == null ? "" : seen.Contains(x) ? "   (in the game)" : "   (not seen)")).ToArray();
+        var news = Live.found.Except(ids).Take(20).Select(x => x.ToString("x8") + (s.Names.TryGetValue(x.ToString("x8"), out var n) ? "   " + n : "")).ToArray();
+        var a = AskFor(main, "Fix a mesh ID in " + m.Name, "Replace it", ("Old ID", olds[0], olds),
+            (news.Length == 0 ? "New ID (find it in Make a mod first, or type it)"
+                : "New ID (what you found last is at the top)", news.FirstOrDefault() ?? "", news.Length == 0 ? null : news));
+        if (a == null)
+            return;
+        if (Id(a[0]) is not { } o || Id(a[1]) is not { } to)
+            throw new Exception("An ID is 8 characters, 0-9 and a-f.");
+        int c = Mods.SwapId(m, o, to);
+        await Changed();
+        Say(c == 0 ? "That ID isn't in the mod." : "Changed in " + c + " place" + (c == 1 ? "" : "s") + ". To undo it: Edit .ini, Last version.");
+        static uint? Id(string t) => Regex.Match(t, @"^([0-9a-fA-F]{8})(\s|$)") is { Success: true } r ? Convert.ToUInt32(r.Groups[1].Value, 16) : null;
+    }
+
     // what you can do with one mod, most used first. The right mouse button and the More button both open it
     ContextMenuStrip ModMenu() {
         int px = LogicalToDeviceUnits(18);
@@ -86,7 +162,7 @@ public partial class MainForm {
 
     void OpenPresets() {
         using var w = new PresetWindow(s, Sel(), Reload);
-        w.ShowDialog(this);
+        w.ShowDialog(main);
     }
 
     async Task EditPictures() {
@@ -94,7 +170,7 @@ public partial class MainForm {
         string d = null;
         var left = new List<string>();
         await Work(() => d = ModMaker.OpenMod(s, m, left));
-        OpenSet(d);
+        Change.OpenSet(d);
         if (left.Count > 0)
             Say("Can't be read:\n" + string.Join("\n", left.Take(12)));
     }
@@ -107,7 +183,7 @@ public partial class MainForm {
 
     async Task PutInGroup() {
         var m = Sel();
-        var a = AskFor(this, "Group for " + m.Name, "Move it", ("", m.Group, Mods.Groups(s).ToArray()));
+        var a = AskFor(main, "Group for " + m.Name, "Move it", ("", m.Group, Mods.Groups(s).ToArray()));
         if (a == null)
             return;
         await Changed(Mods.Move(s, m, a[0], m.Name, m.On));
@@ -115,7 +191,7 @@ public partial class MainForm {
 
     async Task CopyMod() {
         var m = Sel();
-        var a = AskFor(this, "Copy " + m.Name, "Copy", ("", m.Name + " copy", null));
+        var a = AskFor(main, "Copy " + m.Name, "Copy", ("", m.Name + " copy", null));
         if (a == null)
             return;
         await Work(() => Mods.Duplicate(s, m, a[0]));
@@ -125,7 +201,7 @@ public partial class MainForm {
     async Task PackMod() {
         var m = Sel();
         using var d = new SaveFileDialog { FileName = m.Name + ".zip", Filter = "Zip|*.zip" };
-        if (d.ShowDialog(this) != DialogResult.OK)
+        if (d.ShowDialog(main) != DialogResult.OK)
             return;
         await Work(() => Mods.Pack(m, d.FileName));
         Say("Packed");

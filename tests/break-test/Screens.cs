@@ -61,12 +61,12 @@ public static partial class Drive {
             await Task.Delay(100);
             T("Play without mods", !Game.LoaderOn(b.W) && !Bot.Started.Any(x => x.Contains("steam:")));
             T("Play buttons wait while the game starts", !play.Enabled && !plain.Enabled);
-            f.GetType().GetField("started", All).SetValue(f, default(DateTime));
+            Put(f, "started", default(DateTime));
             Call(f, "Tick");
             Call(play, "OnClick", EventArgs.Empty);
             await Task.Delay(100);
             T("Play with mods", Game.LoaderOn(b.W) && !Bot.Started.Any(x => x.Contains("steam:")));
-            f.GetType().GetField("started", All).SetValue(f, default(DateTime));
+            Put(f, "started", default(DateTime));
             f.Go("My mods");
             await Task.Delay(200);
             Pic(f, "mods");

@@ -43,9 +43,32 @@ public static partial class Drive {
     }
     static bool Friendly(string m) => m != null && m.StartsWith("Exception: ");
     const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-    static F Get<F>(object x, string n) => (F)x.GetType().GetField(n, All).GetValue(x);
-    static object Call(object x, string n, params object[] a) =>
-        x.GetType().GetMethods(All).First(m => m.Name == n && m.GetParameters().Length == a.Length).Invoke(x, a);
+    // the window is made of parts, so what isn't in the window itself is looked for in those
+    static IEnumerable<object> Within(object x) => x is MainForm ? x.GetType().GetFields(All).Where(f => typeof(Part).IsAssignableFrom(f.FieldType)).Select(f => f.GetValue(x)).Prepend(x) : new[] { x };
+
+    static (object owner, FieldInfo field) Field(object x, string n) => Within(x).Select(o => (o, f: o.GetType().GetField(n, All | BindingFlags.DeclaredOnly))).First(q => q.f != null);
+
+    static F Get<F>(object x, string n) {
+        if (x is not MainForm)
+            return (F)x.GetType().GetField(n, All).GetValue(x);
+        var (o, f) = Field(x, n);
+        return (F)f.GetValue(o);
+    }
+
+    static void Put(MainForm f, string n, object v) {
+        var (o, field) = Field(f, n);
+        field.SetValue(o, v);
+    }
+
+    static object Call(object x, string n, params object[] a) {
+        bool Fits(MethodInfo m) => m.Name == n && m.GetParameters().Length == a.Length;
+        if (x is MainForm)
+            foreach (var o in Within(x))
+                if (o.GetType().GetMethods(All | BindingFlags.DeclaredOnly).FirstOrDefault(Fits) is { } m)
+                    return m.Invoke(o, a);
+        return x.GetType().GetMethods(All).First(Fits).Invoke(x, a);
+    }
+
     // ---- a throwaway game, mods folder and tool folder
     public class Box {
         public string Dir, W, Mods, Home;

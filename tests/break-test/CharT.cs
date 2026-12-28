@@ -42,7 +42,7 @@ public static partial class Drive {
                     turn = 0;
                     Bot.Boxes.Clear();
                     await Press(f, "Get my character", 200);
-                    await Wait(() => !Get<bool>(f, "busy") && Get<AntdUI.Button>(f, "me").Enabled, 25000);
+                    await Wait(() => !Get<bool>(f, "Busy") && Get<AntdUI.Button>(f, "me").Enabled, 25000);
                     await Task.Delay(200);
                 }
                 var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -113,8 +113,8 @@ public static partial class Drive {
                 await Task.Delay(100);
                 if (Buttons(f).Any(x => x.Text == "Get my character"))
                     await Press(f, "Get my character", 300);
-                await Wait(() => !Get<bool>(f, "live"), 9000);
-                T("the game closing in the middle is no trouble", !Get<bool>(f, "live") && !Get<bool>(f, "busy"), LastBox);
+                await Wait(() => !Get<bool>(f, "Active"), 9000);
+                T("the game closing in the middle is no trouble", !Get<bool>(f, "Active") && !Get<bool>(f, "Busy"), LastBox);
             });
         } finally { StopGame(); }
     }

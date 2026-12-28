@@ -23,11 +23,7 @@ public partial class GameMesh {
                 bin.WriteByte(0);
             int o = (int)bin.Length;
             bin.Write(b);
-            views.Add(target == 0 ? new {
-                buffer = 0, byteOffset = o, byteLength = b.Length
-            } : new {
-                buffer = 0, byteOffset = o, byteLength = b.Length, target
-            });
+            views.Add(target == 0 ? new { buffer = 0, byteOffset = o, byteLength = b.Length } : new { buffer = 0, byteOffset = o, byteLength = b.Length, target });
             return views.Count - 1;
         }
         int Floats(float[] f, string type, bool box = false) {
@@ -45,13 +41,9 @@ public partial class GameMesh {
                     lo[i % k] = Math.Min(lo[i % k], f[i]);
                     hi[i % k] = Math.Max(hi[i % k], f[i]);
                 }
-                acc.Add(new {
-                    bufferView = v, componentType = 5126, count = f.Length / k, type, min = lo, max = hi
-                });
+                acc.Add(new { bufferView = v, componentType = 5126, count = f.Length / k, type, min = lo, max = hi });
             } else
-                acc.Add(new {
-                    bufferView = v, componentType = 5126, count = f.Length / k, type
-                });
+                acc.Add(new { bufferView = v, componentType = 5126, count = f.Length / k, type });
             return acc.Count - 1;
         }
         foreach (var (m, name, png) in all) {
@@ -106,40 +98,28 @@ public partial class GameMesh {
                 at["WEIGHTS_0"] = Floats(W, "VEC4");
                 int root = nodes.Count;
                 var kids = Enumerable.Range(root + 1, nb).ToArray();
-                nodes.Add(new {
-                    name = m.Id + "_bones", children = kids
-                });
+                nodes.Add(new { name = m.Id + "_bones", children = kids });
                 var ibm = new float[nb * 16];
                 for (int b = 0; b < nb; b++) {
                     var c = sum.TryGetValue(b, out var q) ? q.p / q.w : Vector3.Zero;
-                    nodes.Add(new {
-                        name = m.Id + "_bone_" + b.ToString("000"), translation = new[] { c.X, c.Y, c.Z }
-                    });
+                    nodes.Add(new { name = m.Id + "_bone_" + b.ToString("000"), translation = new[] { c.X, c.Y, c.Z } });
                     int z = 16 * b;
                     ibm[z] = ibm[z + 5] = ibm[z + 10] = ibm[z + 15] = 1;
                     (ibm[z + 12], ibm[z + 13], ibm[z + 14]) = (-c.X, -c.Y, -c.Z);
                 }
                 top.Add(root);
-                skins.Add(new {
-                    name = m.Id, joints = kids, inverseBindMatrices = Floats(ibm, "MAT4"), skeleton = root
-                });
+                skins.Add(new { name = m.Id, joints = kids, inverseBindMatrices = Floats(ibm, "MAT4"), skeleton = root });
                 skin = skins.Count - 1;
             }
             int Acc(int v, int ct, int cn, string type) {
-                acc.Add(new {
-                    bufferView = v, componentType = ct, count = cn, type
-                });
+                acc.Add(new { bufferView = v, componentType = ct, count = cn, type });
                 return acc.Count - 1;
             }
             bool flip = m.Flip();
             int tex = -1;
             if (png != null) {
-                imgs.Add(new {
-                    bufferView = View(File.ReadAllBytes(png), 0), mimeType = "image/png", name = Path.GetFileNameWithoutExtension(png)
-                });
-                texs.Add(new {
-                    source = imgs.Count - 1
-                });
+                imgs.Add(new { bufferView = View(File.ReadAllBytes(png), 0), mimeType = "image/png", name = Path.GetFileNameWithoutExtension(png) });
+                texs.Add(new { source = imgs.Count - 1 });
                 tex = texs.Count - 1;
             }
             var prims = new List<object>();
@@ -158,14 +138,10 @@ public partial class GameMesh {
                     continue;
                 mats.Add(tex >= 0 ? new {
                     name = m.Id + "_part" + k, doubleSided = true, pbrMetallicRoughness = (object)new {
-                        baseColorTexture = new {
-                            index = tex
-                        }, metallicFactor = 0.0, roughnessFactor = 0.8
+                        baseColorTexture = new { index = tex }, metallicFactor = 0.0, roughnessFactor = 0.8
                     }
                 } : new {
-                    name = m.Id + "_part" + k, doubleSided = true, pbrMetallicRoughness = (object)new {
-                        metallicFactor = 0.0, roughnessFactor = 0.8
-                    }
+                    name = m.Id + "_part" + k, doubleSided = true, pbrMetallicRoughness = (object)new { metallicFactor = 0.0, roughnessFactor = 0.8 }
                 });
                 prims.Add(new {
                     attributes = at, indices = Acc(View(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(ix)).ToArray(), 34963), 5125, ix.Count, "SCALAR"),
@@ -174,14 +150,8 @@ public partial class GameMesh {
             }
             if (prims.Count == 0)
                 continue;
-            meshes.Add(new {
-                name = m.Id + (name == m.Id ? "" : " " + name), primitives = prims
-            });
-            nodes.Add(skin >= 0 ? new {
-                name = m.Id + (name == m.Id ? "" : " " + name), mesh = meshes.Count - 1, skin
-            } : new {
-                name = m.Id + (name == m.Id ? "" : " " + name), mesh = meshes.Count - 1
-            });
+            meshes.Add(new { name = m.Id + (name == m.Id ? "" : " " + name), primitives = prims });
+            nodes.Add(skin >= 0 ? new { name = m.Id + (name == m.Id ? "" : " " + name), mesh = meshes.Count - 1, skin } : new { name = m.Id + (name == m.Id ? "" : " " + name), mesh = meshes.Count - 1 });
             top.Add(nodes.Count - 1);
         }
         if (meshes.Count == 0)

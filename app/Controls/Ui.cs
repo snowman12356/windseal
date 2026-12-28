@@ -40,7 +40,7 @@ public static class TitleFont {
     public static Font At(float size) => family == null ? new Font(Ui.Serif, size) : new Font(family, size);
 }
 
-static class Ui {
+static partial class Ui {
     public static readonly Color Bg = Color.FromArgb(18, 19, 21), Card = Color.FromArgb(28, 29, 32), Line = Color.FromArgb(78, 68, 49),
         Fg = Color.FromArgb(233, 225, 207), Dim = Color.FromArgb(164, 156, 140), Hot = Color.FromArgb(204, 172, 112), Good = Color.FromArgb(104, 190, 130),
         Bad = Color.FromArgb(232, 116, 104);
