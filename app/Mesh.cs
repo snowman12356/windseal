@@ -28,8 +28,7 @@ public class GameMesh {
     public bool Moving;
     public uint[] Index;
 
-    public int Count,
-        Base;
+    public int Count, Base;
 
     /* already added to Index */
     public List<Rg> AllRanges = new();
@@ -170,7 +169,6 @@ public class GameMesh {
     static bool Un(Attr e) => e.Fmt is 28 or 87 or 24 or 11 or 35;
 
     public Vector3 Dir(Attr e, int v) {
-
         var p = Get(e, v);
         var d = new Vector3(p.X, p.Y, p.Z);
         return Un(e) ? d * 2 - Vector3.One : d;
@@ -179,7 +177,6 @@ public class GameMesh {
     static Vector4 PackDir(Attr e, Vector3 d, float w) => Un(e) ? new((d + Vector3.One) / 2, w) : new(d, w);
 
     static Vector3 N(Vector3 v) {
-
         float l = v.Length();
         return l > 1e-8f ? v / l : Vector3.UnitY;
     }
@@ -187,7 +184,6 @@ public class GameMesh {
     public bool Skinned => El("BLENDINDICES") != null && El("BLENDWEIGHT") != null;
 
     public (int[] j, float[] w) Skin(int v) {
-
         var a = Get(El("BLENDINDICES"), v);
         var b = Get(El("BLENDWEIGHT"), v);
         return (new[] { (int)a.X, (int)a.Y, (int)a.Z, (int)a.W }, new[] { b.X, b.Y, b.Z, b.W });
@@ -375,8 +371,7 @@ public class GameMesh {
             throw new Exception("There was nothing to put in the file.");
         while (bin.Length % 4 != 0)
             bin.WriteByte(0);
-        var g = new Dictionary<string,
-            object> {
+        var g = new Dictionary<string, object> {
             ["asset"] = new { version = "2.0", generator = "Windseal" }, ["scene"] = 0, ["scenes"] = new[] { new { nodes = top } }, ["nodes"] = nodes,
             ["meshes"] = meshes, ["materials"] = mats, ["accessors"] = acc, ["bufferViews"] = views, ["buffers"] = new[] { new { byteLength = bin.Length } }
         };
@@ -427,8 +422,7 @@ public class GameMesh {
         public List<(int part, uint[] ix)> Parts = new();
         public List<Vector3> P = new(), Nn = new();
 
-        public List<Vector2> U0 = new(),
-            U1 = new();
+        public List<Vector2> U0 = new(), U1 = new();
 
         public List<(int[] j, float[] w)> S = new();
     }
@@ -436,8 +430,7 @@ public class GameMesh {
     public static List<Edited> ReadGlb(string file) {
         try {
             return Parse(file);
-        } catch (Exception e) when (e is not IOException
-            && e.GetType() != typeof(Exception)) {
+        } catch (Exception e) when (e is not IOException && e.GetType() != typeof(Exception)) {
             throw new Exception("That .glb file is damaged or incomplete. Export it from Blender again.");
         }
     }
@@ -926,7 +919,6 @@ sealed class Tree {
     readonly int[] ix;
 
     public Tree(Vector3[] pts, Vector2[] uv) {
-
         p = pts;
         u = uv;
         ix = Enumerable.Range(0, pts.Length).Where(i => float.IsFinite(pts[i].LengthSquared())).ToArray();
@@ -938,7 +930,6 @@ sealed class Tree {
     static float A(Vector3 v, int a) => a == 0 ? v.X : a == 1 ? v.Y : v.Z;
 
     void Split(int lo, int hi, int a) {
-
         if (hi - lo < 9)
             return;
         int mid = (lo + hi) / 2;

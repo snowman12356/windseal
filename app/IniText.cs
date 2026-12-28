@@ -169,17 +169,14 @@ public static class IniText {
         int guess = Guess(raw.Concat(inis.Where(i => !Good(i))).SelectMany(r => r.Append((byte)'\n')).ToArray());
         if (guess == 1252)
             guess = 437;
-        var best = Old.Append(437)
-            .Select(n => {
-                var e = Page(n);
-                if (raw.Any(r => Try(r, e) == null))
-                    return (n,
-            hit: -1);
-                var have = raw.Select(r => e.GetString(r).Split('/', '\\').Last())
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                return (n,
-            hit: inis.Sum(i => (Try(i, Strict) ?? Try(i, e)) is { } t ? Names(t).Count(x => have.Contains(x.Split('/', '\\').Last())) : 0));
-            })
+        var best = Old.Append(437).Select(n => {
+            var e = Page(n);
+            if (raw.Any(r => Try(r, e) == null))
+                return (n, hit: -1);
+            var have = raw.Select(r => e.GetString(r).Split('/', '\\').Last()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return (n,
+        hit: inis.Sum(i => (Try(i, Strict) ?? Try(i, e)) is { } t ? Names(t).Count(x => have.Contains(x.Split('/', '\\').Last())) : 0));
+        })
             .Where(x => x.hit >= 0).OrderByDescending(x => x.hit).ThenByDescending(x => x.n == guess).FirstOrDefault();
         return Encoding.GetEncoding(best.n == 0 ? 437 : best.n);
     }

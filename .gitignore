@@ -42,13 +42,6 @@ wwm_dx12.ini
 /tests/research-tools/
 /tests/ui/probe/
 
-# only used by alltests.ps1 below
-/tests/ui/edit.py
-/tests/ui/send.py
-
-# holds a path with the owner's Windows user name: fix line 5 before taking this out
-/tests/ui/alltests.ps1
-
 # editors and Windows
 .vs/
 .vscode/

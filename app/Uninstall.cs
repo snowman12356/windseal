@@ -28,8 +28,7 @@ public static class Bin {
 // because Windseal was in it: people unzip things into Downloads.
 public static class Uninstall {
     public class Plan {
-        public List<string> Program = new(), Mods = new(), Loader = new(), Mine = new(),
-            Shortcuts = new();
+        public List<string> Program = new(), Mods = new(), Loader = new(), Mine = new(), Shortcuts = new();
 
         public IEnumerable<string> All => Shortcuts.Concat(Loader).Concat(Mods).Concat(Mine).Concat(Program);
     }
@@ -168,8 +167,7 @@ public static class Uninstall {
 }
 
 public class UninstallWindow : Form {
-    readonly AntdUI.Radio keep = Dot("Keep my mods"),
-        drop = Dot("Remove my mods and the mod loader");
+    readonly AntdUI.Radio keep = Dot("Keep my mods"), drop = Dot("Remove my mods and the mod loader");
 
     readonly AntdUI.Checkbox mine = new() {
         Text = "Also remove my pictures, library and backups",

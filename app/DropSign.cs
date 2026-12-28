@@ -76,8 +76,7 @@ public partial class MainForm {
         bool shape = files.Any(f => f.EndsWith(".glb", StringComparison.OrdinalIgnoreCase));
         sign.Bounds = body.Bounds;
         if (mods.Count > 0)
-            sign.Say(mods.Count == 1 ? "Drop your mod here"
-                : "Drop your " + mods.Count + " mods here",
+            sign.Say(mods.Count == 1 ? "Drop your mod here" : "Drop your " + mods.Count + " mods here",
                 string.Join("\n", mods.Take(3).Select(f => Path.GetFileName(f.TrimEnd('\\')))) + (mods.Count > 3 ? "\nand " + (mods.Count - 3) + " more" : ""),
                 true);
         else if (shape)

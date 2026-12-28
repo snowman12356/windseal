@@ -8,23 +8,17 @@ public static partial class Drive {
         // removing to another drive (a \\?\ path counts as another drive, so this takes the copying route)
         var far = @"D:\wwm-tool-test-480152145059";
         s.RemovedDir = far;
-        File.SetAttributes(b.M(@"Hat\hat.dds"),
-            FileAttributes.ReadOnly);
+        File.SetAttributes(b.M(@"Hat\hat.dds"), FileAttributes.ReadOnly);
         e = Err(() => Mods.Remove(s, Find(b, "Hat")));
-        T("removing to another drive",
-            e == null && !Directory.Exists(b.M("Hat")) && File.Exists(far + @"\Hat\hat.dds"), e);
+        T("removing to another drive", e == null && !Directory.Exists(b.M("Hat")) && File.Exists(far + @"\Hat\hat.dds"), e);
         // a mod in use can't be half removed
         s.RemovedDir = "";
         using (new FileStream(b.M(@"Body\body.dds"), FileMode.Open, FileAccess.Read, FileShare.None))
-            e = Err(() => Mods.Remove(s,
-            Find(b, "Body")));
-        T("a mod in use is refused and stays whole",
-            e != null && Directory.GetFiles(b.M("Body")).Length == 2 && Mods.Gone(s).Count == 0,
-            e);
+            e = Err(() => Mods.Remove(s, Find(b, "Body")));
+        T("a mod in use is refused and stays whole", e != null && Directory.GetFiles(b.M("Body")).Length == 2 && Mods.Gone(s).Count == 0, e);
         s.RemovedDir = far;
         using (new FileStream(b.M(@"Body\body.dds"), FileMode.Open, FileAccess.Read, FileShare.None))
-            e = Err(() => Mods.Remove(s,
-                Find(b, "Body")));
+            e = Err(() => Mods.Remove(s, Find(b, "Body")));
         T("the same on another drive, with no half copy",
             e != null && Directory.GetFiles(b.M("Body")).Length == 2 && !Directory.Exists(far + @"\Body"), e);
         s.RemovedDir = "";
@@ -33,52 +27,39 @@ public static partial class Drive {
         var set = Tex_.OpenMod(s, Find(b, "Body"));
         Png(set + "\\body.png", 8, 8, Color.Red);
         var old = File.ReadAllBytes(b.M(@"Body\body.dds"));
-        Folders.UseMods(s,
-            b.Mods + " new");
+        Folders.UseMods(s, b.Mods + " new");
         Tex_.SaveBack(s, new[] { set + "\\body.png" });
         T("pictures go into the mods folder in use, not the old one",
             File.ReadAllBytes(b.M(@"Body\body.dds")).SequenceEqual(old) && !File.ReadAllBytes(Path.Combine(s.ModsDir, @"Mods\Body\body.dds")).SequenceEqual(old));
         // the settings from the real mod: every preset reads, and the choice is found under the loader's own name for it
         if (Mine("TEST_MODS") is { } real) {
             Directory.CreateDirectory(Path.Combine(s.ModsDir, @"Mods\Nude_PC"));
-            File.Copy(real + @"\Mods\Nude_PC\Default_Nude.ini",
-            Path.Combine(s.ModsDir, @"Mods\Nude_PC\Default_Nude.ini"));
-            File.Copy(real + @"\d3dx_user.ini",
-            Path.Combine(s.ModsDir, "d3dx_user.ini"));
-            var names = File.ReadAllLines(real + @"\d3dx_user.ini")
-            .Where(l => l.StartsWith('$')).Select(l => l.Split('=')[0].Trim())
-            .ToList();
+            File.Copy(real + @"\Mods\Nude_PC\Default_Nude.ini", Path.Combine(s.ModsDir, @"Mods\Nude_PC\Default_Nude.ini"));
+            File.Copy(real + @"\d3dx_user.ini", Path.Combine(s.ModsDir, "d3dx_user.ini"));
+            var names = File.ReadAllLines(real + @"\d3dx_user.ini").Where(l => l.StartsWith('$')).Select(l => l.Split('=')[0].Trim()).ToList();
             var ch = Presets.Read(s, Find2(s, "Nude_PC"));
             T("the real mod's presets use the names the loader wrote",
             ch.Count == 4 && ch.All(c => names.Contains(c.UserName, StringComparer.OrdinalIgnoreCase)),
             string.Join(" ", ch.Select(c => c.UserName + "=" + Presets.Current(s, c))));
-            var was = File.ReadAllText(Path.Combine(s.ModsDir,
-                "d3dx_user.ini"));
-            Mods.Set(s,
-            Find2(s, "Nude_PC"), false);
+            var was = File.ReadAllText(Path.Combine(s.ModsDir, "d3dx_user.ini"));
+            Mods.Set(s, Find2(s, "Nude_PC"), false);
             Mods.Set(s, Find2(s, "Nude_PC"), true);
-            T("turning it off and on leaves the saved presets alone",
-            File.ReadAllText(Path.Combine(s.ModsDir, "d3dx_user.ini")) == was);
+            T("turning it off and on leaves the saved presets alone", File.ReadAllText(Path.Combine(s.ModsDir, "d3dx_user.ini")) == was);
         }
         // install that fails halfway: a file sits where the second mod's folder has to go
         var z = Zip(b, "pair.zip", ("First/a.ini", "[TextureOverride_1]\nhash = 00000021\n"),
             ("Second/a.ini", "[TextureOverride_2]\nhash = 00000022\n"));
-        File.WriteAllText(Path.Combine(s.ModsDir, @"Mods\Second"),
-            "in the way");
+        File.WriteAllText(Path.Combine(s.ModsDir, @"Mods\Second"), "in the way");
         e = Err(() => Mods.Install(s, z));
         T("an install that fails halfway takes back what it added",
             e != null && Find2(s, "First") == null && File.Exists(Path.Combine(s.ModsDir, @"Mods\Second")), e);
-        foreach (var l in new[] { "7z",
-            "zip" }) {
+        foreach (var l in new[] { "7z", "zip" }) {
             Seven("a -m0=LZMA lz." + l + " pair.zip", b.Dir);
         }
-        File.Delete(Path.Combine(s.ModsDir,
-                @"Mods\Second"));
+        File.Delete(Path.Combine(s.ModsDir, @"Mods\Second"));
         Directory.CreateDirectory(Path.Combine(b.Dir, "Lz"));
-        File.WriteAllText(Path.Combine(b.Dir, @"Lz\l.ini"),
-            "[TextureOverride_L]\nhash = 00000023\n");
-        Seven("a -tzip -mm=LZMA lzma.zip Lz",
-            b.Dir);
+        File.WriteAllText(Path.Combine(b.Dir, @"Lz\l.ini"), "[TextureOverride_L]\nhash = 00000023\n");
+        Seven("a -tzip -mm=LZMA lzma.zip Lz", b.Dir);
         e = Err(() => Mods.Install(s, Path.Combine(b.Dir, "lzma.zip")));
         T("a .zip with 7-Zip's own compression installs",
             e == null && Find2(s, "Lz") != null, e);
@@ -90,61 +71,43 @@ public static partial class Drive {
         var b = New("a");
         Set(b, "0a1b2c98 Cape with a really long name that goes on");
         for (int i = 0; i < 9; i++)
-            Mod(b, "Mod number " + i,
-        "[TextureOverride_1]\nhash = 7777000" + i
-            + "\n");
+            Mod(b, "Mod number " + i, "[TextureOverride_1]\nhash = 7777000" + i + "\n");
         foreach (var f0 in Directory.GetFiles(Path.Combine(Root, "..", "pub", "Backgrounds"))) {
-            Directory.CreateDirectory(b.Home
-            + "\\Backgrounds");
-            File.Copy(f0,
-            Path.Combine(b.Home, "Backgrounds", Path.GetFileName(f0)),
-            true);
+            Directory.CreateDirectory(b.Home + "\\Backgrounds");
+            File.Copy(f0, Path.Combine(b.Home, "Backgrounds", Path.GetFileName(f0)), true);
         }
         Gui(async f => {
             var big = f.Size;
-            foreach (var (n, w, h) in new[] { ("small", 100, 100),
-                ("normal", big.Width, big.Height) }) {
+            foreach (var (n, w, h) in new[] { ("small", 100, 100), ("normal", big.Width, big.Height) }) {
                 f.Size = new(w, h);
                 await Task.Delay(250);
-                var sp = Tree(f)
-                .OfType<SmallPrint>().Single();
-                var tools = Tree(f).OfType<NavItem>()
-                .Last();
+                var sp = Tree(f).OfType<SmallPrint>().Single();
+                var tools = Tree(f).OfType<NavItem>().Last();
                 using (var gr = sp.CreateGraphics())
                     T(n + " window: the small print fits whole, under the menu",
                 sp.Height >= sp.Needed(gr)
                     && f.RectangleToClient(tools.RectangleToScreen(tools.ClientRectangle)).Bottom < f.RectangleToClient(sp.RectangleToScreen(sp.ClientRectangle)).Top,
-                sp.Height
-                    + " tall");
-                foreach (var p in new[] { "Play", "My mods", "Make a mod",
-                    "Tools" }) {
+                sp.Height + " tall");
+                foreach (var p in new[] { "Play", "My mods", "Make a mod", "Tools" }) {
                     f.Go(p);
                     await Task.Delay(250);
-                    Pic(f,
-                        n + "-" + p);
+                    Pic(f, n + "-" + p);
                     if (p == "Make a mod") {
                         Call(f, "Step", 2);
                         await Task.Delay(400);
                         Pic(f, n + "-step2");
-                        Call(f, "Step",
-                            1);
+                        Call(f, "Step", 1);
                     }
-                    var body = Get<Panel>(f,
-                        "body");
+                    var body = Get<Panel>(f, "body");
                     foreach (var x in Buttons(body)) {
                         var r = f.RectangleToClient(x.RectangleToScreen(x.ClientRectangle));
-                        bool scroll = Parents(x)
-                            .OfType<ScrollableControl>()
-                            .Any(q => q.AutoScroll);
+                        bool scroll = Parents(x).OfType<ScrollableControl>().Any(q => q.AutoScroll);
                         if (!scroll && !f.ClientRectangle.Contains(r))
-                            T(n + " window, " + p + ": \"" + x.Text + "\" fits", false,
-                            r + " in " + f.ClientSize);
+                            T(n + " window, " + p + ": \"" + x.Text + "\" fits", false, r + " in " + f.ClientSize);
                     }
                 }
             }
-            T("looked at "
-                + big + " and " + f.MinimumSize,
-                true);
+            T("looked at " + big + " and " + f.MinimumSize, true);
         });
     }
     static IEnumerable<Control> Parents(Control c) {

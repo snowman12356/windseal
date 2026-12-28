@@ -148,8 +148,7 @@ public class PartView : Control {
 
     readonly List<Item> items = new();
 
-    readonly List<(string id, int piece,
-        int part)> all = new();
+    readonly List<(string id, int piece, int part)> all = new();
 
     public readonly HashSet<int> Gone = new();
     public event Action Changed;
@@ -157,8 +156,7 @@ public class PartView : Control {
     byte[] rgb = Array.Empty<byte>();
     Bitmap shown;
 
-    float yaw = .45f, pitch = .12f, zoom = 1,
-        size = 1;
+    float yaw = .45f, pitch = .12f, zoom = 1, size = 1;
 
     Vector3 mid;
     int over = -1;

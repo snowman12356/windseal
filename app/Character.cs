@@ -168,19 +168,14 @@ public partial class MainForm {
                 await Work(() => {
                     foreach (var w in p.Wears)
                         try {
-                            var f = Path.Combine(dir,
-                    w.Ib.ToString("x8"));
+                            var f = Path.Combine(dir, w.Ib.ToString("x8"));
                             if (!File.Exists(f + ".wwmmesh"))
                                 continue;
-                            var m = GameMesh.Load(f + ".wwmmesh",
-                    w.Ib.ToString("x8"));
-                            if (!File.Exists(f + ".png")
-                        && File.Exists(f + ".wwmtex"))
+                            var m = GameMesh.Load(f + ".wwmmesh", w.Ib.ToString("x8"));
+                            if (!File.Exists(f + ".png") && File.Exists(f + ".wwmtex"))
                                 using (var b = Tex_.Small(f + ".wwmtex"))
-                                    b?.Save(f
-                            + ".png");
-                            things.Add((Hiding.Split(m), File.Exists(f + ".png") ? f + ".png"
-                        : null));
+                                    b?.Save(f + ".png");
+                            things.Add((Hiding.Split(m), File.Exists(f + ".png") ? f + ".png" : null));
                             at.Add(w.At * home);
                         } catch (Exception e) when (e is not OutOfMemoryException) { Log.Error("Left out a piece that can't be read, " + w.Ib.ToString("x8"), e); }
                 });

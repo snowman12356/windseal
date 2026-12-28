@@ -311,17 +311,15 @@ public partial class MainForm {
         t.RowCount++;
         t.RowStyles.Add(new(SizeType.Percent, 100));
         // taller cards when there's room; everything still fits in the smallest window
-        t.SizeChanged += (_,
-            _) => {
-                int h = Math.Clamp((t.Height - 2 * U(34)) / rows.Count, U(56),
-                U(80));
-                if (rows[0].Height == h)
-                    return;
-                t.SuspendLayout();
-                foreach (var r in rows)
-                    r.Height = h;
-                t.ResumeLayout();
-            };
+        t.SizeChanged += (_, _) => {
+            int h = Math.Clamp((t.Height - 2 * U(34)) / rows.Count, U(56), U(80));
+            if (rows[0].Height == h)
+                return;
+            t.SuspendLayout();
+            foreach (var r in rows)
+                r.Height = h;
+            t.ResumeLayout();
+        };
 
         LinkLabel Link(string text, Action act) {
             var l = new LinkLabel {
@@ -477,8 +475,7 @@ public partial class MainForm {
             return;
         await Work(() => {
             foreach (var f in d.FileNames) {
-                var o = Path.ChangeExtension(f,
-            ".png");
+                var o = Path.ChangeExtension(f, ".png");
                 if (File.Exists(o))
                     throw new Exception(Path.GetFileName(o) + " already exists. Move it away first.");
                 Tex_.DdsToPng(f, o, null);
@@ -491,8 +488,7 @@ public partial class MainForm {
         var sb = new System.Text.StringBuilder();
         await Work(() => {
             foreach (var m in Mods.List(s)) {
-                var r = Mods.Check(s,
-            m);
+                var r = Mods.Check(s, m);
                 if (r.Count > 0)
                     sb.Append(m.Name + ":\n• " + string.Join("\n• ", r.Take(8)) + "\n\n");
             }

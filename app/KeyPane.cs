@@ -270,8 +270,7 @@ public class KeyPane : Panel {
 public class KeyRow : Control {
     readonly ModKey key;
 
-    readonly Font cap = new("Segoe UI Semibold", 10.5f), title = new("Segoe UI Semibold", 10.5f),
-        small = new("Segoe UI", 9.5f);
+    readonly Font cap = new("Segoe UI Semibold", 10.5f), title = new("Segoe UI Semibold", 10.5f), small = new("Segoe UI", 9.5f);
 
     const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
     const string Waiting = "Press a key…";
@@ -291,8 +290,7 @@ public class KeyRow : Control {
     // the words go beside the key when there's room, and under it when there isn't
     bool Beside => Width - CapW - (int)(12 * K) > (int)(110 * K);
 
-    Rectangle Words => Beside ? new(CapW + (int)(12 * K), 0, Width - CapW - (int)(12 * K), 9999)
-        : new(0, CapH + (int)(5 * K), Width, 9999);
+    Rectangle Words => Beside ? new(CapW + (int)(12 * K), 0, Width - CapW - (int)(12 * K), 9999) : new(0, CapH + (int)(5 * K), Width, 9999);
 
     public KeyRow(ModKey k, int w) {
         key = k;
@@ -394,7 +392,6 @@ public class KeyRow : Control {
     bool Loose => !key.Raw.Contains(' ');
 
     void Take(string raw) {
-
         End();
         if (!raw.Equals(key.Raw, StringComparison.OrdinalIgnoreCase))
             Picked?.Invoke(raw);

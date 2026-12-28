@@ -267,8 +267,7 @@ public class Mod {
     public string Dir, Name, Group = "";
     public bool On;
 
-    public List<string> Keys = new(),
-        RawKeys = new();
+    public List<string> Keys = new(), RawKeys = new();
 
     public List<uint> Meshes = new();
     public string[] AllInis => Directory.GetFiles(Dir, "*.ini", SearchOption.AllDirectories);
@@ -284,7 +283,6 @@ public static class Mods {
     public static Func<bool> CanReload = () => false;
 
     public static void Ready() {
-
         if (Game.Running && !CanReload())
             throw new Exception("Close the game first, then try again.");
     }
@@ -398,7 +396,6 @@ public static class Mods {
     static string Place(Settings s, string group, string name, bool on) => Path.Combine(Root(s), group, (on ? "" : Off) + name);
 
     static void Free(Settings s, string group, string name) {
-
         var at = Path.Combine(Root(s), group);
         if (Directory.Exists(at) && Directory.GetDirectories(at).Any(d => Bare(Path.GetFileName(d)).Equals(name, StringComparison.OrdinalIgnoreCase)))
             throw new Exception("\"" + name + "\" already exists there. Pick another name or remove that one first.");
@@ -458,8 +455,7 @@ public static class Mods {
     static void Shift(string from, string to, string name) {
         try {
             Directory.Move(from, to);
-        } catch (Exception e) when (e is IOException or UnauthorizedAccessException
-            && Directory.Exists(from)) {
+        } catch (Exception e) when (e is IOException or UnauthorizedAccessException && Directory.Exists(from)) {
             throw new Exception("\"" + name
             + "\" couldn't be moved, so nothing was changed. One of its files or its folder is probably open in another program. Close that and try again.");
         }
@@ -602,12 +598,10 @@ public static class Mods {
             plan = plan.Select(x => {
                 var n = x.n;
                 if (plan.Count(y => y.n.Equals(x.n, StringComparison.OrdinalIgnoreCase)) > 1)
-                    n = Clean(x.n + " ("
-                + Path.GetFileName(Path.GetDirectoryName(x.r)) + ")");
+                    n = Clean(x.n + " (" + Path.GetFileName(Path.GetDirectoryName(x.r)) + ")");
                 var u = n;
                 for (int i = 2; !taken.Add(u); i++)
-                    u = n
-                + " " + i;
+                    u = n + " " + i;
                 return (x.r, u);
             })
                 .ToList();
@@ -1061,7 +1055,6 @@ public sealed class Hunter : IDisposable {
     public bool CanPreview => Connected && G(4) >= 4;
 
     public void Want(HashSet<uint> ids) {
-
         if (!CanPreview)
             return;
         SetFlags(r => (r.Flag & 5) | (ids.Contains(r.Ib) && r.Ps != 0 ? 2u : 0u));
@@ -1402,8 +1395,7 @@ public static unsafe class Tex_ {
                         for (int q = 0; q < 4; q++) {
                             int x0 = Math.Min(2 * x, ow - 1), x1 = Math.Min(2 * x + 1, ow - 1),
                         y0 = Math.Min(2 * y, oh - 1),
-                        y1 = Math.Min(2 * y + 1,
-                            oh - 1);
+                        y1 = Math.Min(2 * y + 1, oh - 1);
                             c[(y * nw + x) * 4
                                 + q] = (byte)((src[(y0 * ow + x0) * 4 + q] + src[(y0 * ow + x1) * 4 + q] + src[(y1 * ow + x0) * 4 + q] + src[(y1 * ow + x1) * 4 + q]
                                 + 2) / 4);
@@ -1589,8 +1581,7 @@ public static unsafe class Tex_ {
 // reads any .dds the graphics card understands (BC7 included) by letting it draw the picture
 public static unsafe class Dds {
     [DllImport("d3d11")]
-    static extern int D3D11CreateDevice(nint ad, int type, nint sw, uint flags, int* fl, uint nfl, uint sdk, out nint dev, out int got,
-        out nint ctx);
+    static extern int D3D11CreateDevice(nint ad, int type, nint sw, uint flags, int* fl, uint nfl, uint sdk, out nint dev, out int got, out nint ctx);
 
     static readonly byte[] VS = { 68, 88, 66, 67, 74, 169, 159, 151, 54, 220, 19, 224, 235, 31, 234, 183, 192, 170, 154, 77, 1, 0, 0, 0, 124, 2, 0, 0, 5, 0, 0, 0,
         52, 0, 0, 0, 160, 0, 0, 0, 212, 0, 0, 0, 8, 1, 0, 0, 224, 1, 0, 0, 82, 68, 69, 70, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 60, 0, 0, 0, 0, 5, 254,
@@ -1644,7 +1635,6 @@ public static unsafe class Dds {
     static nint V(nint o, int i) => ((nint*)*(nint*)o)[i];
 
     static void Ok(int hr, string what) {
-
         if (hr < 0)
             throw new Exception("The graphics card couldn't read this picture (" + what + ").");
     }
@@ -1742,7 +1732,6 @@ public class Finder {
     List<uint> half;
 
     public Finder(IEnumerable<uint> all) {
-
         Left = all.Distinct().ToList();
         Next();
     }
@@ -1753,7 +1742,6 @@ public class Finder {
     void Next() => half = Left.Take((Left.Count + 1) / 2).ToList();
 
     public void Answer(bool yes) {
-
         var h = half.ToHashSet();
         Left = yes ? half : Left.Where(x => !h.Contains(x)).ToList();
         Next();

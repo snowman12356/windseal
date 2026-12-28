@@ -50,10 +50,7 @@ public class IniEditor : Form {
         find.Width = LogicalToDeviceUnits(150);
         files.Items.AddRange(paths.Select(p => (object)Path.GetRelativePath(m.Dir, p)).ToArray());
 
-        var top = Ui.Bar(files,
-            Ui.Btn("Save", async (_, _) => await SaveNow(), true),
-            Ui.Btn("Last version", (_, _) => Guard(Previous)),
-            find);
+        var top = Ui.Bar(files, Ui.Btn("Save", async (_, _) => await SaveNow(), true), Ui.Btn("Last version", (_, _) => Guard(Previous)), find);
         top.Padding = new(10, 8, 10, 0);
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = LogicalToDeviceUnits(58), Padding = new(10, 6, 10, 4) };
         info.AutoSize = false;
@@ -98,19 +95,15 @@ public class IniEditor : Form {
         if (i >= 0 && i != open)
             files.SelectedIndex = i;
         Shown += (_, _) => {
-            int at = 0,
-            n = Math.Min(line - 1,
-                Box.Lines.Length - 1);
+            int at = 0, n = Math.Min(line - 1, Box.Lines.Length - 1);
             var t = Box.Text;
-            for (int k = 0; k < n
-                    && at >= 0; k++) {
+            for (int k = 0; k < n && at >= 0; k++) {
                 int x = t.IndexOf('\n', at);
                 if (x < 0)
                     break;
                 at = x + 1;
             }
-            int end = t.IndexOf('\r',
-                at);
+            int end = t.IndexOf('\r', at);
             Box.Select(at, (end < 0 ? t.Length : end) - at);
             Box.ScrollToCaret();
         };

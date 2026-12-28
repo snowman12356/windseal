@@ -10,8 +10,7 @@ namespace WwmTool;
 public class Asset {
     public string Id, Dir;
 
-    public int Triangles,
-        Pictures;
+    public int Triangles, Pictures;
 
     public DateTime Added;
     public uint Ib => Convert.ToUInt32(Id, 16);
@@ -310,8 +309,7 @@ public class Tiles : Control {
     [DllImport("uxtheme", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(nint window, string app, string ids);
     readonly VScrollBar bar = new() { Dock = DockStyle.Right, Visible = false };
 
-    readonly Dictionary<string,
-        Bitmap> thumbs = new();
+    readonly Dictionary<string, Bitmap> thumbs = new();
 
     List<Asset> items = new();
     readonly HashSet<string> picked = new();
@@ -513,8 +511,7 @@ public class Tiles : Control {
             TextRenderer.DrawText(g, Title(a), Font, new Rectangle(r.X + pad, r.Y + pad + pic + (int)(3 * K), pic, (int)(18 * K)), Ui.Fg, flags);
             var mark = Mark(a);
             TextRenderer.DrawText(g, mark ?? a.Triangles.ToString("N0") + " triangles", Font,
-                new Rectangle(r.X + pad, r.Y + pad + pic + (int)(20 * K), pic, (int)(18 * K)), mark != null
-                ? Ui.Hot : Ui.Dim, flags);
+                new Rectangle(r.X + pad, r.Y + pad + pic + (int)(20 * K), pic, (int)(18 * K)), mark != null ? Ui.Hot : Ui.Dim, flags);
         }
     }
 
@@ -532,8 +529,7 @@ public partial class MainForm {
     bool collecting;
     int gained;
 
-    readonly Label libInfo = Ui.Txt("",
-        true);
+    readonly Label libInfo = Ui.Txt("", true);
 
     readonly TextBox libFind = new() {
         BackColor = Ui.Card, ForeColor = Ui.Fg, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "Search by name or ID",
@@ -541,13 +537,11 @@ public partial class MainForm {
         Margin = new(0, 8, 14, 0)
     };
 
-    readonly AntdUI.Select libSort = Sorter("Newest first", "Name", "Biggest first",
-                "Changed by a mod");
+    readonly AntdUI.Select libSort = Sorter("Newest first", "Name", "Biggest first", "Changed by a mod");
 
     readonly AntdUI.Checkbox libNow = Chk("On screen now");
 
-    AntdUI.Button collect,
-            use, swap, inBlender, showIt, libName, libDelete;
+    AntdUI.Button collect, use, swap, inBlender, showIt, libName, libDelete;
 
     readonly SemaphoreSlim reading = new(1);
     HashSet<uint> nowDrawn = new();
@@ -559,14 +553,11 @@ public partial class MainForm {
         use = Ui.InkBtn("Use it  →", (_, _) => TryAsync(async () => { await UseAssets(); }), true);
         swap = Ui.InkBtn("Swap its picture…",
             (_, _) => {
-                using var d = new OpenFileDialog {
-                    Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp"
-                };
+                using var d = new OpenFileDialog { Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp" };
                 if (d.ShowDialog(this) != DialogResult.OK)
                     return;
                 var f = d.FileName;
-                TryAsync(() => SwapPicture(One(),
-                        f));
+                TryAsync(() => SwapPicture(One(), f));
             });
         inBlender = Ui.InkBtn("Edit in Blender", (_, _) => TryAsync(async () => { if (await UseAssets()) OpenBlender(); }));
         showIt = Ui.InkBtn("Blink it in the game", (_, _) => TryAsync(ShowInGame));
@@ -574,11 +565,9 @@ public partial class MainForm {
         libDelete = Ui.InkBtn("Delete…",
             (_, _) => TryAsync(async () => {
                 var l = wall.Selected;
-                if (!Ask("Delete " + (l.Count == 1 ? "\"" + s.Label(l[0].Ib) + "\"" : l.Count + " things")
-                + " from your library?"))
+                if (!Ask("Delete " + (l.Count == 1 ? "\"" + s.Label(l[0].Ib) + "\"" : l.Count + " things") + " from your library?"))
                     return;
-                await Work(() => Library.Delete(s,
-                l));
+                await Work(() => Library.Delete(s, l));
                 foreach (var a in l)
                     wall.Forget(a.Id);
                 await LoadLibrary();
@@ -747,8 +736,7 @@ public partial class MainForm {
         } finally {
             collecting = false;
             if (!IsDisposed) {
-                libNote = (why + " Collected " + gained
-            + (gained == 1 ? " new thing." : " new things.")).Trim();
+                libNote = (why + " Collected " + gained + (gained == 1 ? " new thing." : " new things.")).Trim();
                 LibraryButtons();
             }
         }

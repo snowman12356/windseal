@@ -88,7 +88,7 @@ public partial class MainForm {
                 LoadHealth();
                 Say(Game.Running ? "Saved. It counts from the next start" : "Saved");
                 return Task.CompletedTask;
-            } catch (Exception e) when (Fault == null) { Bad(e); }   // back to the window, with everything still filled in
+            } catch (Exception e) { Bad(e); }   // back to the window, with everything still filled in
         }
     }
 

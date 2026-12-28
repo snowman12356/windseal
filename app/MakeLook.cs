@@ -128,8 +128,7 @@ public class InkButton : AntdUI.Button {
             g.DrawPath(edge, path);
         }
         using var font = new Font(Ui.Serif, 11.5f);
-        TextRenderer.DrawText(g, Text, font, ClientRectangle, Enabled ? Ui.Fg
-            : Color.FromArgb(110, 106, 98),
+        TextRenderer.DrawText(g, Text, font, ClientRectangle, Enabled ? Ui.Fg : Color.FromArgb(110, 106, 98),
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
     }
 }

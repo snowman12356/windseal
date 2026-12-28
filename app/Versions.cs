@@ -18,8 +18,7 @@ public static class Versions {
     public static string EpicNotes = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
         @"Epic\EpicGamesLauncher\Data\Manifests");
 
-    public static Func<IEnumerable<string>> Installed = FromWindows,
-        Looked = LookAround;
+    public static Func<IEnumerable<string>> Installed = FromWindows, Looked = LookAround;
 
     static bool Has(string w) {
         try {
@@ -141,15 +140,13 @@ public static class Versions {
 
     // where the running game was started from. Windows tells this about any program; the game itself isn't touched
     [DllImport("kernel32", SetLastError = true)]
-    static extern nint OpenProcess(int access, bool inherit,
-        int id);
+    static extern nint OpenProcess(int access, bool inherit, int id);
 
     [DllImport("kernel32")] static extern bool CloseHandle(nint h);
 
     [DllImport("kernel32",
             CharSet = CharSet.Unicode)]
-    static extern bool QueryFullProcessImageName(nint h,
-        int flags, StringBuilder name, ref int size);
+    static extern bool QueryFullProcessImageName(nint h, int flags, StringBuilder name, ref int size);
 
     public static string Running() {
         if (!Game.Running)

@@ -33,7 +33,6 @@ Source\PlayButton.cs
 Source\Presets.cs
 Source\SafeFile.cs
 Source\Seal.cs
-Source\SelfTest.cs
 Source\Tools.cs
 Source\Ui.cs
 Source\Uninstall.cs

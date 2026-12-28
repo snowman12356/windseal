@@ -184,7 +184,6 @@ public class AskWindow : Form {
         readonly Control box;
 
         public Field(Control c) {
-
             box = c;
             DoubleBuffered = true;
             BackColor = Ui.Bg;

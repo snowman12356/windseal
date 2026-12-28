@@ -200,33 +200,27 @@ public class OrderGrid : DataGridView {
     int from = -1, line = -1;
     bool dragging;
 
-    Point start,
-        mouse;
+    Point start, mouse;
 
     readonly System.Windows.Forms.Timer edge = new() { Interval = 90 };
     public bool Dragging => dragging;
 
     public OrderGrid() {
-        edge.Tick += (_,
-            _) => {
-                if (!dragging
-                || RowCount == 0)
-                    return;
-                var p = PointToClient(Cursor.Position);
-                int f = FirstDisplayedScrollingRowIndex;
-                if (p.Y < ColumnHeadersHeight + 14
-                && f > 0)
-                    FirstDisplayedScrollingRowIndex = f - 1;
-                else if (p.Y > Height - 14
-                && f + DisplayedRowCount(false) < RowCount)
-                    FirstDisplayedScrollingRowIndex = f
-                + 1;
-                else
-                    return;
-                mouse = p;
-                Aim(p.Y);
-                Invalidate();
-            };
+        edge.Tick += (_, _) => {
+            if (!dragging || RowCount == 0)
+                return;
+            var p = PointToClient(Cursor.Position);
+            int f = FirstDisplayedScrollingRowIndex;
+            if (p.Y < ColumnHeadersHeight + 14 && f > 0)
+                FirstDisplayedScrollingRowIndex = f - 1;
+            else if (p.Y > Height - 14 && f + DisplayedRowCount(false) < RowCount)
+                FirstDisplayedScrollingRowIndex = f + 1;
+            else
+                return;
+            mouse = p;
+            Aim(p.Y);
+            Invalidate();
+        };
     }
 
     protected override void OnMouseDown(MouseEventArgs e) {

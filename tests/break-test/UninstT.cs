@@ -9,14 +9,12 @@ public static partial class Drive {
     static Box Used(string n) {
         var b = New(n);
         var s = b.S;
-        foreach (var f in Legal.Text("shipped.txt").Split('\n').Select(x => x.Trim())
-        .Where(x => x != "")) {
+        foreach (var f in Legal.Text("shipped.txt").Split('\n').Select(x => x.Trim()).Where(x => x != "")) {
             var p = Path.Combine(b.Home, f);
             Directory.CreateDirectory(Path.GetDirectoryName(p));
             File.WriteAllText(p, "x");
         }
-        void W(string p,
-        string t = "x") {
+        void W(string p, string t = "x") {
             p = Path.Combine(b.Home, p);
             Directory.CreateDirectory(Path.GetDirectoryName(p));
             File.WriteAllText(p, t);
@@ -29,36 +27,26 @@ public static partial class Drive {
         W(@"Previews\0a1b2c3d.png");
         W(@"Ini history\Hat\Hat.ini\1.ini");
         W("settings (damaged).json");
-        File.WriteAllText(Path.Combine(b.W,
-            "wwm_dx12_fix.log"),
-            "x");
+        File.WriteAllText(Path.Combine(b.W, "wwm_dx12_fix.log"), "x");
         Directory.CreateDirectory(Path.Combine(b.W, @"wwm_dx12\migoto"));
-        File.WriteAllText(Path.Combine(b.W, @"wwm_dx12\migoto\d3d11.dll"),
-            "x");
+        File.WriteAllText(Path.Combine(b.W, @"wwm_dx12\migoto\d3d11.dll"), "x");
         File.WriteAllText(Path.Combine(b.W, "steam_api64.dll"), "game");
-        File.WriteAllText(Path.Combine(b.Mods, "README.md"),
-            "mine");
+        File.WriteAllText(Path.Combine(b.Mods, "README.md"), "mine");
         Directory.CreateDirectory(Path.Combine(b.Mods, "ShaderFixes"));
-        File.WriteAllText(Path.Combine(b.Mods, @"ShaderFixes\a.txt"),
-            "x");
+        File.WriteAllText(Path.Combine(b.Mods, @"ShaderFixes\a.txt"), "x");
         File.WriteAllText(Path.Combine(b.Mods, "d3dx_user.ini"), "x");
         File.SetAttributes(b.M(@"Hat\hat.dds"), FileAttributes.ReadOnly);
         // pictures were set to a folder that also holds other things
         s.TexturesDir = Path.Combine(b.Dir, "all my pictures");
-        Set(b,
-            "0a1b2c98 Cape");
+        Set(b, "0a1b2c98 Cape");
         Directory.CreateDirectory(Path.Combine(s.TexturesDir, "Family"));
-        File.WriteAllText(Path.Combine(s.TexturesDir, @"Family\mum.jpg"),
-            "x");
+        File.WriteAllText(Path.Combine(s.TexturesDir, @"Family\mum.jpg"), "x");
         File.WriteAllText(Path.Combine(s.TexturesDir, "loose.png"), "x");
-        var it = Path.Combine(s.Library,
-            "10000001");
+        var it = Path.Combine(s.Library, "10000001");
         Directory.CreateDirectory(it);
-        File.WriteAllText(it + "\\item.json",
-            "{\"triangles\":1,\"pictures\":1,\"added\":\"2026-12-21T10:00:00\"}");
+        File.WriteAllText(it + "\\item.json", "{\"triangles\":1,\"pictures\":1,\"added\":\"2026-12-21T10:00:00\"}");
         Directory.CreateDirectory(Path.Combine(s.Library, ".pictures"));
-        Backups.Make(s,
-            "test");
+        Backups.Make(s, "test");
         s.Save();
         return b;
     }
@@ -69,8 +57,7 @@ public static partial class Drive {
         var b = Used("keep");
         var game = Files(b.W);
         var mods = Files(b.Mods);
-        var left = Uninstall.Run(Uninstall.Make(b.S, false, false,
-            none));
+        var left = Uninstall.Run(Uninstall.Make(b.S, false, false, none));
         var home = Files(b.Home);
         T("keeping mods: the game's folder and the mods are exactly as they were",
             Files(b.W).SetEquals(game) && Files(b.Mods).SetEquals(mods) && left.Count == 0);
@@ -84,12 +71,10 @@ public static partial class Drive {
         T("and what I made stays",
             home.Any(f => f.StartsWith(@"Library\10000001")) && home.Any(f => f.StartsWith("Ini history")) && Backups.List(b.S).Count == 1
                 && Directory.Exists(Path.Combine(b.S.Textures, "0a1b2c98 Cape")));
-        T("emptied folders are gone",
-            !Directory.Exists(b.Home + "\\Licenses") && !Directory.Exists(b.Home + "\\Add-on"));
+        T("emptied folders are gone", !Directory.Exists(b.Home + "\\Licenses") && !Directory.Exists(b.Home + "\\Add-on"));
         // remove everything
         b = Used("all");
-        left = Uninstall.Run(Uninstall.Make(b.S, true, true,
-            none));
+        left = Uninstall.Run(Uninstall.Make(b.S, true, true, none));
         var w = Files(b.W);
         T("removing mods: the game is back to normal and keeps its own files",
             w.SetEquals(new[] { "wwm.exe", "steam_api64.dll" }), string.Join(", ", w));
@@ -112,36 +97,26 @@ public static partial class Drive {
             !Directory.Exists(b.Mods + "\\Mods") && Backups.List(b.S).Count == 1 && Directory.Exists(Path.Combine(b.S.Library, "10000001")));
         // awkward situations
         b = Used("reshade");
-        File.Copy(Path.Combine(Environment.SystemDirectory, "version.dll"), Path.Combine(b.W, "dxgi.dll"),
-            true);
+        File.Copy(Path.Combine(Environment.SystemDirectory, "version.dll"), Path.Combine(b.W, "dxgi.dll"), true);
         Uninstall.Run(Uninstall.Make(b.S, true, false, none));
-        T("a dxgi.dll that isn't the mod loader stays",
-            File.Exists(Path.Combine(b.W, "dxgi.dll")));
+        T("a dxgi.dll that isn't the mod loader stays", File.Exists(Path.Combine(b.W, "dxgi.dll")));
         b = Used("wrong");
-        File.Delete(Path.Combine(b.Mods,
-                "d3dx.ini"));
-        T("a mods folder that doesn't look like one is left alone",
-            Uninstall.Make(b.S, true, false, none).Mods.Count == 0);
+        File.Delete(Path.Combine(b.Mods, "d3dx.ini"));
+        T("a mods folder that doesn't look like one is left alone", Uninstall.Make(b.S, true, false, none).Mods.Count == 0);
         b.S.ModsDir = b.S.Win64r = "";
-        T("with nothing set up there's nothing of the game's to remove",
-            Uninstall.Make(b.S, true, true, none) is { Mods.Count: 0, Loader.Count: 0 });
+        T("with nothing set up there's nothing of the game's to remove", Uninstall.Make(b.S, true, true, none) is { Mods.Count: 0, Loader.Count: 0 });
         b = Used("locked");
-        using (new FileStream(b.M(@"Body\body.dds"),
-                FileMode.Open, FileAccess.Read, FileShare.None))
+        using (new FileStream(b.M(@"Body\body.dds"), FileMode.Open, FileAccess.Read, FileShare.None))
             left = Uninstall.Run(Uninstall.Make(b.S, true, false, none));
-        T("something held open is reported",
-            left.Count == 1 && left[0].EndsWith("Mods"), string.Join(", ", left));
+        T("something held open is reported", left.Count == 1 && left[0].EndsWith("Mods"), string.Join(", ", left));
         // shortcuts
-        var places = Path.Combine(b.Dir,
-            "links");
-        Directory.CreateDirectory(places
-                + "\\Sub");
+        var places = Path.Combine(b.Dir, "links");
+        Directory.CreateDirectory(places + "\\Sub");
         dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         foreach (var (n, t) in new[] {
                 ("Windseal.lnk", Environment.ProcessPath), (@"Sub\Renamed by me.lnk", Environment.ProcessPath),
                 ("Other.lnk", Path.Combine(b.W, "wwm.exe")) }) {
-            var l = sh.CreateShortcut(Path.Combine(places,
-                    n));
+            var l = sh.CreateShortcut(Path.Combine(places, n));
             l.TargetPath = t;
             l.Save();
         }
@@ -150,32 +125,26 @@ public static partial class Drive {
                 .SequenceEqual(new[] { "Renamed by me.lnk", "Windseal.lnk" }));
         // every file of the zip is on the list
         if (Mine("TEST_RELEASE") is { } zip) {
-            var list = Legal.Text("shipped.txt").Split('\n').Select(x => x.Trim())
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var list = Legal.Text("shipped.txt").Split('\n').Select(x => x.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
             T("every file in the zip is known", Files(zip).Where(f => f != "Windseal.exe").All(list.Contains));
         }
         // the program deletes itself: a real one, still running for a while, in a folder with every awkward letter
-        foreach (var (n, extra) in new[] { ("Wind & seal (100%) ^ 帽子's", false),
-            ("has something else", true) }) {
+        foreach (var (n, extra) in new[] { ("Wind & seal (100%) ^ 帽子's", false), ("has something else", true) }) {
             var d = Path.Combine(b.Dir, n);
             Directory.CreateDirectory(d);
-            var exe = Path.Combine(d,
-                "Windseal.exe");
+            var exe = Path.Combine(d, "Windseal.exe");
             File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), exe);
             if (extra)
-                File.WriteAllText(Path.Combine(d, "mine.txt"),
-                "x");
+                File.WriteAllText(Path.Combine(d, "mine.txt"), "x");
             var run = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "-n 4 127.0.0.1") {
                 UseShellExecute = false,
                 CreateNoWindow = true
             });
-            using var c = System.Diagnostics.Process.Start(Uninstall.Last(exe,
-                    d));
+            using var c = System.Diagnostics.Process.Start(Uninstall.Last(exe, d));
             Thread.Sleep(700);
             bool still = File.Exists(exe);
             c.WaitForExit(15000);
-            T("it deletes itself after it closes"
-                + (extra ? ", and keeps a folder with other things in it" : " and takes its empty folder along"),
+            T("it deletes itself after it closes" + (extra ? ", and keeps a folder with other things in it" : " and takes its empty folder along"),
             still && !File.Exists(exe) && Directory.Exists(d) == extra && (!extra || File.Exists(Path.Combine(d, "mine.txt"))),
             (still ? "" : "went while running ") + (File.Exists(exe) ? "still there" : ""));
             run.WaitForExit();
@@ -191,46 +160,34 @@ public static partial class Drive {
             int shown = 0;
             Bot.OnForm = w => { if (w is UninstallWindow u) { shown++; act(u); } else w.Close(); };
             act = u => {
-                var dots = Tree(u)
-        .OfType<AntdUI.Radio>().ToList();
-                bool first = dots[0].Checked
-        && !dots[1].Checked && !u.RemoveMods
-        && !u.RemoveMine;
+                var dots = Tree(u).OfType<AntdUI.Radio>().ToList();
+                bool first = dots[0].Checked && !dots[1].Checked && !u.RemoveMods && !u.RemoveMine;
                 Pic(u, "window");
-                Call(dots[1], "OnClick",
-        EventArgs.Empty);
+                Call(dots[1], "OnClick", EventArgs.Empty);
                 Application.DoEvents();
                 T("keeping is the choice at first, and it's one or the other", first && u.RemoveMods && !dots[0].Checked,
         first + " " + u.RemoveMods + " " + dots[0].Checked);
-                B(u, "Cancel")
-        .PerformClick();
+                B(u, "Cancel").PerformClick();
             };
-            await Press(f,
-        "Uninstall");
+            await Press(f, "Uninstall");
             T("Cancel does nothing", shown == 1 && File.Exists(b.Home + "\\README.txt") && f.Visible);
-            Bot.OnBox = (_,
-        _) => DialogResult.No;
+            Bot.OnBox = (_, _) => DialogResult.No;
             act = u => { u.Choose(true, true); B(u, "Uninstall").PerformClick(); };
-            await Press(f, "Uninstall",
-        400);
+            await Press(f, "Uninstall", 400);
             T("removing mods names them and asks again; No stops it",
         LastBox.Contains("3 mods: ") && LastBox.Contains("Hat") && LastBox.Contains("mod loader") && File.Exists(b.Home + "\\README.txt")
             && Directory.Exists(b.M("Hat")),
         LastBox);
-            Bot.OnBox = (_, x) => x == MessageBoxButtons.YesNo ? DialogResult.Yes
-                : DialogResult.OK;
-            act = u => B(u, "Uninstall")
-                .PerformClick();
+            Bot.OnBox = (_, x) => x == MessageBoxButtons.YesNo ? DialogResult.Yes : DialogResult.OK;
+            act = u => B(u, "Uninstall").PerformClick();
             Bot.Boxes.Clear();
             await Press(f, "Uninstall", 3000);
             T("the window closes by itself", false);
         });
         T("keeping mods asks nothing more, and says where they are", Bot.Boxes.Count == 1 && LastBox.Contains("Your mods: ") && LastBox.Contains("my holiday.jpg"),
             LastBox);
-        T("then Windows is asked to delete the program", Bot.Started.LastOrDefault()?.Contains("cmd.exe") == true,
-            Bot.Started.LastOrDefault());
-        T("the settings don't come back when it closes",
-            !File.Exists(b.Home + "\\settings.json") && !File.Exists(b.Home + "\\README.txt"));
+        T("then Windows is asked to delete the program", Bot.Started.LastOrDefault()?.Contains("cmd.exe") == true, Bot.Started.LastOrDefault());
+        T("the settings don't come back when it closes", !File.Exists(b.Home + "\\settings.json") && !File.Exists(b.Home + "\\README.txt"));
         T("and the mods are still there", Directory.Exists(b.M("Hat")));
     }
 }

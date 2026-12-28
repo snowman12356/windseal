@@ -13,7 +13,7 @@ param([string[]]$Suites, [string]$Game, [string]$Mods, [string]$Work = (Join-Pat
 $ErrorActionPreference = 'Stop'
 
 $live = 'live', 'loadorder', 'letters', 'library', 'oddlive', 'character', 'hide', 'monkey 1 live', 'hunttest', 'shapetest'
-$quiet = 'ask', 'backup', 'biglib', 'drop', 'extra', 'find', 'install', 'jobs', 'keys', 'legal', 'make', 'menu', 'mine', 'mods', 'name', 'oddfolders', 'oddfuzz', 'oddgui', 'oddini', 'oddnames', 'oddold',
+$quiet = 'ask', 'backup', 'biglib', 'drop', 'extra', 'find', 'install', 'jobs', 'keys', 'legal', 'make', 'menu', 'mine', 'mesh', 'mods', 'name', 'oddfolders', 'oddfuzz', 'oddgui', 'oddini', 'oddnames', 'oddold',
     'order', 'pages', 'people', 'picture', 'pictures', 'rename', 'safe', 'selftest', 'shared', 'sizes', 'tools', 'uninst', 'uninstui', 'versions', 'whenplay', 'windows', 'monkey 1'
 
 if (!$Game) {

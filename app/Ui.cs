@@ -120,19 +120,15 @@ static class Ui {
 }
 
 public partial class MainForm : Form {
-    public static Action<Exception> Fault;
-    public static Action<string> Note;
     readonly Settings s = Settings.Load();
     readonly FlowLayoutPanel nav;
     readonly Panel body;
 
-    readonly Dictionary<string,
-        (NavItem b, Control c)> pages = new();
+    readonly Dictionary<string, (NavItem b, Control c)> pages = new();
 
     readonly System.Windows.Forms.Timer tick = new() { Interval = 700 };
 
-    readonly Label foot = Ui.Txt("", true),
-        about = Ui.Txt("", true);
+    readonly Label foot = Ui.Txt("", true), about = Ui.Txt("", true);
 
     Hunter hunter;
     ToolTip tip = new();
@@ -199,23 +195,20 @@ public partial class MainForm : Form {
         FormClosed += (_, _) => hunter?.Dispose();
         WireDrop();
         DragEnter += (_, e) => e.Effect = DragSeen(e.Data.GetData(DataFormats.FileDrop) as string[]);
-        DragDrop += (_,
-            e) => {
-                sign.Visible = false;
-                var f = (string[])e.Data.GetData(DataFormats.FileDrop);
-                var at = new Point(e.X,
-                e.Y);
-                BeginInvoke(() => TryAsync(async () => {
-                    foreach (var x in f)
-                        try {
-                            if (DropTarget(x, at) is { } thing)
-                                await SwapPicture(thing,
-                    x);
-                            else
-                                await Install(x);
-                        } catch (Exception q) { Bad(q); }
-                }));
-            };
+        DragDrop += (_, e) => {
+            sign.Visible = false;
+            var f = (string[])e.Data.GetData(DataFormats.FileDrop);
+            var at = new Point(e.X, e.Y);
+            BeginInvoke(() => TryAsync(async () => {
+                foreach (var x in f)
+                    try {
+                        if (DropTarget(x, at) is { } thing)
+                            await SwapPicture(thing, x);
+                        else
+                            await Install(x);
+                    } catch (Exception q) { Bad(q); }
+            }));
+        };
     }
 
     static void Wrap(Control root, int width) {
@@ -310,9 +303,6 @@ public partial class MainForm : Form {
     }
 
     void Say(string t) {
-        Note?.Invoke("say " + t.Replace("\n", " "));
-        if (Fault != null)
-            return;
         if (t.Length <= 90 && !t.Contains('\n') && Visible)
             AntdUI.Message.success(this, t, autoClose: 4);
         else
@@ -322,9 +312,7 @@ public partial class MainForm : Form {
     void Bad(Exception e) {
         if (e.GetType() != typeof(Exception))   // those are Windseal's own messages, not faults
             Log.Error("Told to the person", e);
-        Fault?.Invoke(e);
-        if (Fault == null)
-            MessageBox.Show(this, e.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        MessageBox.Show(this, e.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     void Try(Action a) {
@@ -404,8 +392,7 @@ public partial class MainForm : Form {
         Padding = new(0, 2, 0, 6)
     };
 
-    readonly Label big = Ui.Txt("", false, 13f, true),
-        dx = Ui.Txt("", true);
+    readonly Label big = Ui.Txt("", false, 13f, true), dx = Ui.Txt("", true);
 
     PlayButton play, plain;
     DateTime started;
@@ -567,13 +554,11 @@ public partial class MainForm : Form {
     // ---------- my mods
     readonly OrderGrid mg = (OrderGrid)Ui.Grid(("", 7), ("Mod", 40), ("Group", 26), ("Keys in the game", 60), ("", 5), ("", 5));
 
-    Dictionary<string,
-        List<Clash>> clashes = new();
+    Dictionary<string, List<Clash>> clashes = new();
 
     List<Mod> mods = new();
 
-    ToolCard reload,
-        empty;
+    ToolCard reload, empty;
 
     readonly PartName modPart = new("Your mods");
     Mod Sel() => mg.CurrentRow?.Tag as Mod ?? throw new Exception("Pick a mod in the list first.");
@@ -603,37 +588,31 @@ public partial class MainForm : Form {
         mg.Moved += (a, to) => TryAsync(() => Reorder((Mod)mg.Rows[a].Tag, to));
         mg.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
         mg.Columns[0].Width = LogicalToDeviceUnits(64);
-        mg.CellPainting += (_,
-            e) => {
-                if (e.RowIndex < 0 && e.ColumnIndex == 5) {
-                    PaintSwordHead(e);
-                    return;
-                }
-                if (e.RowIndex >= 0 && e.ColumnIndex == 0
-                && e.Value is string v)
-                    Ui.PaintSwitch(e,
-                v == "On", DeviceDpi / 96f);
-                if (e.RowIndex >= 0 && e.ColumnIndex == 5 && e.Value is "!")
-                    Conflicts.PaintMark(e, DeviceDpi / 96f);
-            };
-        mg.CellMouseEnter += (_,
-            e) => {
-                if (!mg.Dragging)
-                    mg.Cursor = e.RowIndex < 0 || e.RowIndex >= 0 && e.ColumnIndex == 5 && mg.Rows[e.RowIndex].Cells[5].Value is "!"
-            ? Cursors.Hand : Cursors.Default;
-            };
+        mg.CellPainting += (_, e) => {
+            if (e.RowIndex < 0 && e.ColumnIndex == 5) {
+                PaintSwordHead(e);
+                return;
+            }
+            if (e.RowIndex >= 0 && e.ColumnIndex == 0 && e.Value is string v)
+                Ui.PaintSwitch(e, v == "On", DeviceDpi / 96f);
+            if (e.RowIndex >= 0 && e.ColumnIndex == 5 && e.Value is "!")
+                Conflicts.PaintMark(e, DeviceDpi / 96f);
+        };
+        mg.CellMouseEnter += (_, e) => {
+            if (!mg.Dragging)
+                mg.Cursor = e.RowIndex < 0 || e.RowIndex >= 0 && e.ColumnIndex == 5 && mg.Rows[e.RowIndex].Cells[5].Value is "!"
+        ? Cursors.Hand : Cursors.Default;
+        };
         mg.MouseDown += (_, e) => { if (e.Button == MouseButtons.Right) missed = mg.HitTest(e.X, e.Y).RowIndex < 0; };
         mg.CellMouseDown += (_, e) => { if (e.Button == MouseButtons.Right && e.RowIndex >= 0) mg.CurrentCell = mg.Rows[e.RowIndex].Cells[1]; };
         mg.ContextMenuStrip = menu;
         mg.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0 && e.ColumnIndex != 5) TryAsync(Flip); };
-        mg.CellClick += (_,
-            e) => {
-                if (e.RowIndex >= 0 && e.ColumnIndex == 0)
-                    TryAsync(Flip);
-                if (e.RowIndex >= 0 && e.ColumnIndex == 5
-                && mg.Rows[e.RowIndex].Cells[5].Value is "!")
-                    TryAsync(() => ShowClashes((Mod)mg.Rows[e.RowIndex].Tag));
-            };
+        mg.CellClick += (_, e) => {
+            if (e.RowIndex >= 0 && e.ColumnIndex == 0)
+                TryAsync(Flip);
+            if (e.RowIndex >= 0 && e.ColumnIndex == 5 && mg.Rows[e.RowIndex].Cells[5].Value is "!")
+                TryAsync(() => ShowClashes((Mod)mg.Rows[e.RowIndex].Tag));
+        };
         mg.Columns[3].Visible = false;
         pane.Width = LogicalToDeviceUnits(300);
         pane.Picked += (k, raw) => TryAsync(() => ChangeKey(k, raw));
@@ -644,13 +623,12 @@ public partial class MainForm : Form {
         beside.Controls.Add(pane);
         bool filling2 = false;
         mg.CellClick += (_, e) => { if (e.RowIndex >= 0 && e.ColumnIndex is not (0 or 5)) ShowKeys(true); };
-        mg.CurrentCellChanged += (_,
-            _) => {
-                if (filling2 || !pane.Visible || showing)
-                    return;
-                filling2 = true;
-                BeginInvoke(() => { filling2 = false; ShowKeys(false); });
-            };
+        mg.CurrentCellChanged += (_, _) => {
+            if (filling2 || !pane.Visible || showing)
+                return;
+            filling2 = true;
+            BeginInvoke(() => { filling2 = false; ShowKeys(false); });
+        };
         return ModsLayout(beside);
     }
 
@@ -857,18 +835,15 @@ public partial class MainForm : Form {
     readonly Panel[] sp = new Panel[3];
     bool live;
 
-    readonly DataGridView hg = Ui.Grid(("What it is", 46), ("Size", 26),
-        ("Notes", 50));
+    readonly DataGridView hg = Ui.Grid(("What it is", 46), ("Size", 26), ("Notes", 50));
 
     readonly List<uint> order = new();
 
-    readonly Dictionary<uint,
-        Mesh> last = new();
+    readonly Dictionary<uint, Mesh> last = new();
 
     readonly Dictionary<uint, Bitmap> thumbs = new();
 
-    readonly Dictionary<uint,
-        DateTime> asked = new();
+    readonly Dictionary<uint, DateTime> asked = new();
 
     static readonly Bitmap none = new(44, 44);
     bool filling;
@@ -883,38 +858,27 @@ public partial class MainForm : Form {
     Finder finder;
     HashSet<uint> blink = new();
 
-    readonly Label ask = Ui.Txt("", false, 14f, true),
-        hint = Ui.Txt("", true, 10f);
+    readonly Label ask = Ui.Txt("", false, 14f, true), hint = Ui.Txt("", true, 10f);
 
     int fit;
     HashSet<uint> without;
 
-    Button wear, main1, yes, no, stop1, onlyNew, bl, name, copy, ex, hideGot, hideSel, hideParts,
-        me;
+    Button wear, main1, yes, no, stop1, onlyNew, bl, name, copy, ex, hideGot, hideSel, hideParts, me;
 
     FlowLayoutPanel adv;
 
-    readonly CheckBox full = Chk("Show the full list"), flash = Chk("Blink what I select", true),
-        now = Chk("On screen now", true);
+    readonly CheckBox full = Chk("Show the full list"), flash = Chk("Blink what I select", true), now = Chk("On screen now", true);
 
     static CheckBox Chk(string t, bool on = false) =>
             new() {
                 Text = t, Checked = on, AutoSizeMode = AntdUI.TAutoSize.Auto, ForeColor = Ui.Fg, Font = new Font("Segoe UI", 10.5f), Margin = new(4, 7, 14, 0)
             };
 
-    readonly FlowLayoutPanel gal = new() {
-        AutoScroll = true,
-        BackColor = Ui.Bg
-    };
+    readonly FlowLayoutPanel gal = new() { AutoScroll = true, BackColor = Ui.Bg };
 
-    readonly Label texInfo = Ui.Txt("",
-            true);
+    readonly Label texInfo = Ui.Txt("", true);
 
-    readonly AntdUI.Select sets = PickOnly(new() {
-        List = true, Width = 360, Height = 42,
-        Margin = new(0, 0, 8,
-                    8)
-    });
+    readonly AntdUI.Select sets = PickOnly(new() { List = true, Width = 360, Height = 42, Margin = new(0, 0, 8, 8) });
 
     string setDir;
     bool fromMod;
@@ -922,27 +886,21 @@ public partial class MainForm : Form {
     readonly Label shapeInfo = Ui.Txt("");
     readonly CheckBox useShape = Chk("Use my edited shape");
 
-    readonly CheckBox allPics = Chk("Show everything"),
-        more = Chk("More options");
+    readonly CheckBox allPics = Chk("Show everything"), more = Chk("More options");
 
     Button glbBtn, clear;
     DateTime shapeSeen;
     bool shapeOk;
 
-    readonly Label fin = Ui.Txt("", false, 14f, true),
-        fin2 = Ui.Txt("", true, 10f);
+    readonly Label fin = Ui.Txt("", false, 14f, true), fin2 = Ui.Txt("", true, 10f);
 
     readonly AntdUI.Input nm = new() { Width = 420, Height = 44 };
 
-    readonly AntdUI.Select gp = new() {
-        Width = 420, Height = 44,
-        List = true
-    };
+    readonly AntdUI.Select gp = new() { Width = 420, Height = 44, List = true };
 
     Button build;
 
-    Label l1,
-        l2;
+    Label l1, l2;
 
     Control MakePage() {
         sets.Size = LogicalToDeviceUnits(new Size(300, 38));
@@ -978,8 +936,7 @@ public partial class MainForm : Form {
                 var l = Chosen();
                 if (l.Count == 0)
                     throw new Exception("Pick something in the list first.");
-                Clipboard.SetText(string.Join(" ",
-                l.Select(x => x.ToString("x8"))));
+                Clipboard.SetText(string.Join(" ", l.Select(x => x.ToString("x8"))));
                 Found(l);
             }));
         ex = Ui.InkBtn("Get their pictures  →", (_, _) => TryAsync(() => Export(Chosen())), true);
@@ -1001,9 +958,7 @@ public partial class MainForm : Form {
             shapeBar = Ui.Bar(hideParts = Ui.InkBtn("Hide parts…", (_, _) => Try(HideParts)), Ui.InkBtn("Edit its shape in Blender", (_, _) => Try(OpenBlender)),
                 glbBtn = Ui.InkBtn("Use a .glb file…",
                     (_, _) => {
-                        using var d = new OpenFileDialog {
-                            Filter = "Blender export|*.glb"
-                        };
+                        using var d = new OpenFileDialog { Filter = "Blender export|*.glb" };
                         if (d.ShowDialog(this) == DialogResult.OK)
                             Try(() => TakeShape(d.FileName));
                     }),
@@ -1029,7 +984,6 @@ public partial class MainForm : Form {
     string shownSet, namedFor;
 
     void Step(int n) {
-
         stepNow = n;
         for (int i = 0; i < 3; i++) {
             sp[i].Visible = i == n - 1;
@@ -1546,19 +1500,16 @@ public partial class MainForm : Form {
             shapeInfo.ForeColor = Ui.Dim;
             shapeInfo.Text = "Checking the shape…";
             try {
-                (int changed,
-            List<string> notes) r = default;
+                (int changed, List<string> notes) r = default;
                 await Task.Run(() => r = Shapes.Try(d, Shapes.Back(d)));
                 if (d != setDir)
                     return;
                 shapeOk = r.changed > 0;
                 useShape.Checked = shapeOk;
-                shapeInfo.ForeColor = shapeOk
-            ? Ui.Good : Ui.Dim;
+                shapeInfo.ForeColor = shapeOk ? Ui.Good : Ui.Dim;
                 shapeInfo.Text = r.changed == 0 ? "Shape not changed yet"
             : "Shape ready: " + r.changed + (r.changed == 1 ? " part" : " parts") + " changed."
-            + (r.notes.Count > 0 ? " " + string.Join(" ", r.notes.Take(3))
-            : "");
+            + (r.notes.Count > 0 ? " " + string.Join(" ", r.notes.Take(3)) : "");
             } catch (Exception e) { if (d != setDir) return; shapeOk = useShape.Checked = false; shapeInfo.ForeColor = Ui.Bad; shapeInfo.Text = e.Message; }
         });
     }
@@ -1617,18 +1568,14 @@ public partial class MainForm : Form {
                 bool ed = File.GetLastWriteTime(p) > File.GetLastWriteTime(j).AddSeconds(3);
                 var card = new Panel { Size = new(204, 272), BackColor = Ui.Card, Margin = new(0, 0, 12, 12) };
                 var pb = new PictureBox { Bounds = new(8, 8, 188, 188), Cursor = Cursors.Hand, BackColor = Ui.Bg };
-                pb.Click += (_,
-                    _) => Try(() => {
-                        if (s.Paint != ""
-                        && File.Exists(s.Paint)) {
-                            var i = new ProcessStartInfo(s.Paint) {
-                                UseShellExecute = false
-                            };
-                            i.ArgumentList.Add(p);
-                            Process.Start(i);
-                        } else
-                            Ui.Open(p);
-                    });
+                pb.Click += (_, _) => Try(() => {
+                    if (s.Paint != "" && File.Exists(s.Paint)) {
+                        var i = new ProcessStartInfo(s.Paint) { UseShellExecute = false };
+                        i.ArgumentList.Add(p);
+                        Process.Start(i);
+                    } else
+                        Ui.Open(p);
+                });
                 var mh = e.TryGetProperty("mesh", out var ms) && ms.GetString() is { Length: 8 } x8 ? x8 : "";
                 var kind = t == 0 ? "Colour" : t == 11 ? "Makeup colour" : Tex_.Hint(t) is { Length: > 0 } h ? char.ToUpper(h[2]) + h[3..^1] : "Other (t" + t + ")";
                 var part = !many || mh == "" ? "" : s.Names.TryGetValue(mh, out var pn) ? ", " + pn : ", part " + (meshes.IndexOf(mh) + 1);
@@ -1698,7 +1645,6 @@ public partial class MainForm : Form {
     static readonly SemaphoreSlim two = new(2);
 
     static async void Thumb(string p, PictureBox pb) {
-
         await two.WaitAsync();
         try {
             if (pb.IsDisposed)
@@ -1706,18 +1652,14 @@ public partial class MainForm : Form {
             var b = await Task.Run(() => {
                 using var fs = File.OpenRead(p);
                 using var im = Image.FromStream(fs, false, false);
-                var th = new Bitmap(188,
-                188);
+                var th = new Bitmap(188, 188);
                 using var g = Graphics.FromImage(th);
                 using var a = new System.Drawing.Imaging.ImageAttributes();
                 a.SetWrapMode(WrapMode.TileFlipXY);
                 g.InterpolationMode = InterpolationMode.HighQualityBilinear;
-                float k = Math.Min(188f / im.Width,
-                188f / im.Height);
-                int w = Math.Max(1, (int)(im.Width * k)),
-                h = Math.Max(1, (int)(im.Height * k));
-                g.DrawImage(im, new Rectangle((188 - w) / 2, (188 - h) / 2, w, h), 0, 0, im.Width, im.Height,
-                    GraphicsUnit.Pixel, a);
+                float k = Math.Min(188f / im.Width, 188f / im.Height);
+                int w = Math.Max(1, (int)(im.Width * k)), h = Math.Max(1, (int)(im.Height * k));
+                g.DrawImage(im, new Rectangle((188 - w) / 2, (188 - h) / 2, w, h), 0, 0, im.Width, im.Height, GraphicsUnit.Pixel, a);
                 return th;
             });
             if (pb.IsDisposed)
@@ -1731,7 +1673,6 @@ public partial class MainForm : Form {
     bool Shape => setDir != null && useShape.Checked && shapeOk;
 
     void LoadFinish() {
-
         int n = setDir == null ? 0 : Ticked().Count;
         bool sh = Shape;
         var f = setDir == null ? "" : Path.GetFileName(setDir);
@@ -1781,175 +1722,6 @@ public partial class MainForm : Form {
         Go("My mods");
         Say(r ? "Done, live in the game" : "Done");
     }
-
-    // ---------- pictures of the window for testing
-    void Pic(string p) {
-        using var b = new Bitmap(Width, Height);
-        DrawToBitmap(b, new(0, 0, Width, Height));
-        b.Save(p);
-    }
-
-    public async Task Shots(string dir) {
-        foreach (var k in pages.Keys.ToList()) {
-            Go(k);
-            await Task.Delay(250);
-            Pic(Path.Combine(dir, k + ".png"));
-        }
-    }
-
-    // the whole shape trip with a real Blender, driven by a test script
-    public async Task ShapeFlow(string dir, uint target, string send, string edit, Action<string> log) {
-        if (!s.ModsDir.Contains("scratchpad")) {
-            log("REFUSED: not a test folder");
-            return;
-        }
-        Go("Make a mod");
-        Step(1);
-        await Task.Delay(300);
-        main1.PerformClick();
-        await Task.Delay(1500);
-        Tick();
-        log("live " + live);
-        await Export(new() { target });
-        await Task.Delay(400);
-        var m = Shapes.Load(setDir).Single();
-        log("shape: " + m.Count + " points, ranges " + string.Join(" ", m.Ranges.Select(r => r.First + "+" + r.Count)) + ", "
-            + string.Join(" ", m.Els.Select(e => e.Sem + e.Idx + ":" + e.Fmt + "@" + e.Slot + "/" + e.Off)) + ", skinned " + m.Skinned + ", glb "
-            + File.Exists(Shapes.Out(setDir)));
-        var py = Path.Combine(setDir, "open in blender.py");
-        File.WriteAllText(py, Shapes.Script(setDir));
-        var i = new ProcessStartInfo(Shapes.FindBlender(s)) { UseShellExecute = false, CreateNoWindow = true };
-        foreach (var a in new[] { "-b", "--factory-startup", "--python", send, "--", py, edit })
-            i.ArgumentList.Add(a);
-        using (var q = Process.Start(i))
-            await q.WaitForExitAsync();
-        log("blender sent it back: " + File.Exists(Shapes.Back(setDir)));
-        for (int k = 0; k < 100 && !shapeOk; k++)
-            await Task.Delay(100);
-        log("tool noticed: " + shapeOk + " | " + shapeInfo.Text);
-        Pic(Path.Combine(dir, "Shape1.png"));
-        Step(3);
-        nm.Text = "Moved body";
-        await Task.Delay(200);
-        Pic(Path.Combine(dir, "Shape2.png"));
-        await Build();
-        LoadMods();
-        log("mistakes in the mod: " + Mods.Check(s, mods.First(x => x.Name == "Moved body")).Count);
-        await Task.Delay(2500);
-        mg.CurrentCell = mg.Rows[mods.FindIndex(x => x.Name == "Moved body")].Cells[1];
-        await Flip();
-        log("turned off");
-        await Task.Delay(1800);
-        StopHunt();
-    }
-
-    public async Task Flow(string dir, uint target, Action<string> log) {
-        if (!s.ModsDir.Contains("scratchpad")) {
-            log("REFUSED: not a test folder");
-            return;
-        }
-        Go("Make a mod");
-        Step(1);
-        await Task.Delay(300);
-        main1.PerformClick();
-        await Task.Delay(1500);
-        Tick();
-        log("live " + live + ", things on screen " + Cands().Count());
-        full.Checked = true;
-        await Task.Delay(300);
-        {
-            log("nothing picked at first: " + (Chosen().Count == 0) + ", blinking " + hunter.Rows().Count(r => (r.Flag & 1) != 0));
-            Mark(new() { target });
-            await Task.Delay(1500);
-            log("one picked: " + hunter.Rows().Where(r => (r.Flag & 1) != 0).Select(r => r.Ib).Distinct().Count() + " blinking");
-            var all = hg.Rows.Cast<DataGridViewRow>().Select(r => (uint)r.Tag).ToList();
-            var before = string.Join(",", all);
-            Mark(all.Take(3).ToList());
-            await Task.Delay(1500);
-            log("several picked: " + Chosen().Count + ", blinking " + hunter.Rows().Where(r => (r.Flag & 1) != 0).Select(r => r.Ib).Distinct().Count()
-                + ", list kept its order " + string.Join(",", hg.Rows.Cast<DataGridViewRow>().Select(r => (uint)r.Tag)).StartsWith(before));
-            log("small pictures " + thumbs.Count + ", preview support " + hunter.CanPreview);
-            Pic(Path.Combine(dir, "Flow0.png"));
-            var two = Chosen();
-            await Export(two);
-            await Task.Delay(700);
-            log("one set for " + two.Count + ": " + gal.Controls.Count + " pictures, meshes "
-                + Cards(setDir).Select(x => Path.GetFileName(x)[..8]).Distinct().Count());
-            foreach (var g0 in Cards(setDir).Where(x => x.EndsWith("t00.json")))
-                File.SetLastWriteTime(Path.ChangeExtension(g0, ".png"), DateTime.Now.AddMinutes(1));
-            LoadGallery(setDir);
-            await Task.Delay(500);
-            Pic(Path.Combine(dir, "Flow5.png"));
-            Tex_.MakeMod(s, "Outfit", "Tests", 0, Ticked());
-            log("one mod, meshes in it " + Mods.List(s).First(m => m.Name == "Outfit").Meshes.Count + ", mistakes "
-                + Mods.Check(s, Mods.List(s).First(m => m.Name == "Outfit")).Count);
-            Mods.Set(s, Mods.List(s).First(m => m.Name == "Outfit"), false);
-            mods = Mods.List(s);
-            Step(1);
-            Mark(new());
-            log("cleared: blinking " + hunter.Rows().Count(r => (r.Flag & 1) != 0));
-        }
-        {
-            full.Checked = false;
-            var wf = Path.Combine(s.Win64r, "wear.txt");
-            wear.PerformClick();
-            await Task.Delay(200);
-            Pic(Path.Combine(dir, "Fit1.png"));
-            await Main1();
-            File.WriteAllText(wf, "x");
-            await Task.Delay(700);
-            await Main1();
-            await Task.Delay(900);
-            var g1 = Chosen();
-            log("outfit parts found " + g1.Count + ", blinking " + hunter.Rows().Where(r => (r.Flag & 1) != 0).Select(r => r.Ib).Distinct().Count());
-            Pic(Path.Combine(dir, "Fit2.png"));
-            Mark(new());
-        }
-        full.Checked = false;
-        finder = new Finder(Cands().Select(m => m.Ib).Concat(Enumerable.Range(1, 900).Select(i => (uint)i)));
-        StepOn();
-        await Task.Delay(200);
-        Pic(Path.Combine(dir, "Flow1.png"));
-        int q = 0;
-        while (!finder.Done) {
-            finder.Answer(finder.Half.Contains(target));
-            StepOn();
-            q++;
-        }
-        log("questions " + q + ", found " + finder.Left[0].ToString("x8"));
-        await Task.Delay(300);
-        Pic(Path.Combine(dir, "Flow2.png"));
-        main1.PerformClick();
-        for (int i = 0; i < 200 && stepNow != 2; i++)
-            await Task.Delay(50);
-        await Task.Delay(900);
-        log("pictures " + gal.Controls.Count);
-        var p0 = Path.Combine(setDir, target.ToString("x8") + "_t00.png");
-        using (var b = new Bitmap(1024, 1024)) {
-            using (var g = Graphics.FromImage(b))
-                g.Clear(Color.FromArgb(200, 40, 90));
-            b.Save(p0);
-        }
-        File.SetLastWriteTime(p0, DateTime.Now.AddMinutes(1));
-        LoadGallery(setDir);
-        await Task.Delay(500);
-        Pic(Path.Combine(dir, "Flow3.png"));
-        log("ticked for me " + Ticked().Count);
-        Step(3);
-        nm.Text = "Live test";
-        gp.Text = "Tests";
-        await Task.Delay(200);
-        Pic(Path.Combine(dir, "Flow4.png"));
-        await Build();
-        LoadMods();
-        log("made: " + string.Join(", ", mods.Select(m => m.Group + "/" + m.Name + (m.On ? "" : " off"))));
-        await Task.Delay(2500);
-        mg.CurrentCell = mg.Rows[mods.FindIndex(m => m.Name == "Live test")].Cells[1];
-        await Flip();
-        log("turned off while running: " + !mods.First(m => m.Name == "Live test").On);
-        await Task.Delay(2000);
-        StopHunt();
-    }
 }
 
 // the version is set in one place, <Version> in the project file
@@ -1962,28 +1734,9 @@ public static class About {
 
 static class Program {
     [STAThread]
-    static int Main(string[] a) {
+    static int Main() {
         ApplicationConfiguration.Initialize();
         Ui.Look();
-        if (a.Length > 1 && a[0] == "--selftest")
-            return SelfTest.Run(a[1]);
-        if (a.Length > 1 && a[0] == "--shots") {
-            var f = new MainForm { StartPosition = FormStartPosition.Manual, Location = new(-4000, 0), ShowInTaskbar = false };
-            f.Shown += async (_, _) => { await f.Shots(a[1]); f.Close(); };
-            Application.Run(f);
-            return 0;
-        }
-        if (a.Length > 3 && a[0] == "--shapetest")
-            return SelfTest.Hunt(a[1], a[2], a[3]);
-        if (a.Length > 2 && a[0] == "--meshtest")
-            return SelfTest.Mesh(a[1], a[2]);
-        if (a.Length > 1 && a[0] == "--check") {
-            var s = Settings.Load();
-            File.WriteAllText(a[1], string.Join("\n", Mods.List(s).Select(m => m.Name + ": " + string.Join(" | ", Mods.Check(s, m)))));
-            return 0;
-        }
-        if (a.Length > 1 && a[0] == "--hunttest")
-            return SelfTest.Hunt(a[1]);
         using var one = new Mutex(true, "WwmModTool", out bool first);
         if (!first) {
             MessageBox.Show("Windseal is already open.", "Windseal");
