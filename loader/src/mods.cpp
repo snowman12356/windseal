@@ -60,6 +60,35 @@ static const char *KINDS[] = { "textureoverride", "shaderoverride", "shaderregex
 
 static bool starts(const std::string &s, const char *p) { return s.compare(0, strlen(p), p) == 0; }
 
+static bool readId(const std::string &s, UINT &id) {
+    if (s.size() != 8 || s.find_first_not_of("0123456789abcdefABCDEF") != s.npos)
+        return false;
+    id = (UINT)strtoul(s.c_str(), 0, 16);
+    return id != 0;
+}
+
+// meshes that got a new ID in a game update, "old = new" on each line. Windseal writes this file. It counts for every mod, one step
+// only: a new ID isn't looked up again
+static std::unordered_map<UINT, UINT> readMeshIds() {
+    std::unordered_map<UINT, UINT> r;
+    std::vector<BYTE> b;
+    if (!readFile(g_modsDir + L"\\mesh_ids.ini", b))
+        return r;
+    std::string t = textOf(b);
+    for (size_t at = 0; at < t.size();) {
+        size_t e = std::min(t.find('\n', at), t.size());
+        std::string l = trim(t.substr(at, e - at));
+        at = e + 1;
+        size_t q = l.find('=');
+        UINT was, now;
+        if (q != std::string::npos && readId(trim(l.substr(0, q)), was) && readId(trim(l.substr(q + 1)), now))
+            r[was] = now;
+    }
+    if (!r.empty())
+        say("%zu changed mesh IDs read from mesh_ids.ini", r.size());
+    return r;
+}
+
 struct Reader {
     Mods &m;
     std::vector<std::unique_ptr<IniFile>> files;
@@ -872,6 +901,7 @@ struct Reader {
         std::sort(found.begin(), found.end());
         for (auto &x_ : found)
             readIni(x_.second.first, x_.second.second);
+        auto ids = readMeshIds();
         // names first, so that the order in the files doesn't matter
         std::map<const RawSection *, Section *> sec;
         for (auto &r : raw) {
@@ -984,9 +1014,10 @@ struct Reader {
                 s->name = r.file->rel + " [" + r.name + "]";
                 commands(*s, r.lines, true);
                 if (s->hash && !(s->cmds.empty() && s->post.empty())) {
-                    if (r.kind[0] == 't')
-                        m.byMesh[(UINT)s->hash].push_back(s.get());
-                    else
+                    if (r.kind[0] == 't') {
+                        auto to = ids.find((UINT)s->hash);
+                        m.byMesh[to == ids.end() ? (UINT)s->hash : to->second].push_back(s.get());
+                    } else
                         m.byShader[s->hash].push_back(s.get());
                 }
                 m.all.push_back(std::move(s));

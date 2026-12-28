@@ -43,6 +43,7 @@ Source\Core\LoaderIni.cs
 Source\Core\Log.cs
 Source\Core\Mesh.cs
 Source\Core\MeshBuild.cs
+Source\Core\MeshIds.cs
 Source\Core\MeshIn.cs
 Source\Core\MeshOut.cs
 Source\Core\ModCheck.cs
@@ -99,6 +100,7 @@ Source\Windows\HideWindow.cs
 Source\Windows\IniEditor.cs
 Source\Windows\InkWindow.cs
 Source\Windows\LegalWindow.cs
+Source\Windows\MeshIdWindow.cs
 Source\Windows\PresetWindow.cs
 Source\Windows\UninstallWindow.cs
 Source\WwmModTool.csproj

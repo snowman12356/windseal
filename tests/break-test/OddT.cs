@@ -81,7 +81,7 @@ public static partial class Drive {
                 where = "copy";
                 Mods.Duplicate(s, m, name);
                 where = "pack";
-                Mods.Pack(m, Path.Combine(b.Dir, n + ".zip"));
+                Mods.Pack(s, m, Path.Combine(b.Dir, n + ".zip"));
                 where = "pack and add again";
                 Mods.Remove(s, m);
                 Mods.Install(s, Path.Combine(b.Dir, n + ".zip"));

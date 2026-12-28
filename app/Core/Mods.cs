@@ -6,7 +6,7 @@ public class Mod {
 
     public List<string> Keys = new(), RawKeys = new();
 
-    public List<uint> Meshes = new();
+    public List<uint> Meshes = new();   // in Mods.List: the IDs they have in the game now
     public string[] AllInis => Directory.GetFiles(Dir, "*.ini", SearchOption.AllDirectories);
     // the ones the game reads: the loader skips every file and folder whose name starts with DISABLED
     public string[] Inis => AllInis.Where(f => !Path.GetRelativePath(Dir, f).Split('\\').Any(Mods.IsOff)).ToArray();
@@ -44,6 +44,9 @@ public static partial class Mods {
         var l = new List<Mod>();
         if (Directory.Exists(Root(s)))
             Walk(s, Root(s), "", l, 0);
+        var ids = MeshIds.Read(s);
+        foreach (var m in l)
+            m.Meshes = m.Meshes.ConvertAll(ids.Now);
         return Order.Sort(s, l);
     }
 

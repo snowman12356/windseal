@@ -47,7 +47,7 @@ public static class Uninstall {
         p.Program = p.Program.Where(There).ToList();
         if (mods) {
             if (s.ModsDir != "" && File.Exists(Path.Combine(s.ModsDir, "d3dx.ini")))
-                p.Mods = new[] { "Mods", "ShaderFixes", "ShaderFixes_DX12", "d3dx.ini", "d3dx_user.ini" }.Select(x => Path.Combine(s.ModsDir, x)).Where(There)
+                p.Mods = new[] { "Mods", "ShaderFixes", "ShaderFixes_DX12", "d3dx.ini", "d3dx_user.ini", MeshIds.FileName }.Select(x => Path.Combine(s.ModsDir, x)).Where(There)
                     .ToList();
             if (s.Win64r != "" && File.Exists(Path.Combine(s.Win64r, "wwm.exe"))) {
                 foreach (var f in new[] { "dxgi.dll", "dxgi.dll.off" }) {

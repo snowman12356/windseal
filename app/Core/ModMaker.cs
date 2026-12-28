@@ -44,12 +44,15 @@ public static class ModMaker {
                 throw new Exception(glb != null ? "The edited shape is the same as the original, so there's nothing to change yet."
                     : "Tick the pictures you changed, or use an edited shape.");
             Hiding.Free(s, by.Keys);
+            var ids = MeshIds.Read(s);
+            foreach (var m in shape.Keys.Concat(hide.Keys).Where(m => ids.Now(m) != m))
+                notes?.Add("The game has changed " + s.Label(m) + " since you got this shape. If it looks wrong, get it again in step 1.");
             var ini = new StringBuilder("; made with Windseal\n");
             var res = new StringBuilder();
             foreach (var (m, d) in by) {
                 var x = by.Count == 1 ? id : id + "_" + m.ToString("x8");
                 ini.Append("\n" + (s.Names.TryGetValue(m.ToString("x8"), out var n) ? "; " + n + "\n" : "") + "[TextureOverride_" + x + "]\nhash = "
-                    + m.ToString("x8") + "\n");
+                    + ids.Now(m).ToString("x8") + "\n");
                 var tex = new StringBuilder();
                 foreach (var (t, (p, srgb)) in d) {
                     var f = (by.Count == 1 ? "" : m.ToString("x8") + "_") + "t" + t.ToString("00") + ".dds";

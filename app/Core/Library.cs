@@ -11,7 +11,7 @@ public class Asset {
     public int Triangles, Pictures;
 
     public DateTime Added;
-    public uint Ib => Convert.ToUInt32(Id, 16);
+    public uint Ib;   // the ID it has in the game now; Id is the one it was collected under
     public string Thumb => Path.Combine(Dir, "thumb.png");
 }
 
@@ -24,10 +24,13 @@ public static class Library {
 
     public static List<Asset> List(Settings s) {
         var list = new List<Asset>();
+        var ids = MeshIds.Read(s);
         if (Directory.Exists(s.Library))
             foreach (var d in Directory.GetDirectories(s.Library))
-                if (Read(d) is { } a)
+                if (Read(d) is { } a) {
+                    a.Ib = ids.Now(a.Ib);
                     list.Add(a);
+                }
         return list.OrderByDescending(a => a.Added).ToList();
     }
 
@@ -38,7 +41,8 @@ public static class Library {
             using var j = JsonDocument.Parse(File.ReadAllText(Path.Combine(d, "item.json")));
             var e = j.RootElement;
             return new Asset {
-                Id = Path.GetFileName(d), Dir = d, Triangles = e.GetProperty("triangles").GetInt32(), Pictures = e.GetProperty("pictures").GetInt32(),
+                Id = Path.GetFileName(d), Ib = Convert.ToUInt32(Path.GetFileName(d), 16), Dir = d,
+                Triangles = e.GetProperty("triangles").GetInt32(), Pictures = e.GetProperty("pictures").GetInt32(),
                 Added = e.GetProperty("added").GetDateTime()
             };
         } catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return null; }
@@ -159,7 +163,7 @@ public static class Library {
                 TextureFile.ToDds(png, png[..^4] + "_alpha.png", j.RootElement.GetProperty("srgb").GetBoolean(), dds);
                 return into.Name;
             }
-            var name = Mods.Clean(s.Names.TryGetValue(a.Id, out var n) ? n : "Picture for " + a.Id);
+            var name = Mods.Clean(s.Names.TryGetValue(a.Ib.ToString("x8"), out var n) ? n : "Picture for " + a.Id);
             var used = Mods.List(s).Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var free = name;
             for (int i = 2; used.Contains(free); i++)

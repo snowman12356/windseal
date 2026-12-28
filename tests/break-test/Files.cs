@@ -125,10 +125,10 @@ public static partial class Drive {
         var zp = Path.Combine(b.Dir, "pack.zip");
         File.WriteAllText(zp, "old");
         using (var hold = File.OpenRead(zp)) {
-            e = Err(() => Mods.Pack(Find(b, "Body B"), zp));
+            e = Err(() => Mods.Pack(b.S, Find(b, "Body B"), zp));
         }
         T("packing over a zip that's in use fails without losing it", e != null && File.Exists(zp), e);
-        e = Err(() => Mods.Pack(Find(b, "Body B"), zp));
+        e = Err(() => Mods.Pack(b.S, Find(b, "Body B"), zp));
         T("packing over an old zip works", e == null, e);
     }
 

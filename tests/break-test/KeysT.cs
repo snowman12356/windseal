@@ -310,7 +310,7 @@ public static partial class Drive {
             T("the More button opens the same menu", m.Visible && Top() == "Body");
             m.Close();
             T("everything from the old menu is still there",
-                new[] { "Rename", "Group", "Edit pictures", "Edit .ini", "Open folder", "Add an on/off", "Check for", "Make a copy", "Pack to", "Fix its mesh ID",
+                new[] { "Rename", "Group", "Edit pictures", "Edit .ini", "Open folder", "Add an on/off", "Check for", "Make a copy", "Pack to", "Fix its mesh ID", "Changed mesh IDs",
                 "Remove", "Move up", "Move down" }.All(x => I(x) != null));
             Mods.Remove(b.S, Find(b, "Hat"));
         });

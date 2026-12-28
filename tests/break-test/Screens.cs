@@ -112,7 +112,7 @@ public static partial class Drive {
             await Choose(f, "Open folder");
             T("Open its folder", Bot.Started.Last().Contains(@"\Hat"), Bot.Started.Last());
             Pick(f, m => m.Name == "Hat");
-            answers.Enqueue(new[] { "0a1b2c3d", "deadbeef" });
+            answers.Enqueue(new[] { "0a1b2c3d", "deadbeef", MeshIds.OneMod });
             await Choose(f, "Fix its mesh ID");
             T("Fix its mesh ID", Find(b, "Hat").Meshes.Contains(0xdeadbeef), LastBox);
             {
@@ -126,11 +126,11 @@ public static partial class Drive {
                 Call(f, "Found", new List<uint> { 0xcafe0001, 0xcafe0002 });
                 s.Names["cafe0001"] = "New hat";
                 Pick(f, m => m.Name == "Hat");
-                answers.Enqueue(new string[] { null, null });
+                answers.Enqueue(new string[] { null, null, MeshIds.OneMod });
                 await Choose(f, "Fix its mesh ID");
                 T("what was found is filled in, name and all", Find(b, "Hat").Meshes.Contains(0xcafe0001), LastBox);
                 Pick(f, m => m.Name == "Hat");
-                answers.Enqueue(new[] { "cafe0001", "deadbeef" });
+                answers.Enqueue(new[] { "cafe0001", "deadbeef", MeshIds.OneMod });
                 await Choose(f, "Fix its mesh ID");
             }
             Pick(f, m => m.Name == "Hat");

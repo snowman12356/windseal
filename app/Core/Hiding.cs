@@ -129,7 +129,8 @@ public static class Hiding {
 
     public static void Free(Settings s, IEnumerable<uint> l) {
         var on = Mods.List(s).Where(m => m.On).ToList();
-        foreach (var m in l)
+        var ids = MeshIds.Read(s);
+        foreach (var m in l.Select(ids.Now))
             if (on.FirstOrDefault(o => o.Meshes.Contains(m)) is { } use)
                 throw new Exception("\"" + use.Name + "\" already changes " + s.Label(m) + ", and two mods on one mesh clash. Turn that one off in My mods first.");
     }

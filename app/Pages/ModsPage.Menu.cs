@@ -61,20 +61,43 @@ public sealed partial class ModsPage {
             Live.Found(Find.Chosen());
         var seen = Live.Active ? hunter.Meshes(false).Select(x => x.Ib).ToHashSet() : null;
         var ids = m.Meshes.Distinct().ToList();
-        var olds = ids.OrderBy(x => seen != null && seen.Contains(x))
+        bool Drawn(uint x) => seen != null && seen.Contains(x);
+        var olds = ids.OrderBy(Drawn)
             .Select(x => x.ToString("x8") + (seen == null ? "" : seen.Contains(x) ? "   (in the game)" : "   (not seen)")).ToArray();
         var news = Live.found.Except(ids).Take(20).Select(x => x.ToString("x8") + (s.Names.TryGetValue(x.ToString("x8"), out var n) ? "   " + n : "")).ToArray();
         var a = AskFor(main, "Fix a mesh ID in " + m.Name, "Replace it", ("Old ID", olds[0], olds),
             (news.Length == 0 ? "New ID (find it in Make a mod first, or type it)"
-                : "New ID (what you found last is at the top)", news.FirstOrDefault() ?? "", news.Length == 0 ? null : news));
+                : "New ID (what you found last is at the top)", news.FirstOrDefault() ?? "", news.Length == 0 ? null : news),
+            ("Where", Drawn(ids.OrderBy(Drawn).First()) ? MeshIds.OneMod : MeshIds.AllMods, new[] { MeshIds.AllMods, MeshIds.OneMod }));
         if (a == null)
             return;
         if (Id(a[0]) is not { } o || Id(a[1]) is not { } to)
             throw new Exception("An ID is 8 characters, 0-9 and a-f.");
-        int c = Mods.SwapId(m, o, to);
+        if (a[2] == MeshIds.AllMods && o != 0) {
+            if (Drawn(o) && !Ask("The game still draws " + s.Label(o) + ", so its ID hasn't changed. Change it in all mods anyway?"))
+                return;
+            MeshIds.Change(s, o, to);
+            await Changed();
+            var now = MeshIds.Read(s);
+            var own = mods.Where(x => x.Meshes.Contains(to) && MeshIds.OwnShape(x, now, to)).Select(x => x.Name).ToList();
+            Say("Changed in all mods. To undo it: More, Changed mesh IDs."
+                + (own.Count > 0 ? "\n\nMade for the old shape, so check in the game if it still looks right: " + string.Join(", ", own.Take(8)) : ""));
+            return;
+        }
+        int c = Mods.SwapId(m, o, to, MeshIds.Read(s));
         await Changed();
         Say(c == 0 ? "That ID isn't in the mod." : "Changed in " + c + " place" + (c == 1 ? "" : "s") + ". To undo it: Edit .ini, Last version.");
         static uint? Id(string t) => Regex.Match(t, @"^([0-9a-fA-F]{8})(\s|$)") is { Success: true } r ? Convert.ToUInt32(r.Groups[1].Value, 16) : null;
+    }
+
+    async Task ShowIds() {
+        bool changed;
+        using (var w = new MeshIdWindow(s)) {
+            w.ShowDialog(main);
+            changed = w.Changed;
+        }
+        if (changed)
+            await Changed();
     }
 
     // what you can do with one mod, most used first. The right mouse button and the More button both open it
@@ -127,6 +150,7 @@ public sealed partial class ModsPage {
         Item(more.DropDownItems, "\uE8C8", "Make a copy…", CopyMod);
         Item(more.DropDownItems, "\uE72D", "Pack to share…", PackMod);
         Item(more.DropDownItems, "\uE90F", "Fix its mesh ID…", FixId);
+        Item(more.DropDownItems, "\uE81C", "Changed mesh IDs…", ShowIds);
         Bar(m.Items);
         Item(m.Items, "\uE74D", "Remove", RemoveMod, null, "remove");
 
@@ -203,7 +227,7 @@ public sealed partial class ModsPage {
         using var d = new SaveFileDialog { FileName = m.Name + ".zip", Filter = "Zip|*.zip" };
         if (d.ShowDialog(main) != DialogResult.OK)
             return;
-        await Work(() => Mods.Pack(m, d.FileName));
+        await Work(() => Mods.Pack(s, m, d.FileName));
         Say("Packed");
     }
 

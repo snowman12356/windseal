@@ -11,7 +11,7 @@ public sealed class LibraryPage : Page {
     List<Asset> SortAssets(List<Asset> l) {
         switch (libSort.SelectedIndex) {
             case 1:
-                return l.OrderBy(a => !s.Names.ContainsKey(a.Id)).ThenBy(a => s.Label(a.Ib), StringComparer.OrdinalIgnoreCase)
+                return l.OrderBy(a => !s.Names.ContainsKey(a.Ib.ToString("x8"))).ThenBy(a => s.Label(a.Ib), StringComparer.OrdinalIgnoreCase)
                     .ToList();   // the ones you named come first
             case 2:
                 return l.OrderByDescending(a => a.Triangles).ToList();
@@ -55,7 +55,7 @@ public sealed class LibraryPage : Page {
             });
         inBlender = Ui.InkBtn("Edit in Blender", (_, _) => TryAsync(async () => { if (await UseAssets()) Change.OpenBlender(); }));
         showIt = Ui.InkBtn("Blink it in the game", (_, _) => TryAsync(ShowInGame));
-        libName = Ui.InkBtn("Name it…", (_, _) => Try(() => { if (NameThing(One().Id)) ShowAssets(); }));
+        libName = Ui.InkBtn("Name it…", (_, _) => Try(() => { if (NameThing(One().Ib.ToString("x8"))) ShowAssets(); }));
         libDelete = Ui.InkBtn("Delete…",
             (_, _) => TryAsync(async () => {
                 var l = wall.Selected;
@@ -153,7 +153,7 @@ public sealed class LibraryPage : Page {
         libNote = "";
         LibraryButtons();
         var tries = new Dictionary<uint, int>();
-        var have = assets.Select(a => a.Ib).ToHashSet();
+        var have = assets.Select(a => Convert.ToUInt32(a.Id, 16)).ToHashSet();   // a changed mesh is collected again
         string why = "";
         try {
             await Task.Run(() => { Directory.CreateDirectory(s.Library); Library.Sweep(s); });

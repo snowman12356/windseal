@@ -11,7 +11,7 @@ public static class Conflicts {
     static readonly Regex Slot = new(@"^((ps|vs|cs|gs|ds|hs)-(t|cb)\d+|vb\d+|ib|handling|draw\w*|run)$");
 
     // section kind → everything the mod changes of that kind. Keys are listed as their own kind
-    static List<(string kind, Spot spot)> Read(Mod m) {
+    static List<(string kind, Spot spot)> Read(Mod m, Dictionary<uint, uint> ids) {
         var all = new List<(string, Spot)>();
         foreach (var f in IniFile.Of(m)) {
             var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -23,7 +23,8 @@ public static class Conflicts {
                     foreach (var l in sec.Lines.Where(x => x.Is("key") && Mods.Nice(x.Value) != ""))
                         all.Add(("key", new Spot(f.Path, l.No, Mods.Nice(l.Value), new(), new(), "")));
                 else if ((sec.Is("TextureOverride") ? "mesh" : sec.Is("ShaderOverride") ? "shader" : null) is { } kind && Read(f, sec, files) is { } spot)
-                    all.Add((kind, spot));
+                    all.Add((kind, kind == "mesh" && uint.TryParse(spot.Id, System.Globalization.NumberStyles.HexNumber, null, out var x)
+                        ? spot with { Id = ids.Now(x).ToString("x8") } : spot));
             }
         }
         return all;
@@ -54,7 +55,8 @@ public static class Conflicts {
     // what clashes for each mod that's on, by its folder
     public static Dictionary<string, List<Clash>> Find(Settings s, List<Mod> mods) {
         var r = new Dictionary<string, List<Clash>>(StringComparer.OrdinalIgnoreCase);
-        var on = mods.Where(m => m.On).Select(m => (m, all: Read(m))).ToList();
+        var ids = MeshIds.Read(s);
+        var on = mods.Where(m => m.On).Select(m => (m, all: Read(m, ids))).ToList();
         foreach (var g in on.SelectMany(x => x.all.Select(p => (x.m, p.kind, p.spot))).GroupBy(x => (x.kind, x.spot.Id))) {
             var by = g.GroupBy(x => x.m).ToList();
             if (by.Count < 2)

@@ -84,6 +84,7 @@ public static class Order {
 
     static List<File1> Files(Settings s, Mod m) {
         var r = new List<File1>();
+        var ids = MeshIds.Read(s);
         foreach (var f in m.Inis) {
             var raw = IniText.Read(f);
             var file = new File1 { Path = f, Raw = raw, Lines = Strip(raw).Split('\n') };
@@ -92,7 +93,7 @@ public static class Order {
             foreach (var sec in ini.Sections.Where(x => x.Is("TextureOverride"))) {
                 if (sec.Lines.FirstOrDefault(l => l.Is("hash") && Hash.IsMatch(l.Value)) is not { } hash)
                     continue;
-                var p = new Part { Mesh = Convert.ToUInt32(hash.Value, 16), Line = hash.No - 1, Space = space };
+                var p = new Part { Mesh = ids.Now(Convert.ToUInt32(hash.Value, 16)), Line = hash.No - 1, Space = space };
                 foreach (var l in sec.Lines.Where(l => l.Is("match_priority")))
                     if (int.TryParse(l.Value, System.Globalization.NumberStyles.AllowLeadingSign, null, out var own)) {
                         p.PriLine = l.No - 1;

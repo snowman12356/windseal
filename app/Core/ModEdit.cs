@@ -62,12 +62,20 @@ public static partial class Mods {
         RegexOptions.IgnoreCase);
 
     // the file as it was goes to Ini history first, so "Last version" in the .ini editor undoes this
-    public static int SwapId(Mod m, uint a, uint b) {
+    // a is the ID it has now, which the .ini may still have as an older one
+    public static int SwapId(Mod m, uint a, uint b, Dictionary<uint, uint> ids = null) {
         Ready();
+        if (ids != null && ids.Now(b) != b)
+            throw new Exception(b.ToString("x8") + " is an old ID: it was changed to " + ids.Now(b).ToString("x8") + " for all mods. Undo that first, in More, Changed mesh IDs.");
         int n = 0;
         foreach (var f in m.Inis) {
             var t = File.ReadAllText(f, Encoding.Latin1);
-            var u = Regex.Replace(t, @"(?im)^(\s*hash\s*=\s*)" + a.ToString("x8") + @"\b", q => { n++; return q.Groups[1].Value + b.ToString("x8"); });
+            var u = MeshIds.Swap(t, x => {
+                if ((ids?.Now(x) ?? x) != a)
+                    return x;
+                n++;
+                return b;
+            });
             if (u == t)
                 continue;
             SafeFile.Write(IniText.NewCopy(m, f), Encoding.Latin1.GetBytes(t));

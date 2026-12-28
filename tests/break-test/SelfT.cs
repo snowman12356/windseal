@@ -185,7 +185,7 @@ public static partial class Drive {
         T("copy starts off, clash is reported",
             !Mods.List(s).First(m => m.Name == "Red two").On && Mods.Check(s, Mods.List(s).First(m => m.Name == "Red two")).Any(x => x.Contains("same mesh")));
         var zp = Path.Combine(d, "share.zip");
-        Mods.Pack(mt, zp);
+        Mods.Pack(s, mt, zp);
         Mods.Remove(s, mt);
         var back = Mods.Install(s, zp, "Shared");
         T("pack, remove, add again", back.names.Single() == "Red one" && Mods.List(s).Any(m => m.Group == "Shared"));

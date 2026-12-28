@@ -153,7 +153,8 @@ public static partial class Mods {
         return id != "" ? id : "Mod_" + System.Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(n)))[..8];
     } // a name with no plain letters gets a made-up one inside the .ini
 
-    public static void Pack(Mod m, string zip) {
+    public static void Pack(Settings s, Mod m, string zip) {
+        var ids = MeshIds.Read(s);
         var part = zip + ".part";
         File.Delete(part);
         try {
@@ -161,7 +162,7 @@ public static partial class Mods {
                 foreach (var f in Directory.GetFiles(m.Dir, "*", SearchOption.AllDirectories))
                     if (Fine.Contains(Path.GetExtension(f))) {
                         var n = m.Name + "/" + Path.GetRelativePath(m.Dir, f).Replace('\\', '/');
-                        if (f.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && Order.Strip(IniText.Read(f)) is var t && t != IniText.Read(f)) {
+                        if (f.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && MeshIds.Put(Order.Strip(IniText.Read(f)), ids) is var t && t != IniText.Read(f)) {
                             using var w = new StreamWriter(z.CreateEntry(n).Open(), new UTF8Encoding(false));
                             w.Write(t);
                         } else

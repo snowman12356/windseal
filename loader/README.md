@@ -18,6 +18,8 @@ It hides nothing from the game or its anti-cheat. Modding can get an account ban
 ## Settings
 Reads `wwm_dx12.ini` (`mods_dir`, `mods_on`, `debug`, `load_dll`), in UTF-8, UTF-16 or this PC's own text format, and so for mods' `.ini` files. Writes `windseal_loader.log` in the game folder.
 `load_dll = <whole path>` loads one more DLL into the game, such as ReShade64.dll; one line for each. DirectX 12 with mods on only.
+`mesh_ids.ini`, next to `d3dx.ini`, lists meshes that got a new ID in a game update: `old = new`, 8 characters each. It counts for the
+`hash` of every `[TextureOverride]`, one step only. Windseal writes it; it's read again on F10.
 F10 reloads all mods; `[Hunting] reload_config` in `d3dx.ini` changes the key.
 
 ## Works

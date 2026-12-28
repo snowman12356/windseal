@@ -86,11 +86,14 @@ IF SOMETHING IS WRONG
   - Everything broke after a game update: play without mods until Windseal and
     the mods have been updated.
   - You want it all back as it was: "Restore a backup" on the Play page.
-  - A mod's settings file got messed up, or a new mesh ID was wrong: "Edit
-    .ini", then "Last version", then "Save".
-  - One mod stopped working after a game update: its mesh ID may have changed.
-    Find the thing in "Make a mod", then right-click the mod in My mods and
-    pick "More", "Fix its mesh ID". What you found is already filled in.
+  - A mod's settings file got messed up: "Edit .ini", then "Last version",
+    then "Save".
+  - Mods stopped working after a game update: a mesh ID may have changed.
+    Find the thing in "Make a mod", then right-click a mod for it in My mods
+    and pick "More", "Fix its mesh ID". What you found is already filled in.
+    That fixes it for all mods, also ones you add later, and leaves their files
+    alone. To take it back: "More", "Changed mesh IDs".
+    A mod that changes a shape may have to be made again.
 
   Windows or your antivirus stops it
   - Mod loaders work from inside the game, and some antivirus programs take

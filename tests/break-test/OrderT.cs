@@ -220,12 +220,28 @@ public static partial class Drive {
                 await Press(f, "Turn on / off", 1500);
                 T("and back", Right(), Names(s) + " drawn " + Drawn());
                 var zip = Path.Combine(b.Dir, "p.zip");
-                Mods.Pack(Find(b, "B"), zip);
+                Mods.Pack(s, Find(b, "B"), zip);
                 using (var z = System.IO.Compression.ZipFile.OpenRead(zip))
                 using (var r = new StreamReader(z.Entries.First(e => e.Name == "m.ini").Open()))
                     T("a packed mod doesn't carry the order along", r.ReadToEnd() == orig["B"]);
+                // the same mod under an ID the game doesn't have, and the list that leads to the real one
                 foreach (var n in new[] { "A", "C" })
                     Mods.Set(s, Find(b, n), false);
+                var bi = Find(b, "B").Inis[0];
+                var real = File.ReadAllText(bi);
+                File.WriteAllText(bi, real.Replace("b08e2121", "0dd0dd01"));
+                await (Task)Call(f, "Changed", (string)null);
+                await Task.Delay(1200);
+                T("a mod with an old ID isn't drawn", Math.Abs(Drawn() - 2048) >= 60, "drawn " + Drawn());
+                MeshIds.Change(s, 0x0dd0dd01, 0xb08e2121);
+                await (Task)Call(f, "Changed", (string)null);
+                await Task.Delay(1500);
+                T("with the ID in the list the game draws it", Math.Abs(Drawn() - 2048) < 60, "drawn " + Drawn());
+                MeshIds.Undo(s, 0x0dd0dd01);
+                await (Task)Call(f, "Changed", (string)null);
+                await Task.Delay(1500);
+                T("and no longer after Undo", Math.Abs(Drawn() - 2048) >= 60, "drawn " + Drawn());
+                File.WriteAllText(bi, real);
                 Order.Apply(s);
                 T("with no overlap left, every .ini is back as its maker wrote it",
                     Mods.List(s).All(m => File.ReadAllText(m.Inis[0]) == orig[m.Name]),
