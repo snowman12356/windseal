@@ -104,14 +104,14 @@ public static partial class Drive {
             px[i] = (byte)(i * 7);
         File.WriteAllBytes(Path.Combine(t, "t03_a.wwmtex"), px);
         File.WriteAllBytes(Path.Combine(t, "t03_b.wwmtex"), px);
-        var tx = Tex_.Convert(t);
+        var tx = TextureFile.Convert(t);
         T("export becomes one picture plus its extra data", tx.Count == 1 && File.Exists(tx[0].Png) && File.Exists(tx[0].AlphaPng ?? ""));
-        var md = Path.Combine(d, "mods", "Mods", "Made", Tex_.MakeMod(s, "My test!", "Made", 0x11223344, new[] { tx[0].Png }));
+        var md = Path.Combine(d, "mods", "Mods", "Made", ModMaker.MakeMod(s, "My test!", "Made", 0x11223344, new[] { tx[0].Png }));
         var dd = File.ReadAllBytes(Path.Combine(md, "t03.dds"));
         T("picture → mod keeps every pixel", dd.AsSpan(148, 128).SequenceEqual(px.AsSpan(48)));
         T("dds size and small versions", dd.Length == 148 + (32 + 8 + 2 + 1) * 4 && BitConverter.ToInt32(dd, 28) == 4, dd.Length + " bytes");
         T("mod text", File.ReadAllText(Path.Combine(md, "My_test.ini")).Contains("hash = 11223344") && Mods.List(s).Any(m => m.Meshes.Contains(0x11223344u)));
-        T("warns about two mods on one mesh", Throws(() => Tex_.MakeMod(s, "Other", "", 0x11223344, new[] { tx[0].Png })));
+        T("warns about two mods on one mesh", Throws(() => ModMaker.MakeMod(s, "Other", "", 0x11223344, new[] { tx[0].Png })));
         var r = new Random(1);
         bool all = true;
         int most = 0;
@@ -194,15 +194,15 @@ public static partial class Drive {
         var sample = Path.Combine(TestFiles, "bc7.dds");
         if (!File.Exists(sample))
             Dds4(sample = Path.Combine(d, "bc7.dds"), 64, 32);
-        Tex_.DdsToPng(sample, Path.Combine(dt, "bc7.png"), null);
+        TextureFile.DdsToPng(sample, Path.Combine(dt, "bc7.png"), null);
         T("reads a .dds", File.Exists(Path.Combine(dt, "bc7.png")));
         var pm = Path.Combine(d, "mods", "Mods", "Pics");
         Directory.CreateDirectory(pm);
         File.WriteAllText(Path.Combine(pm, "p.ini"), "[Resource_a]\nfilename = bc7.dds\n");
         File.Copy(sample, Path.Combine(pm, "bc7.dds"));
-        var op = Tex_.OpenMod(s, Mods.List(s).First(m => m.Name == "Pics"));
+        var op = ModMaker.OpenMod(s, Mods.List(s).First(m => m.Name == "Pics"));
         var o1 = Dds.Read(Path.Combine(pm, "bc7.dds"), out int aw, out int ah, out _);
-        Tex_.SaveBack(s, new[] { Path.Combine(op, "bc7.png") });
+        ModMaker.SaveBack(s, new[] { Path.Combine(op, "bc7.png") });
         var o2 = Dds.Read(Path.Combine(pm, "bc7.dds"), out int bw, out _, out _);
         T("mod picture → png → back is identical", o1.AsSpan().SequenceEqual(o2) && aw == bw, aw + " wide");
         T("its original is kept", File.Exists(Path.Combine(d, "my backups", "Original pictures", "Pics", "bc7.dds")));

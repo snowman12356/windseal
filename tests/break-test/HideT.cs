@@ -159,7 +159,7 @@ public static partial class Drive {
                     Hiding.Save(set, new() {
                         ["b08e2121"] = gone
                     });
-                    Tex_.MakeMod(s, n, "", body, png, set);
+                    ModMaker.MakeMod(s, n, "", body, png, set);
                     var x = Find(b, n);
                     T(n + ": no mistakes in it", Mods.Check(s, x).Count == 0, string.Join("; ", Mods.Check(s, x)));
                     Mods.CopyDir(x.Dir, Path.Combine(made, n, "Mods", "x"));

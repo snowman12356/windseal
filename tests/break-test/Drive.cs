@@ -102,7 +102,7 @@ public static partial class Drive {
     static void Dds4(string p, int w, int h, Color? c = null) {
         var t = Path.GetTempFileName();
         Png(t, w, h, c ?? Color.FromArgb(10, 120, 200));
-        Tex_.ToDds(t, null, false, p);
+        TextureFile.ToDds(t, null, false, p);
         File.Delete(t);
     }
     static string Zip(Box b, string name, params (string, string)[] e) {

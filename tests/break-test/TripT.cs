@@ -60,7 +60,7 @@ public static partial class Drive {
         foreach (var j in Directory.GetFiles(dir, "*t00.json"))
             File.SetLastWriteTime(Path.ChangeExtension(j, ".png"), DateTime.Now.AddMinutes(1));
         Call(f, "LoadGallery", dir);
-        Tex_.MakeMod(s, "Outfit", "Tests", 0, (List<string>)Call(f, "Ticked"));
+        ModMaker.MakeMod(s, "Outfit", "Tests", 0, (List<string>)Call(f, "Ticked"));
         var made = Mods.List(s).First(m => m.Name == "Outfit");
         T("and one mod without mistakes", made.Meshes.Count == 3 && Mods.Check(s, made).Count == 0, string.Join("; ", Mods.Check(s, made)));
         Mods.Set(s, made, false);

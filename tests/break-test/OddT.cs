@@ -100,7 +100,7 @@ public static partial class Drive {
                 var png = set + "\\0a0b0c0d_t00.png";
                 Png(png, 8, 8, Color.Red);
                 File.WriteAllText(set + "\\0a0b0c0d_t00.json", "{\"mesh\":\"0a0b0c0d\",\"slot\":0,\"w\":8,\"h\":8,\"srgb\":false,\"fmt\":28}");
-                Tex_.MakeMod(s, name, "", 0x0a0b0c0d, new[] { png });
+                ModMaker.MakeMod(s, name, "", 0x0a0b0c0d, new[] { png });
                 Mods.AddKey(s, F(name), "F6");
                 if (Mods.Check(s, F(name)).Count > 0)
                     throw new Exception(string.Join("|", Mods.Check(s, F(name))));

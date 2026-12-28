@@ -24,11 +24,11 @@ public static partial class Drive {
         s.RemovedDir = "";
         Mods.Delete(far);
         // pictures opened before the mods folder moved go back into the folder the game uses now
-        var set = Tex_.OpenMod(s, Find(b, "Body"));
+        var set = ModMaker.OpenMod(s, Find(b, "Body"));
         Png(set + "\\body.png", 8, 8, Color.Red);
         var old = File.ReadAllBytes(b.M(@"Body\body.dds"));
         Folders.UseMods(s, b.Mods + " new");
-        Tex_.SaveBack(s, new[] { set + "\\body.png" });
+        ModMaker.SaveBack(s, new[] { set + "\\body.png" });
         T("pictures go into the mods folder in use, not the old one",
             File.ReadAllBytes(b.M(@"Body\body.dds")).SequenceEqual(old) && !File.ReadAllBytes(Path.Combine(s.ModsDir, @"Mods\Body\body.dds")).SequenceEqual(old));
         // the settings from the real mod: every preset reads, and the choice is found under the loader's own name for it

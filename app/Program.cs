@@ -1,0 +1,36 @@
+namespace WwmTool;
+
+// the version is set in one place, <Version> in the project file
+public static class About {
+    public const string Author = "snowman12356";
+
+    public static string Version => typeof(About).Assembly.GetName().Version is { } v
+        ? v.Major + "." + v.Minor + (v.Build > 0 ? "." + v.Build : "") : "";
+}
+
+static class Program {
+    [STAThread]
+    static int Main() {
+        ApplicationConfiguration.Initialize();
+        Ui.Look();
+        using var one = new Mutex(true, "WwmModTool", out bool first);
+        if (!first) {
+            MessageBox.Show("Windseal is already open.", "Windseal");
+            return 0;
+        }
+        Application.ThreadException += (_, e) => {
+            Log.Error("Not expected", e.Exception);
+            MessageBox.Show(e.Exception.Message, "Windseal");
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("Stopped by: " + e.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, e) => Log.Error("In the background", e.Exception);
+        try {
+            Application.Run(new MainForm());
+        } catch (Exception e) {
+            Log.Error("Couldn't start", e);
+            MessageBox.Show("Windseal couldn't start: " + e.Message + "\n\nwindseal.log, next to the program, says more.", "Windseal");
+            return 1;
+        }
+        return 0;
+    }
+}

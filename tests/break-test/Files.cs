@@ -314,12 +314,12 @@ public static partial class Drive {
         string P(string n) => Path.Combine(b.Dir, n);
         // transparency
         Png(P("glass.png"), 16, 16, Color.FromArgb(80, 200, 10, 10), true);
-        Tex_.ToDds(P("glass.png"), null, false, P("glass.dds"));
+        TextureFile.ToDds(P("glass.png"), null, false, P("glass.dds"));
         T("(how a picture's own transparency is stored)", true, "alpha byte " + File.ReadAllBytes(P("glass.dds"))[148 + 3]);
         foreach (var (w, h) in new[] { (1, 1), (3, 5), (1, 64), (100, 7) }) {
             Png(P("s.png"), w, h, Color.FromArgb(9, 99, 199));
             e = Err(() => {
-                Tex_.ToDds(P("s.png"), null, true, P("s.dds"));
+                TextureFile.ToDds(P("s.png"), null, true, P("s.dds"));
                 var px = Dds.Read(P("s.dds"), out int a, out int c, out _);
                 if (a != w || c != h || px[0] != 9 || px[2] != 199)
                     throw new Exception("came back different");
@@ -347,7 +347,7 @@ public static partial class Drive {
         T("150 damaged .dds files: each opens or is explained",
             odd == 0, odd + " raw errors, such as " + worst);
         File.WriteAllText(P("x.png"), "no");
-        e = Err(() => Tex_.ToDds(P("x.png"), null, false, P("x.dds")));
+        e = Err(() => TextureFile.ToDds(P("x.png"), null, false, P("x.dds")));
         T("a damaged .png is explained", Friendly(e),
             e);
         T("and leaves no broken .dds", !File.Exists(P("x.dds")));
@@ -358,20 +358,20 @@ public static partial class Drive {
         var deep2 = Mod(b, "Deep2", "[Resource_a]\nfilename = tex\\a.dds\n");
         Directory.CreateDirectory(deep2 + "\\tex");
         Dds4(deep2 + "\\tex\\a.dds", 8, 8, Color.Blue);
-        var o1 = Tex_.OpenMod(s, Find(b, "Deep"));
-        var o2 = Tex_.OpenMod(s, Find(b, "Deep2"));
-        Tex_.SaveBack(s, new[] { o1 + "\\a.png" });
-        Tex_.SaveBack(s, new[] { o2 + "\\a.png" });
+        var o1 = ModMaker.OpenMod(s, Find(b, "Deep"));
+        var o2 = ModMaker.OpenMod(s, Find(b, "Deep2"));
+        ModMaker.SaveBack(s, new[] { o1 + "\\a.png" });
+        ModMaker.SaveBack(s, new[] { o2 + "\\a.png" });
         var kept = Directory.GetFiles(Path.Combine(s.Backup, "Original pictures"), "*.dds", SearchOption.AllDirectories);
         T("originals of two mods with the same picture names are both kept", kept.Length == 2,
             string.Join(", ", kept.Select(f => Path.GetRelativePath(s.Backup, f))));
         Mods.Set(s, Find(b, "Deep"), false);
-        e = Err(() => Tex_.SaveBack(s, new[] { o1 + "\\a.png" }));
+        e = Err(() => ModMaker.SaveBack(s, new[] { o1 + "\\a.png" }));
         T("pictures in a subfolder save back after the mod is turned off", e == null, e);
         Mods.Set(s, Find(b, "Deep"), true);
         File.WriteAllText(deep + "\\tex\\broken.dds", "junk");
         int before = Directory.GetDirectories(s.Textures).Length;
-        e = Err(() => o1 = Tex_.OpenMod(s, Find(b, "Deep")));
+        e = Err(() => o1 = ModMaker.OpenMod(s, Find(b, "Deep")));
         T("one unreadable picture doesn't stop the rest from opening", e == null && File.Exists(o1 + "\\a.png"), e);
         T("and no empty set is left behind", e == null || Directory.GetDirectories(s.Textures).Length == before);
         // damaged files from the loader
@@ -382,10 +382,10 @@ public static partial class Drive {
             BitConverter.GetBytes(w).CopyTo(x, 8);
             BitConverter.GetBytes(h).CopyTo(x, 12);
             File.WriteAllBytes(P("tex\\" + n + ".wwmtex"), x);
-            e = Err(() => Tex_.Small(P("tex\\" + n + ".wwmtex")));
+            e = Err(() => TextureFile.Small(P("tex\\" + n + ".wwmtex")));
             T("a preview with a bad size (" + n + ") is skipped", e == null, e);
         }
-        e = Err(() => Tex_.Convert(P("tex")));
+        e = Err(() => TextureFile.Convert(P("tex")));
         T("so are exports with bad sizes", e == null, e);
         // shapes
         Directory.CreateDirectory(P("shp"));

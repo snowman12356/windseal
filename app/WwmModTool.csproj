@@ -1,1 +1,44 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><Nullable>disable</Nullable><ImplicitUsings>enable</ImplicitUsings><AllowUnsafeBlocks>true</AllowUnsafeBlocks><AssemblyName>Windseal</AssemblyName><ApplicationIcon>app.ico</ApplicationIcon><Version>1.7.25</Version><Description>Windseal, a mod tool for Where Winds Meet</Description><Authors>snowman12356</Authors><Company>snowman12356</Company><Copyright>Copyright (c) 2026 snowman12356. Free to use and share, not to sell.</Copyright><Product>Windseal</Product><IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion><RootNamespace>WwmTool</RootNamespace><RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>false</SelfContained><PublishSingleFile>true</PublishSingleFile><DebugType>none</DebugType><ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode><InvariantGlobalization>true</InvariantGlobalization><NoWarn>CA1416;WFO5001</NoWarn></PropertyGroup><ItemGroup><PackageReference Include="AntdUI" Version="2.5.2" /><EmbeddedResource Include="fonts\*.ttf" LogicalName="%(Filename)%(Extension)" /><EmbeddedResource Include="legal\*.txt" LogicalName="%(Filename)%(Extension)" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Windseal</AssemblyName>
+    <RootNamespace>WwmTool</RootNamespace>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Version>1.7.25</Version>
+    <Product>Windseal</Product>
+    <Description>Windseal, a mod tool for Where Winds Meet</Description>
+    <Authors>snowman12356</Authors>
+    <Company>snowman12356</Company>
+    <Copyright>Copyright (c) 2026 snowman12356. Free to use and share, not to sell.</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <DebugType>none</DebugType>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>CA1416;WFO5001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AntdUI" Version="2.5.2" />
+    <EmbeddedResource Include="blender.py" LogicalName="blender.py" />
+    <EmbeddedResource Include="fonts\*.ttf" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="legal\*.txt" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!-- the uninstaller only removes what legal\shipped.txt names, so a file that's missing there would be left behind -->
+  <Target Name="CheckShipped" BeforeTargets="BeforeBuild">
+    <ReadLinesFromFile File="legal\shipped.txt">
+      <Output TaskParameter="Lines" ItemName="Shipped" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <Mine Include="@(Compile->'Source\%(Identity)');@(EmbeddedResource->'Source\%(Identity)')" Exclude="Source\obj\**" />
+      <Missing Include="@(Mine)" Exclude="@(Shipped)" />
+    </ItemGroup>
+    <Error Condition="'@(Missing)' != ''" Text="legal\shipped.txt doesn't list @(Missing, ', ')" />
+  </Target>
+</Project>

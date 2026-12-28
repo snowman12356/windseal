@@ -142,9 +142,9 @@ public static partial class Drive {
                 File.WriteAllText(set + "\\b08e2121_t00.json", "{\"mesh\":\"b08e2121\",\"slot\":0,\"w\":4096,\"h\":8,\"srgb\":false,\"fmt\":28}");
                 foreach (var n in new[] { "帽子", "모자", "👘" })
                     await See("a mod named " + n + " made in the tool",
-                () => Tex_.MakeMod(s, n, "套装", 0xb08e2121, new[] { set + "\\b08e2121_t00.png" }), n);
+                () => ModMaker.MakeMod(s, n, "套装", 0xb08e2121, new[] { set + "\\b08e2121_t00.png" }), n);
                 await See("on/off key added to a Korean mod",
-                    () => { Tex_.MakeMod(s, "모자", "", 0xb08e2121, new[] { set + "\\b08e2121_t00.png" }); Mods.AddKey(s, Find(b, "모자"), "F6"); }, "모자");
+                    () => { ModMaker.MakeMod(s, "모자", "", 0xb08e2121, new[] { set + "\\b08e2121_t00.png" }); Mods.AddKey(s, Find(b, "모자"), "F6"); }, "모자");
                 var pre = "[Constants]\nglobal persist $v = 1\n[KeyV]\nkey = 8\ntype = cycle\n$v = 1, 2\n[TextureOverride_B]\nhash = b08e2121\nif $v == 2\nps-t0 = Resource_B\nendif\n[Resource_B]\nfilename = 色.dds\n";
                 await See("a preset on a mod with capitals and Chinese",
                     () => {
