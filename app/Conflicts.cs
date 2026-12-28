@@ -8,85 +8,47 @@ public record Spot(string File, int Line, string Id, HashSet<string> Sets, List<
 public record Clash(Mod Other, string Kind, string What, Spot Mine, Spot Theirs, bool Both);
 
 public static class Conflicts {
-    static readonly Regex Head = new(@"^\[([^\]]+)\]"), Slot = new(@"^((ps|vs|cs|gs|ds|hs)-(t|cb)\d+|vb\d+|ib|handling|draw\w*|run)$");
+    static readonly Regex Slot = new(@"^((ps|vs|cs|gs|ds|hs)-(t|cb)\d+|vb\d+|ib|handling|draw\w*|run)$");
 
     // section kind → everything the mod changes of that kind. Keys are listed as their own kind
     static List<(string kind, Spot spot)> Read(Mod m) {
         var all = new List<(string, Spot)>();
-        foreach (var f in m.Inis) {
-            string[] l;
-            try {
-                l = IniText.Lines(f);
-            } catch (IOException) { continue; } catch (UnauthorizedAccessException) { continue; }
+        foreach (var f in IniFile.Of(m)) {
             var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            string sec = "";
-            foreach (var raw in l) {
-                var t = raw.Trim();
-                if (Head.Match(t) is { Success: true } h) {
-                    sec = h.Groups[1].Value;
-                    continue;
-                }
-                var i = t.IndexOf('=');
-                if (i > 0 && !t.StartsWith(';') && sec.StartsWith("Resource", StringComparison.OrdinalIgnoreCase)
-                    && t[..i].Trim().Equals("filename", StringComparison.OrdinalIgnoreCase))
-                    files[sec] = t[(i + 1)..].Trim();
+            foreach (var sec in f.Sections.Where(x => x.Is("Resource")))
+                foreach (var l in sec.Lines.Where(x => x.Is("filename")))
+                    files[sec.Name] = l.Value;
+            foreach (var sec in f.Sections) {
+                if (sec.Is("Key"))
+                    foreach (var l in sec.Lines.Where(x => x.Is("key") && Mods.Nice(x.Value) != ""))
+                        all.Add(("key", new Spot(f.Path, l.No, Mods.Nice(l.Value), new(), new(), "")));
+                else if ((sec.Is("TextureOverride") ? "mesh" : sec.Is("ShaderOverride") ? "shader" : null) is { } kind && Read(f, sec, files) is { } spot)
+                    all.Add((kind, spot));
             }
-            string kind = null, id = null, range = "";
-            int at = 0;
-            var sets = new HashSet<string>();
-            var uses = new List<string>();
-            void End() {
-                if (kind != null && id != null && id.Trim('0') != "")
-                    all.Add((kind, new Spot(f, at, id, sets, uses.Distinct().ToList(), range)));
-                kind = id = null;
-                range = "";
-                sets = new();
-                uses = new();
-            }
-            for (int n = 0; n < l.Length; n++) {
-                var t = l[n].Trim();
-                if (t == "" || t.StartsWith(';'))
-                    continue;
-                if (Head.Match(t) is { Success: true } h) {
-                    End();
-                    var s = h.Groups[1].Value;
-                    kind = s.StartsWith("TextureOverride", StringComparison.OrdinalIgnoreCase) ? "mesh"
-                        : s.StartsWith("ShaderOverride", StringComparison.OrdinalIgnoreCase) ? "shader" : s.StartsWith("Key", StringComparison.OrdinalIgnoreCase)
-                        ? "key" : null;
-                    continue;
-                }
-                var i = t.IndexOf('=');
-                if (kind == null || i < 1)
-                    continue;
-                var k = t[..i].Trim().ToLowerInvariant();
-                var v = t[(i + 1)..].Trim();
-                if (kind == "key") {
-                    if (k == "key") {
-                        if (id != null) {
-                            var x = kind;
-                            End();
-                            kind = x;
-                        }
-                        id = Mods.Nice(v);
-                        at = n + 1;
-                    }
-                    continue;
-                }
-                if (k == "hash") {
-                    id = v.ToLowerInvariant();
-                    at = n + 1;
-                } else if (k is "match_first_index" or "match_index_count")
-                    range += k + v + " ";
-                else if (Slot.IsMatch(k)) {
-                    sets.Add(k);
-                    foreach (var r in Mods.Uses(v))
-                        if (files.TryGetValue(r, out var file))
-                            uses.Add(file);
-                }
-            }
-            End();
         }
         return all;
+    }
+
+    static Spot Read(IniFile f, IniSection sec, Dictionary<string, string> files) {
+        string id = null, range = "";
+        int at = 0;
+        var sets = new HashSet<string>();
+        var uses = new List<string>();
+        foreach (var l in sec.Lines.Where(x => x.Key is { Length: > 0 })) {
+            var k = l.Key.ToLowerInvariant();
+            if (k == "hash") {
+                id = l.Value.ToLowerInvariant();
+                at = l.No;
+            } else if (k is "match_first_index" or "match_index_count")
+                range += k + l.Value + " ";
+            else if (Slot.IsMatch(k)) {
+                sets.Add(k);
+                foreach (var r in Mods.Uses(l.Value))
+                    if (files.TryGetValue(r, out var file))
+                        uses.Add(file);
+            }
+        }
+        return id == null || id.Trim('0') == "" ? null : new Spot(f.Path, at, id, sets, uses.Distinct().ToList(), range);
     }
 
     // what clashes for each mod that's on, by its folder

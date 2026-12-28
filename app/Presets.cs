@@ -6,6 +6,20 @@ namespace WwmTool;
 // One setting a mod cycles through with a key: [KeyName] type = cycle, $var = 1, 2, 3
 public record Choice(string Title, string Key, string UserName, string Default, string[] Values);
 
+// What a [Key...] section says: the keys to press, and the settings they go through
+public sealed class KeySection {
+    public readonly string Name, Type;
+    public readonly List<IniLine> Press;
+    public readonly List<(string name, string[] values)> Vars;
+
+    public KeySection(IniSection s) {
+        Name = s.Name[3..];
+        Type = s.Lines.LastOrDefault(l => l.Is("type") && l.Value != "")?.Value.ToLowerInvariant() ?? "";
+        Press = s.Lines.Where(l => l.Is("key") && l.Value != "").ToList();
+        Vars = s.Lines.Where(l => l.Key != null && l.Key.StartsWith('$')).Select(l => (l.Key[1..], IniFile.Values(l.Value))).ToList();
+    }
+}
+
 // The buttons do what the mod's own keys do. The value goes in d3dx_user.ini, where the loader
 // keeps it, and a reload makes a running game take it. The game is never sent a key press.
 public static class Presets {
@@ -33,53 +47,18 @@ public static class Presets {
 
     public static List<Choice> Read(Settings s, Mod m) {
         var list = new List<Choice>();
-        foreach (var file in m.Inis) {
-            var lines = IniText.Lines(file).Select(x => x.Trim()).ToArray();
+        foreach (var file in IniFile.Of(m)) {
             var saved = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var l in lines) {
-                var d = Regex.Match(l, @"^global\s+persist\s+\$([^\s=]+)\s*(?:=\s*(\S+))?", RegexOptions.IgnoreCase);
+            foreach (var l in file.Sections.SelectMany(x => x.Lines)) {
+                var d = Regex.Match(l.Text, @"^global\s+persist\s+\$([^\s=]+)\s*(?:=\s*(\S+))?", RegexOptions.IgnoreCase);
                 if (d.Success)
                     saved[d.Groups[1].Value] = d.Groups[2].Success ? d.Groups[2].Value : "0";
             }
-            var own = lines.TakeWhile(l => !l.StartsWith('[')).Select(l => Regex.Match(l, @"^namespace\s*=\s*(.+)$", RegexOptions.IgnoreCase))
-                .FirstOrDefault(x => x.Success);
-            var prefix = own != null ? "$\\" + own.Groups[1].Value.Trim().ToLowerInvariant() + "\\" : Key(s, file);
-            string section = null, key = "";
-            var type = "";
-            var vars = new List<(string name, string[] values)>();
-            void End() {
-                if (section != null && type == "cycle")
-                    foreach (var (name, values) in vars)
-                        if (saved.TryGetValue(name, out var def) && values.Length > 1)
-                            list.Add(new Choice(Title(section, m.Name, name), Nice(key), prefix + name.ToLowerInvariant(), def, values));
-                section = null;
-                key = "";
-                type = "";
-                vars.Clear();
-            }
-            foreach (var l in lines) {
-                if (l.StartsWith('[')) {
-                    End();
-                    if (l.StartsWith("[Key", StringComparison.OrdinalIgnoreCase))
-                        section = l.Trim('[', ']')[3..];
-                    continue;
-                }
-                if (section == null || l.StartsWith(';'))
-                    continue;
-                var at = l.IndexOf('=');
-                if (at < 0)
-                    continue;
-                var left = l[..at].Trim();
-                var right = l[(at + 1)..].Trim();
-                if (left.Equals("key", StringComparison.OrdinalIgnoreCase)) {
-                    if (key == "")
-                        key = right;
-                } else if (left.Equals("type", StringComparison.OrdinalIgnoreCase))
-                    type = right.ToLowerInvariant();
-                else if (left.StartsWith('$'))
-                    vars.Add((left[1..], right.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
-            }
-            End();
+            var prefix = file.Namespace is { } own ? "$\\" + own.ToLowerInvariant() + "\\" : Key(s, file.Path);
+            foreach (var key in file.Sections.Where(x => x.Is("Key")).Select(x => new KeySection(x)).Where(x => x.Type == "cycle"))
+                foreach (var (name, values) in key.Vars)
+                    if (saved.TryGetValue(name, out var def) && values.Length > 1)
+                        list.Add(new Choice(Title(key.Name, m.Name, name), Nice(key.Press.FirstOrDefault()?.Value ?? ""), prefix + name.ToLowerInvariant(), def, values));
         }
         return list;
     }

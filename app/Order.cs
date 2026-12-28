@@ -8,8 +8,7 @@ namespace WwmTool;
 public static class Order {
     const string Mark = "; load order, set by ", Sign = Mark + "Windseal";   // Mark alone also finds lines written under the tool's old name
 
-    static readonly Regex Head = new(@"^\s*\[([^\]]+)\]"), Hash = new(@"^\s*hash\s*=\s*([0-9a-fA-F]{8})\s*$", RegexOptions.IgnoreCase),
-        Pri = new(@"^\s*match_priority\s*=\s*(-?\d+)\s*$", RegexOptions.IgnoreCase), Space = new(@"^\s*namespace\s*=\s*(.+?)\s*$", RegexOptions.IgnoreCase);
+    static readonly Regex Hash = new("^[0-9a-fA-F]{8}$"), Pri = new(@"^\s*match_priority\s*=\s*(-?\d+)\s*$", RegexOptions.IgnoreCase);
 
     public static string Key(string group, string name) => group == "" ? name : group + "\\" + name;
     public static string Key(Mod m) => Key(m.Group, m.Name);
@@ -89,45 +88,19 @@ public static class Order {
         foreach (var f in m.Inis) {
             var raw = IniText.Read(f);
             var file = new File1 { Path = f, Raw = raw, Lines = Strip(raw).Split('\n') };
-            string space = null;
-            bool first = true;
-            Part p = null;
-            bool tex = false;
-            int pri = -1, own = 0;
-            var name = string.Join("\\", Path.GetRelativePath(s.ModsDir, f).Split('\\').Select(Mods.Bare));
-            void End() {
-                if (p != null) {
-                    p.PriLine = pri;
-                    p.Own = own;
-                    file.Parts.Add(p);
-                }
-                p = null;
-                pri = -1;
-                own = 0;
+            var ini = IniFile.Parse(f, string.Join("\n", file.Lines));
+            var space = ini.Namespace ?? string.Join("\\", Path.GetRelativePath(s.ModsDir, f).Split('\\').Select(Mods.Bare));
+            foreach (var sec in ini.Sections.Where(x => x.Is("TextureOverride"))) {
+                if (sec.Lines.FirstOrDefault(l => l.Is("hash") && Hash.IsMatch(l.Value)) is not { } hash)
+                    continue;
+                var p = new Part { Mesh = Convert.ToUInt32(hash.Value, 16), Line = hash.No - 1, Space = space };
+                foreach (var l in sec.Lines.Where(l => l.Is("match_priority")))
+                    if (int.TryParse(l.Value, System.Globalization.NumberStyles.AllowLeadingSign, null, out var own)) {
+                        p.PriLine = l.No - 1;
+                        p.Own = own;
+                    }
+                file.Parts.Add(p);
             }
-            for (int i = 0; i < file.Lines.Length; i++) {
-                var t = file.Lines[i].TrimEnd('\r');
-                if (t.TrimStart().StartsWith(';'))
-                    continue;
-                var h = Head.Match(t);
-                if (h.Success) {
-                    End();
-                    first = false;
-                    tex = Regex.IsMatch(h.Groups[1].Value, "^TextureOverride", RegexOptions.IgnoreCase);
-                    continue;
-                }
-                if (first && Space.Match(t) is { Success: true } q)
-                    space = q.Groups[1].Value;
-                if (!tex)
-                    continue;
-                if (p == null && Hash.Match(t) is { Success: true } x)
-                    p = new Part { Mesh = Convert.ToUInt32(x.Groups[1].Value, 16), Line = i, Space = space ?? name };
-                if (Pri.Match(t) is { Success: true } y && int.TryParse(y.Groups[1].Value, out var v)) {
-                    pri = i;
-                    own = v;
-                }
-            }
-            End();
             r.Add(file);
         }
         return r;

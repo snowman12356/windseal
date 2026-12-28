@@ -8,74 +8,34 @@ public record ModKey(string Press, string Title, string How, string File, int Li
 public static class ModKeys {
     public static List<ModKey> Read(Settings s, Mod m) {
         var all = new List<ModKey>();
-        List<Choice> saved;
-        try {
-            saved = Presets.Read(s, m);
-        } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { saved = new(); }
-        foreach (var f in m.Inis) {
-            string[] l;
-            try {
-                l = IniText.Lines(f);
-            } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
-            string sec = null, type = "";
-            var press = new List<(string nice, string raw, int line)>();
-            int at = 0;
-            var vars = new List<(string name, string[] values)>();
-            void End() {
-                if (sec != null && press.Count > 0) {
-                    var title = Presets.Title(sec, m.Name, vars.Count > 0 ? vars[0].name : "Key").Trim();
-                    if (title == "")
-                        title = "Key";
-                    title = char.ToUpper(title[0]) + title[1..];
-                    var values = vars.Count > 0 ? vars[0].values : Array.Empty<string>();
-                    var set = saved.FirstOrDefault(c => vars.Any(v => c.UserName.EndsWith("\\" + v.name, StringComparison.OrdinalIgnoreCase)
-                        && c.Values.SequenceEqual(v.values)));
-                    var now = set == null ? null : Presets.Current(s, set);
-                    bool two = values.Length == 2 && values.Contains("0") && values.Contains("1");
-                    var how = type switch {
-                        "hold" => "Hold",
-                        "toggle" => "On / off",
-                        "cycle" when two => "On / off" + (now == null ? "" : now == "0" ? " (now off)" : " (now on)"),
-                        "cycle" when values.Length > 1 => string.Join(" / ", values) + (now == null ? "" : " (now " + now + ")"),
-                        _ => "Press"
-                    };
-                    for (int i = 0; i < press.Count; i++)
-                        all.Add(new ModKey(press[i].nice, title, i == 0 ? how : "Same as above", f, press[i].line, press[i].raw));
-                }
-                sec = null;
-                type = "";
-                press.Clear();
-                vars.Clear();
+        var saved = Presets.Read(s, m);
+        foreach (var file in IniFile.Of(m))
+            foreach (var key in file.Sections.Where(x => x.Is("Key")).Select(x => new KeySection(x))) {
+                var press = key.Press.Where(l => Mods.Nice(l.Value) != "").ToList();
+                var title = Presets.Title(key.Name, m.Name, key.Vars.Count > 0 ? key.Vars[0].name : "Key").Trim();
+                if (title == "")
+                    title = "Key";
+                title = char.ToUpper(title[0]) + title[1..];
+                for (int i = 0; i < press.Count; i++)
+                    all.Add(new ModKey(Mods.Nice(press[i].Value), title, i == 0 ? How(s, key, saved) : "Same as above", file.Path, press[i].No, press[i].Value));
             }
-            foreach (var raw in l) {
-                at++;
-                var t = raw.Trim();
-                if (t == "" || t.StartsWith(';'))
-                    continue;
-                if (t.StartsWith('[')) {
-                    End();
-                    if (t.StartsWith("[Key", StringComparison.OrdinalIgnoreCase))
-                        sec = t.Trim('[', ']')[3..];
-                    continue;
-                }
-                var i = t.IndexOf('=');
-                if (sec == null || i < 1)
-                    continue;
-                var k = t[..i].Trim();
-                var v = t[(i + 1)..].Trim();
-                if (v == "")
-                    continue;
-                if (k.Equals("key", StringComparison.OrdinalIgnoreCase)) {
-                    if (Mods.Nice(v) is { Length: > 0 } n)
-                        press.Add((n, v, at));
-                } else if (k.Equals("type", StringComparison.OrdinalIgnoreCase))
-                    type = v.ToLowerInvariant();
-                else if (k.StartsWith('$'))
-                    vars.Add((k[1..], v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
-            }
-            End();
-        }
         return all;
+    }
+
+    // what pressing it does, and which value is on now
+    static string How(Settings s, KeySection key, List<Choice> saved) {
+        var values = key.Vars.Count > 0 ? key.Vars[0].values : Array.Empty<string>();
+        var set = saved.FirstOrDefault(c => key.Vars.Any(v => c.UserName.EndsWith("\\" + v.name, StringComparison.OrdinalIgnoreCase)
+            && c.Values.SequenceEqual(v.values)));
+        var now = set == null ? null : Presets.Current(s, set);
+        bool two = values.Length == 2 && values.Contains("0") && values.Contains("1");
+        return key.Type switch {
+            "hold" => "Hold",
+            "toggle" => "On / off",
+            "cycle" when two => "On / off" + (now == null ? "" : now == "0" ? " (now off)" : " (now on)"),
+            "cycle" when values.Length > 1 => string.Join(" / ", values) + (now == null ? "" : " (now " + now + ")"),
+            _ => "Press"
+        };
     }
 
     // changes that one line and nothing else; the file as it was goes to Ini history

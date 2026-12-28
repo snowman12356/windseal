@@ -362,32 +362,15 @@ public static class Mods {
     public static Mod Read(string d, string group) {
         var n = Path.GetFileName(d);
         var m = new Mod { Dir = d, Group = group, On = !IsOff(n), Name = Bare(n) };
-        foreach (var f in m.Inis) {
-            string sec = "";
-            string[] lines;
-            try {
-                lines = IniText.Lines(f);
-            } catch (IOException) { continue; } catch (UnauthorizedAccessException) { continue; }
-            foreach (var raw in lines) {
-                var t = raw.Trim();
-                if (t.StartsWith('[')) {
-                    sec = t;
-                    continue;
+        foreach (var sec in IniFile.Of(m).SelectMany(f => f.Sections))
+            foreach (var l in sec.Lines) {
+                if (sec.Is("Key") && l.Is("key")) {
+                    m.RawKeys.Add(Nice(l.Value));
+                    m.Keys.Add((Nice(l.Value) + " " + sec.Name[3..].Replace(m.Name, "").Replace('_', ' ').Trim()).Trim());
                 }
-                var i = t.IndexOf('=');
-                if (i < 0 || t.StartsWith(';'))
-                    continue;
-                var k = t[..i].Trim().ToLowerInvariant();
-                var v = t[(i + 1)..].Trim();
-                if (k == "key" && sec.StartsWith("[Key", StringComparison.OrdinalIgnoreCase)) {
-                    m.RawKeys.Add(Nice(v));
-                    m.Keys.Add((Nice(v) + " " + Regex.Replace(sec.Trim('[', ']')[3..].Replace(m.Name, ""), "_", " ").Trim()).Trim());
-                }
-                if (k == "hash" && sec.StartsWith("[TextureOverride", StringComparison.OrdinalIgnoreCase)
-                    && uint.TryParse(v, System.Globalization.NumberStyles.HexNumber, null, out var h))
+                if (sec.Is("TextureOverride") && l.Is("hash") && uint.TryParse(l.Value, System.Globalization.NumberStyles.HexNumber, null, out var h))
                     m.Meshes.Add(h);
             }
-        }
         return m;
     }
 
@@ -707,7 +690,7 @@ public static class Mods {
         } finally { File.Delete(part); }
     }
 
-    static readonly Regex Reserved = new(@"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)", RegexOptions.IgnoreCase), Sec = new(@"^\s*\[([^\]]+)\]"),
+    static readonly Regex Reserved = new(@"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)", RegexOptions.IgnoreCase),
         Res = new(@"\b(Resource\w*)", RegexOptions.IgnoreCase);
 
     // the resources a line names: the whole rest of the line is one name, spaces and all, unless it's a longer sum
@@ -719,6 +702,55 @@ public static class Mods {
     public static IEnumerable<string> Uses(string v) => Whole(v) is { } w ? Res.Matches(w).Select(x => x.Value).Prepend(w).Distinct()
         : Res.Matches(v).Select(x => x.Value);
 
+    static void CheckFile(IniFile f, List<string> r, HashSet<string> def, List<(string res, string at)> use) {
+        int depth = 0;
+        void Say(int line, string what) => r.Add(Path.GetFileName(f.Path) + " line " + line + ": " + what);
+        foreach (var sec in f.Sections) {
+            if (depth > 0)
+                Say(sec.No, "an \"if\" above has no \"endif\".");
+            depth = 0;
+            if (!sec.Closed)
+                Say(sec.No, "the section name has no closing ].");
+            if (sec.Is("Resource") && !def.Add(sec.Name))
+                Say(sec.No, "[" + sec.Name + "] is there twice.");
+            if (sec.Is("CustomShader"))
+                def.Add(sec.Name);
+            foreach (var l in sec.Lines) {
+                if (Regex.IsMatch(l.Text, @"^if\b", RegexOptions.IgnoreCase))
+                    depth++;
+                else if (l.Text.Equals("endif", StringComparison.OrdinalIgnoreCase)) {
+                    if (depth == 0)
+                        Say(l.No, "\"endif\" without an \"if\".");
+                    else
+                        depth--;
+                } else if (l.Key != null)
+                    CheckLine(f, sec, l, what => Say(l.No, what), x => use.Add((x, Path.GetFileName(f.Path) + " line " + l.No)));
+            }
+        }
+        if (depth > 0)
+            r.Add(Path.GetFileName(f.Path) + ": the last \"if\" has no \"endif\".");
+    }
+
+    static void CheckLine(IniFile f, IniSection sec, IniLine l, Action<string> say, Action<string> uses) {
+        var v = l.Value;
+        if (l.Is("hash")) {
+            bool tex = sec.Is("TextureOverride");
+            if (!Regex.IsMatch(v, tex ? "^[0-9a-fA-F]{8}$" : "^[0-9a-fA-F]{16}$"))
+                say("\"" + v + "\" isn't a valid ID. It needs " + (tex ? 8 : 16) + " characters, 0-9 and a-f.");
+            else if (v.Trim('0') == "")
+                say("the mesh ID is still empty (00000000).");
+        }
+        if (l.Is("filename") || sec.Is("CustomShader") && v.Contains('.') && (l.Is("vs") || l.Is("ps") || l.Is("cs"))) {
+            if (IniText.Beside(f.Path, v) is not { } file)
+                say("\"" + v + "\" is a whole path. A mod can only use files in its own folder.");
+            else if (!File.Exists(file))
+                say("the file \"" + v + "\" is missing.");
+        } else if (!sec.Is("Resource") && !v.StartsWith("ref"))
+            foreach (var x in Whole(v) is { } w ? new[] { w } : Res.Matches(v).Select(x => x.Value))
+                uses(x);
+    }
+
+    // what's wrong with a mod, in words. def and use: the sections it has, and the ones its lines name
     public static List<string> Check(Settings s, Mod m) {
         var r = new List<string>();
         var def = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -727,72 +759,10 @@ public static class Mods {
             r.Add(m.AllInis.Length > 0 ? "Every .ini file in it is off, because its name starts with DISABLED, so the game ignores this folder."
                 : "There's no .ini file, so the game ignores this folder.");
         foreach (var f in m.Inis) {
-            int n = 0, depth = 0;
-            string sec = "";
-            string at(string x = "") => Path.GetFileName(f) + " line " + n + x;
             if (!IniText.Good(File.ReadAllBytes(f)))
                 r.Add(Path.GetFileName(f)
                     + " is saved in an old text format the game can't read. The tool fixes it when you turn the mod on or press Play with mods.");
-            foreach (var raw in IniText.Lines(f)) {
-                n++;
-                var t = raw.Trim();
-                if (t == "" || t.StartsWith(';'))
-                    continue;
-                var q = Sec.Match(t);
-                if (q.Success) {
-                    if (depth > 0)
-                        r.Add(at() + ": an \"if\" above has no \"endif\".");
-                    depth = 0;
-                    sec = q.Groups[1].Value;
-                    if (sec.StartsWith("Resource", StringComparison.OrdinalIgnoreCase) && !def.Add(sec))
-                        r.Add(at() + ": [" + sec + "] is there twice.");
-                    if (sec.StartsWith("CustomShader", StringComparison.OrdinalIgnoreCase))
-                        def.Add(sec);
-                    continue;
-                }
-                if (t.StartsWith('[')) {
-                    r.Add(at() + ": the section name has no closing ].");
-                    continue;
-                }
-                var low = t.ToLowerInvariant();
-                if (Regex.IsMatch(low, @"^if\b")) {
-                    depth++;
-                    continue;
-                }
-                if (low == "endif") {
-                    if (--depth < 0) {
-                        r.Add(at() + ": \"endif\" without an \"if\".");
-                        depth = 0;
-                    }
-                    continue;
-                }
-                var i = t.IndexOf('=');
-                if (i < 0)
-                    continue;
-                var k = low[..i].Trim();
-                var v = t[(i + 1)..].Trim();
-                if (k == "hash") {
-                    bool tex = sec.StartsWith("TextureOverride", StringComparison.OrdinalIgnoreCase);
-                    if (!Regex.IsMatch(v, tex ? "^[0-9a-fA-F]{8}$" : "^[0-9a-fA-F]{16}$"))
-                        r.Add(at() + ": \"" + v + "\" isn't a valid ID. It needs " + (tex ? 8 : 16) + " characters, 0-9 and a-f.");
-                    else if (v.Trim('0') == "")
-                        r.Add(at() + ": the mesh ID is still empty (00000000).");
-                }
-                if (k == "filename" || (k is "vs" or "ps" or "cs" && v.Contains('.') && sec.StartsWith("CustomShader", StringComparison.OrdinalIgnoreCase))) {
-                    if (IniText.Beside(f, v) is not { } file)
-                        r.Add(at() + ": \"" + v + "\" is a whole path. A mod can only use files in its own folder.");
-                    else if (!File.Exists(file))
-                        r.Add(at() + ": the file \"" + v + "\" is missing.");
-                } else if (!sec.StartsWith("Resource", StringComparison.OrdinalIgnoreCase) && !v.StartsWith("ref")) {
-                    if (Whole(v) is { } w)
-                        use.Add((w, at()));
-                    else
-                        foreach (Match x in Res.Matches(v))
-                            use.Add((x.Value, at()));
-                }
-            }
-            if (depth > 0)
-                r.Add(Path.GetFileName(f) + ": the last \"if\" has no \"endif\".");
+            CheckFile(IniFile.Read(f), r, def, use);
         }
         foreach (var (x, a) in use)
             if (!def.Contains(x) && !x.Contains('\\') && !Res.Matches(x).Any(q => def.Contains(q.Value)))
@@ -833,9 +803,9 @@ public static class Mods {
         int gated = 0;
         var lines = src.Split('\n');
         for (int i = 0; i < lines.Length;) {
-            var q = Sec.Match(lines[i].Trim());
+            var name = IniFile.Head(lines[i]);
             o1.Append(lines[i++]).Append('\n');
-            if (!q.Success || !Regex.IsMatch(q.Groups[1].Value, "^(Texture|Shader)Override", RegexOptions.IgnoreCase))
+            if (name == null || !Regex.IsMatch(name, "^(Texture|Shader)Override", RegexOptions.IgnoreCase))
                 continue;
             // the lines that say what to match stay first and outside; from the first real command on, everything goes inside
             var head = new List<string>();
