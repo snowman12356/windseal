@@ -25,7 +25,7 @@ public sealed partial class FindStep : Part {
     Finder finder;
     readonly Label ask = Ui.Txt("", false, 14f, true), hint = Ui.Txt("", true, 10f);
     public int fit;
-    Button wear, main1, yes, no, stop1, onlyNew, bl, name, copy, ex, hideGot, hideSel, me, clear;
+    Button wear, main1, yes, no, stop1, onlyNew, bl, name, copy, ex, hideGot, hideSel, nowGot, nowSel, showAll, me, grab, clear;
     FlowLayoutPanel adv;
     public readonly CheckBox full = Ui.Chk("Show the full list"), flash = Ui.Chk("Blink what I select", true), now = Ui.Chk("On screen now", true);
     readonly CheckBox more = Ui.Chk("More options");
@@ -68,14 +68,28 @@ public sealed partial class FindStep : Part {
         clear = Ui.InkBtn("Deselect all", (_, _) => Mark(new()));
         hideGot = Ui.InkBtn("Hide it", (_, _) => TryAsync(() => HideIt(new() { finder.Left[0] })));
         hideSel = Ui.InkBtn("Hide it", (_, _) => TryAsync(() => HideIt(Chosen())));
-        adv = Ui.Bar(ex, hideSel, clear, name, copy, flash, onlyNew, now, bl, more);
+        nowGot = Ui.InkBtn("Hide for now", (_, _) => Try(() => { var l = new List<uint> { finder.Left[0] }; HideNow(l, !AllHidden(l)); }));
+        nowSel = Ui.InkBtn("Hide for now", (_, _) => Try(() => { var l = Chosen(); HideNow(l, !AllHidden(l)); }));
+        showAll = Ui.InkBtn("Show all hidden", (_, _) => Try(() => HideNow(hunter.Hidden, false)));
+        adv = Ui.Bar(ex, hideSel, nowSel, clear, name, copy, flash, onlyNew, now, bl, more);
         more.CheckedChanged += (_, _) => Buttons();
         var both = new Panel();
         both.Controls.Add(hg);
         both.Controls.Add(side);
         side.Width = LogicalToDeviceUnits(262);
-        main1.MinimumSize = LogicalToDeviceUnits(new Size(150, 46));
-        var acts = Ui.Bar(me = Ui.InkBtn("Get my character", (_, _) => TryAsync(Character), true), wear, main1, hideGot, yes, no, stop1, full);
+        var acts = Ui.Bar(me = Ui.InkBtn("Get my character", (_, _) => TryAsync(() => Character(false)), true),
+            grab = Ui.InkBtn("Grab NPC", (_, _) => TryAsync(() => Character(true))), wear, main1, hideGot, nowGot, yes, no, stop1, showAll, full);
+        // the buttons of this row are all one height, and as wide as their words need
+        foreach (var b in new[] { me, wear, main1, hideGot, yes, no, stop1 }) {
+            b.AutoSizeMode = AntdUI.TAutoSize.None;
+            b.Margin = new(0, 0, LogicalToDeviceUnits(10), LogicalToDeviceUnits(8));
+            void Fit(object o, EventArgs e) =>
+                b.Size = new(Math.Max(LogicalToDeviceUnits(130), TextRenderer.MeasureText(b.Text, b.Font).Width + LogicalToDeviceUnits(44)),
+                    LogicalToDeviceUnits(46));
+            b.TextChanged += Fit;
+            Fit(null, null);
+        }
+        full.Margin = new(0, LogicalToDeviceUnits(5), 0, 0);
         acts.Padding = new(0, 0, 0, LogicalToDeviceUnits(14));
         return Ui.Stack(ask, hint, acts, adv, both);
     }
@@ -91,7 +105,7 @@ public sealed partial class FindStep : Part {
             return;
         }
         if (finder == null) {
-            var c = Cands().Where(m => m.Known).Select(m => m.Ib).ToList();
+            var c = Cands().Where(m => m.Known).Select(m => m.Ib).Except(hunter.Hidden).ToList();
             if (c.Count == 0)
                 throw new Exception("Nothing to search yet. Load your character and look at the object.");
             finder = new Finder(c);
@@ -151,13 +165,22 @@ public sealed partial class FindStep : Part {
         stop1.Visible = Live.Active;
         full.Visible = Live.Active && !f && fit == 0 && !asking;
         Ui.Primary(main1, !Live.Active || fit > 0 || end);
-        me.Visible = Live.Active && !f && fit == 0 && !list && hunter.CanPeople;
+        me.Visible = grab.Visible = Live.Active && !f && fit == 0 && !list && hunter.CanPeople;
         Ui.Primary(wear, !asking && !me.Visible);
         name.Visible = copy.Visible = flash.Visible = onlyNew.Visible = now.Visible = bl.Visible = more.Checked;
         adv.Visible = hg.Visible = side.Visible = Live.Active && full.Checked && !f && fit == 0;
         onlyNew.Text = baseline == null ? "Show only new things" : "Show everything";
         clear.Visible = sel;
         hideGot.Visible = got;
+        var gone = hunter?.Hidden ?? new();
+        bool can = hunter?.CanHide == true;
+        nowGot.Visible = got && can;
+        nowSel.Visible = sel && !asking && can;
+        if (got)
+            nowGot.Text = gone.Contains(finder.Left[0]) ? "Show again" : "Hide for now";
+        nowSel.Text = sel && Chosen().All(gone.Contains) ? "Show again" : "Hide for now";
+        showAll.Visible = gone.Count > 0 && !Live.Busy && fit == 0 && (!f || end);
+        showAll.Text = "Show all hidden (" + gone.Count + ")";
         hideSel.Visible = sel && !asking;
         hideSel.Enabled = !Live.Busy;
         hideSel.Text = cnt > 1 ? "Hide all " + cnt : "Hide it";
@@ -172,7 +195,7 @@ public sealed partial class FindStep : Part {
         if (!Live.Busy)
             hint.Text = !Live.Active ? "Load your character, then press Start." : fit > 0 ? "Close the game's menus first." : justFit && !f && full.Checked
                 ? "It's blinking. Ctrl+click to add or remove parts." : !f && full.Checked ? "What you click blinks in the game." : me.Visible
-                ? "Open your character screen first. The other ways make the game flash." + (hunter.Full ? " List full: press Cancel, then Start." : "") : !f
+                ? "For yourself, open your character screen. For an NPC, stand near them. The other ways make the game flash." + (hunter.Full ? " List full: press Cancel, then Start." : "") : !f
                 ? "Warning: parts of the game will flash." + (hunter.Full ? " List full: press Cancel, then Start." : "") : end ? got
                 ? finder.Left[0].ToString("x8") + (use != null ? ", already changed by " + use.Name : "") : "Keep it on screen."
                 : "About " + finder.StepsLeft + " more";
