@@ -63,6 +63,7 @@ public static partial class Drive {
             T("Play buttons wait while the game starts", !play.Enabled && !plain.Enabled);
             Put(f, "started", default(DateTime));
             Call(f, "Tick");
+            s.Warned = true; // the warning itself is tried in the legal suite
             Call(play, "OnClick", EventArgs.Empty);
             await Task.Delay(100);
             T("Play with mods", Game.LoaderOn(b.W) && !Bot.Started.Any(x => x.Contains("steam:")));

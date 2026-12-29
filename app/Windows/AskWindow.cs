@@ -14,7 +14,13 @@ public class AskWindow : Form {
     int U(float x) => LogicalToDeviceUnits((int)x);
     static float Cut => 12;
 
-    public AskWindow(string title, string ok, (string label, string val, string[] pick)[] ask) {
+    // warn: a risk to accept, one paragraph each, in red; Enter doesn't accept it
+    readonly bool risk;
+    readonly int seal;
+    Color Edge => risk ? Ui.Bad : Ui.Hot;
+
+    public AskWindow(string title, string ok, (string label, string val, string[] pick)[] ask, string[] warn = null) {
+        risk = warn != null;
         Text = title;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterParent;
@@ -39,8 +45,14 @@ public class AskWindow : Form {
             y += h + U(below);
             return l;
         }
-        Words(title, new Font(Ui.Serif, 17f), Ui.Hot, 26);
+        if (risk) {
+            seal = y + U(26);
+            y += U(66);
+        }
+        Words(title, new Font(Ui.Serif, 17f), risk ? Ui.Bad : Ui.Hot, 26);
         line = y - U(14);
+        for (int i = 0; i < (warn?.Length ?? 0); i++)
+            Words(warn[i], new Font("Segoe UI", i == 0 ? 12f : 10f), i == 0 ? Ui.Fg : Ui.Dim, 14);
         foreach (var (label, val, pick) in ask) {
             if (label != "")
                 Words(label, new Font("Segoe UI", 10f), Ui.Dim, 7);
@@ -78,7 +90,10 @@ public class AskWindow : Form {
         int both = yes.Width + no.Width + U(12);
         no.Location = new((wide - both) / 2, y);
         yes.Location = new(no.Right + U(12), y);
-        AcceptButton = yes;
+        if (!risk)
+            AcceptButton = yes;
+        else
+            ActiveControl = no;
         ClientSize = new(wide, y + yes.Height + U(26));
         MouseDown += Grab;
         Shown += (_, _) => { if (boxes.Count == 0) return; boxes[0].Focus(); if (boxes[0] is TextBox { Multiline: false } b) b.SelectAll(); };
@@ -141,10 +156,10 @@ public class AskWindow : Form {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var r = new RectangleF(1.2f * k, 1.2f * k, Width - 2.4f * k, Height - 2.4f * k);
         using (var path = PlayButton.Frame(r, U(Cut)))
-        using (var edge = new Pen(Ui.Hot, 1.8f * k))
+        using (var edge = new Pen(Edge, 1.8f * k))
             g.DrawPath(edge, path);
         using (var path = PlayButton.Frame(RectangleF.Inflate(r, -5 * k, -5 * k), U(Cut) * .8f))
-        using (var thin = new Pen(Color.FromArgb(70, Ui.Hot), k))
+        using (var thin = new Pen(Color.FromArgb(70, Edge), k))
             g.DrawPath(thin, path);
         float mid = Width / 2f, half = Width * .34f;
         foreach (int side in new[] { -1, 1 }) {
@@ -156,6 +171,20 @@ public class AskWindow : Form {
         }
         using var gold = new SolidBrush(Ui.Hot);
         g.FillPolygon(gold, new[] { new PointF(mid - 4 * k, line), new PointF(mid, line - 4 * k), new PointF(mid + 4 * k, line), new PointF(mid, line + 4 * k) });
+        if (!risk)
+            return;
+        // a red seal stamped with "danger"
+        float half2 = U(24);
+        var box = new RectangleF(mid - half2, seal - half2, half2 * 2, half2 * 2);
+        using (var path = PlayButton.Frame(box, U(7)))
+        using (var red = new SolidBrush(Ui.Cinnabar))
+        using (var rim = new Pen(Ui.Hot, 1.4f * k)) {
+            g.FillPath(red, path);
+            g.DrawPath(rim, path);
+        }
+        using var font = new Font("Microsoft YaHei", 19f, FontStyle.Bold);
+        TextRenderer.DrawText(g, "危", font, Rectangle.Round(box), Ui.Fg,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 
     // Windows draws a white edge and button on a drop-down; this paints them dark with a gold arrow

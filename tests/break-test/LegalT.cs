@@ -6,22 +6,31 @@ public static partial class Drive {
         Gui(async f => {
             var s = Get<Settings>(f, "s");
             var play = Get<PlayButton>(f, "play");
-            Bot.OnBox = (_, _) => DialogResult.No;
+            string warned = null;
+            var answer = DialogResult.Cancel;
+            Bot.OnForm = x => {
+                if (x is AskWindow) {
+                    warned = string.Join(" ", x.Controls.OfType<Label>().Select(l => l.Text));
+                    Pic(x, "risk");
+                    x.DialogResult = answer;
+                } else
+                    x.Close();
+            };
             Game.SetLoader(b.W, false);
             Call(play, "OnClick", EventArgs.Empty);
             await Task.Delay(100);
-            T("the first start with mods warns about bans", LastBox.Contains("banned"), LastBox);
-            T("No doesn't start anything", !Game.LoaderOn(b.W) && !s.Warned);
-            Bot.OnBox = (_, x) => x == MessageBoxButtons.YesNo ? DialogResult.Yes : DialogResult.OK;
+            T("the first start with mods warns about bans", warned?.Contains("banned") == true, warned ?? "no warning");
+            T("Cancel doesn't start anything", !Game.LoaderOn(b.W) && !s.Warned);
+            answer = DialogResult.OK;
             Call(play, "OnClick", EventArgs.Empty);
             await Task.Delay(100);
-            T("Yes does, and is remembered", Game.LoaderOn(b.W) && Settings.Load().Warned);
+            T("Accept does, and is remembered", Game.LoaderOn(b.W) && Settings.Load().Warned);
             Put(f, "started", default(DateTime));
             Call(f, "Tick");
-            Bot.Boxes.Clear();
+            warned = null;
             Call(play, "OnClick", EventArgs.Empty);
             await Task.Delay(100);
-            T("it's asked only once", Bot.Boxes.Count == 0, LastBox);
+            T("it's asked only once", warned == null, warned);
             LegalWindow w = null;
             var seen = new List<string>();
             Bot.OnForm = x => {

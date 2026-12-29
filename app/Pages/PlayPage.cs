@@ -180,7 +180,12 @@ public sealed class PlayPage : Page {
     bool Understood() {
         if (s.Warned)
             return true;
-        if (!Ask("Mods can get your account banned.\n\nPlay with mods anyway?"))
+        using var w = new AskWindow("Before you play with mods", "I accept the risk",
+            Array.Empty<(string, string, string[])>(), new[] {
+                "Mods can get your account banned.",
+                "Using mods can break the game's rules. A ban can be permanent, and you could lose your character, progress and anything you've paid for.",
+                "Windseal doesn't hide mods from anti-cheat. You use them at your own risk." });
+        if (w.ShowDialog(main) != DialogResult.OK)
             return false;
         s.Warned = true;
         s.Save();
