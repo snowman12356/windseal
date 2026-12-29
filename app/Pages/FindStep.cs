@@ -31,7 +31,8 @@ public sealed partial class FindStep : Part {
     readonly CheckBox more = Ui.Chk("More options");
 
     public Panel View() {
-        ask.Margin = new(0, LogicalToDeviceUnits(10), 0, 4);
+        ask.Padding = new(0, LogicalToDeviceUnits(30), 0, LogicalToDeviceUnits(8));
+        hint.Padding = new(0, 0, 0, LogicalToDeviceUnits(16));
         main1 = Ui.InkBtn("Start", (_, _) => TryAsync(Main1), true);
         yes = Ui.InkBtn("Yes, it's blinking", (_, _) => { finder.Answer(true); StepOn(); }, true);
         no = Ui.InkBtn("No", (_, _) => { finder.Answer(false); StepOn(); });
@@ -73,8 +74,10 @@ public sealed partial class FindStep : Part {
         both.Controls.Add(hg);
         both.Controls.Add(side);
         side.Width = LogicalToDeviceUnits(262);
-        return Ui.Stack(ask, Ui.Bar(me = Ui.InkBtn("Get my character", (_, _) => TryAsync(Character), true), wear, main1, hideGot, yes, no, stop1, full), hint, adv,
-            both);
+        main1.MinimumSize = LogicalToDeviceUnits(new Size(150, 46));
+        var acts = Ui.Bar(me = Ui.InkBtn("Get my character", (_, _) => TryAsync(Character), true), wear, main1, hideGot, yes, no, stop1, full);
+        acts.Padding = new(0, 0, 0, LogicalToDeviceUnits(14));
+        return Ui.Stack(ask, hint, acts, adv, both);
     }
 
     async Task Main1() {
