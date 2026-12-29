@@ -1,0 +1,20 @@
+CHANGES
+
+1.7.29
+  The first version with a mod loader of its own.
+
+  - Play with or without mods. Back up and restore your setup.
+  - My mods: add by dropping, switch on and off, rename, set the load order,
+    see what clashes, change keys, pick presets, edit the .ini.
+  - Make a mod: find things by making them blink, or press "Get my character"
+    and click what you want. New pictures, a new shape in Blender, or hide it.
+  - Library: collects what the game draws while you play.
+  - One list of changed mesh IDs that fixes all mods after a game update.
+  - When you play: ReShade and other DLLs, and commands before and after.
+  - Loader 0.7, with its source code in "Loader".
+
+  Good to know
+  - Mods work in DirectX 12 only.
+  - Only the Steam version of the game has been tested.
+  - The loader doesn't do everything 3DMigoto does. "Not yet" in
+    Loader\README.md says what's missing.

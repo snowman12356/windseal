@@ -1,0 +1,25 @@
+# Text for the download page (not in the zip)
+
+**Windseal: a free mod tool for Where Winds Meet**, by snowman12356
+
+Add, switch, sort and make mods, and change how your character and the game look while it runs. It comes with its own mod loader, which runs 3DMigoto-style mods in DirectX 12.
+
+**Mods can get your account banned.** The game's terms of use don't allow them. Windseal hides nothing from the game or its anti-cheat. Don't use mods on an account you can't afford to lose.
+
+**What it does**
+- Play with or without mods, with backups
+- Load order, clashes, keys and presets
+- Make mods: new pictures, a new shape in Blender, or hiding things
+- Collects what the game draws, so you can change it
+
+**You need** Windows 10 or 11 (64-bit), the game in DirectX 12, and the .NET 8 Desktop Runtime (x64) from Microsoft. Only the Steam version has been tested.
+
+**Install:** unzip it into a folder of its own and follow README.txt. No mods and no game files come with it.
+
+**Antivirus:** mod loaders work from inside the game, and some antivirus programs don't like that. The full source code is in the zip. The .sha256 file lets you check that your download is the real one.
+
+**Licence:** free to use, change and share, not to sell (MIT with the Commons Clause). The mod loader and the Blender script are GPL-3.0-or-later. Mods you make are yours.
+
+**Credits:** 3DMigoto by Chiri, Bo3b Johnson, Ian Munsie (DarkStarSword) and contributors; MinHook by Tsuda Kageyu; AntdUI by Tom; the ZCOOL XiaoWei font; .NET by Microsoft and contributors. The full list is in CREDITS.txt.
+
+Unofficial and fan-made. Where Winds Meet belongs to Everstone Studio and NetEase Games, who have nothing to do with this.

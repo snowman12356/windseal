@@ -15,7 +15,7 @@ A free mod tool for the game Where Winds Meet, with source code. Unofficial and 
 | `app` | the program (C#, .NET 8, Windows Forms). `Core` has no window code; `Pages`, `Windows` and `Controls` are the window |
 | `loader` | the mod loader, `dxgi.dll` (C++). See `loader/README.md` |
 | `tests` | see `tests/README.txt` |
-| `release-docs` | the README that comes with a download |
+| `release-docs` | the README and the list of changes that come with a download, and the text for the download page |
 
 ## Build
 
@@ -24,6 +24,11 @@ A free mod tool for the game Where Winds Meet, with source code. Unofficial and 
 - Tests: `powershell -ExecutionPolicy Bypass -File tests\run.ps1`
 
 When a source file is added, list it in `app/legal/shipped.txt`. The build says so if it's missing: the uninstaller goes by that list.
+
+## Release
+
+`powershell -ExecutionPolicy Bypass -File release.ps1` builds the program and packs everything `app/legal/shipped.txt` names into a folder and a zip.
+Before that: raise `<Version>` in `app/WwmModTool.csproj`, add to `release-docs/CHANGES.txt`, run the tests, and do `tests/SMOKE-TEST.md` in the real game.
 
 ## Licence
 

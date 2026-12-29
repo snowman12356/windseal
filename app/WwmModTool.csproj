@@ -9,7 +9,7 @@
     <AssemblyName>Windseal</AssemblyName>
     <RootNamespace>WwmTool</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.7.28</Version>
+    <Version>1.7.29</Version>
     <Product>Windseal</Product>
     <Description>Windseal, a mod tool for Where Winds Meet</Description>
     <Authors>snowman12356</Authors>
@@ -37,6 +37,9 @@
     </ReadLinesFromFile>
     <ItemGroup>
       <Mine Include="@(Compile->'Source\%(Identity)');@(EmbeddedResource->'Source\%(Identity)')" Exclude="Source\obj\**" />
+      <!-- the loader's source has to go out with dxgi.dll (GPL), and MinHook's licence too -->
+      <LoaderFile Include="..\loader\**\*" Exclude="..\loader\tests\**;..\loader\built\**;..\loader\ProjectBunny\**;..\loader\dxgi.dll;..\loader\**\*.log;..\loader\**\.clang-format" />
+      <Mine Include="@(LoaderFile->'Loader\%(RecursiveDir)%(Filename)%(Extension)')" />
       <Missing Include="@(Mine)" Exclude="@(Shipped)" />
     </ItemGroup>
     <Error Condition="'@(Missing)' != ''" Text="legal\shipped.txt doesn't list @(Missing, ', ')" />

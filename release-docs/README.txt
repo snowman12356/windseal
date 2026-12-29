@@ -132,4 +132,6 @@ LICENCE AND CREDITS
   are yours, free or paid. See LICENSE.txt and CREDITS.txt.
   The mod loader and the Blender script have a licence of their own,
   GPL 3.0 or later: see GPL-3.0.txt in "Licenses".
-  The source code is in "Source".
+  The source code is all here: Windseal's in "Source", the mod loader's in
+  "Loader", with the licence of MinHook, which it uses, in "Loader\minhook".
+  What's new is in CHANGES.txt.

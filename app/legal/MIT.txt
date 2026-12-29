@@ -1,5 +1,8 @@
 MIT License, used by .NET, Windows Forms, Vanara, ChineseCalendar and STTextBox.
-Each is copyright its own authors. The copy below is the one .NET comes with.
+Each is copyright its own authors:
+  Vanara: Copyright (c) 2017 David Hall
+  STTextBox: Copyright (c) 2022 STTextBox
+The copy below is the one .NET comes with.
 
 
 The MIT License (MIT)

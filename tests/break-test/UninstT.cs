@@ -63,7 +63,7 @@ public static partial class Drive {
             Files(b.W).SetEquals(game) && Files(b.Mods).SetEquals(mods) && left.Count == 0);
         T("the program's own files and settings are gone",
             !home.Any(f => f is "README.txt" or "LICENSE.txt" or "settings.json" or "settings (damaged).json" || f.StartsWith("Previews")
-                || f.StartsWith("Licenses") || f.StartsWith("Add-on") || f == @"Source\Core.cs" || f.StartsWith(@"Source\legal")),
+                || f.StartsWith("Licenses") || f.StartsWith("Add-on") || f.StartsWith("Loader") || f == @"Source\Core.cs" || f.StartsWith(@"Source\legal")),
             string.Join(", ", home));
         T("other people's things beside it stay",
             new[] { "my holiday.jpg", @"Source\my own project\main.cs", @"Source\notes.txt", @"Backups\Before new look\old.txt",
@@ -71,7 +71,8 @@ public static partial class Drive {
         T("and what I made stays",
             home.Any(f => f.StartsWith(@"Library\10000001")) && home.Any(f => f.StartsWith("Ini history")) && Backups.List(b.S).Count == 1
                 && Directory.Exists(Path.Combine(b.S.Textures, "0a1b2c98 Cape")));
-        T("emptied folders are gone", !Directory.Exists(b.Home + "\\Licenses") && !Directory.Exists(b.Home + "\\Add-on"));
+        T("emptied folders are gone", !Directory.Exists(b.Home + "\\Licenses") && !Directory.Exists(b.Home + "\\Add-on")
+            && !Directory.Exists(b.Home + "\\Loader"));
         // remove everything
         b = Used("all");
         left = Uninstall.Run(Uninstall.Make(b.S, true, true, none));
