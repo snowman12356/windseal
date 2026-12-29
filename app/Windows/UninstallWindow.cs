@@ -1,7 +1,7 @@
 namespace WwmTool;
 
 public class UninstallWindow : InkWindow {
-    readonly AntdUI.Radio keep = Dot("Keep my mods"), drop = Dot("Remove my mods and the mod loader");
+    readonly AntdUI.Radio keep = Dot("Keep my mods"), drop = Dot("Remove my mods");
 
     readonly AntdUI.Checkbox mine = new() {
         Text = "Also remove my pictures, library and backups",
@@ -35,7 +35,8 @@ public class UninstallWindow : InkWindow {
         h.ForeColor = Ui.Hot;
         h.Margin = new(0, 0, 0, U(16));
         p.Controls.Add(keep);
-        keep.Margin = new(0, 0, 0, U(8));
+        keep.Margin = new(0, 0, 0, 0);
+        Say("The files stay, but they no longer load in the game.", true, 26, 10);
         p.Controls.Add(drop);
         drop.Margin = new(0, 0, 0, U(16));
         keep.Checked = true;

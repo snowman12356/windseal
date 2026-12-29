@@ -317,10 +317,13 @@ public sealed class ToolsPage : Page {
         var home = Settings.Home.TrimEnd('\\');
         var exe = Environment.ProcessPath;
         var rest = Directory.EnumerateFileSystemEntries(home).Where(x => !x.Equals(exe, StringComparison.OrdinalIgnoreCase)).Select(Path.GetFileName).ToList();
+        var back = plan.Back == "" ? "" : !File.Exists(plan.Back) ? "\n\nThe dxgi.dll you had before Windseal is back in the game folder."
+            : "\n\nThe dxgi.dll you had before Windseal couldn't be put back. It's here:\n" + plan.Back;
         MessageBox.Show(main,
             "Windseal is uninstalled." + (mods ? "" : "\n\nYour mods: " + s.ModsDir)
+                + back
                 + (rest.Count > 0 ? "\n\nStill in its folder: " + string.Join(", ", rest.Take(10)) + (rest.Count > 10 ? " and more" : "") : "")
-                + (left.Count > 0 ? "\n\nIn use, so not removed:\n" + string.Join("\n", left.Take(6)) : ""),
+                + (left.Count > 0 ? "\n\nCouldn't be removed:\n" + string.Join("\n", left.Take(6)) : ""),
             main.Text);
         Process.Start(Uninstall.Last(exe, home));
         main.Close();

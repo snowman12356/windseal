@@ -4,6 +4,7 @@ namespace WwmTool;
 // All of it or nothing: when a step fails, the game folder is as it was
 public static class Setup {
     static readonly string[] GameFiles = { "dxgi.dll", "dxgi.dll.off", "wwm_dx12.ini" };
+    public const string KeptName = "dxgi (before Windseal).dll";   // Uninstall looks for it
     const string Settings0 = "[Include]\r\ninclude_recursive = Mods\r\nexclude_recursive = DISABLED*\r\nexclude_recursive = desktop.ini\r\n";
 
     // the loader that came with Windseal
@@ -97,7 +98,7 @@ public static class Setup {
     static void PutLoader(Settings s, string w, List<string> kept) {
         string on = Path.Combine(w, "dxgi.dll"), off = on + ".off";
         foreach (var f in Others(w)) {
-            var to = Mods.Unique(Path.Combine(w, "dxgi (before Windseal).dll"));
+            var to = Mods.Unique(Path.Combine(w, KeptName));
             File.Copy(f, to);
             kept.Add(to);
             File.Delete(f);

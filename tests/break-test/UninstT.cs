@@ -55,12 +55,11 @@ public static partial class Drive {
         var none = Array.Empty<string>();
         // keep everything of mine
         var b = Used("keep");
-        var game = Files(b.W);
         var mods = Files(b.Mods);
         var left = Uninstall.Run(Uninstall.Make(b.S, false, false, none));
         var home = Files(b.Home);
-        T("keeping mods: the game's folder and the mods are exactly as they were",
-            Files(b.W).SetEquals(game) && Files(b.Mods).SetEquals(mods) && left.Count == 0);
+        T("keeping mods: they're exactly as they were", Files(b.Mods).SetEquals(mods) && left.Count == 0);
+        T("but the mod loader is out of the game", Files(b.W).SetEquals(new[] { "wwm.exe", "steam_api64.dll" }), string.Join(", ", Files(b.W)));
         T("the program's own files and settings are gone",
             !home.Any(f => f is "README.txt" or "LICENSE.txt" or "settings.json" or "settings (damaged).json" || f.StartsWith("Previews")
                 || f.StartsWith("Licenses") || f.StartsWith("Add-on") || f.StartsWith("Loader") || f == @"Source\Core.cs" || f.StartsWith(@"Source\legal")),
@@ -101,6 +100,39 @@ public static partial class Drive {
         File.Copy(Path.Combine(Environment.SystemDirectory, "version.dll"), Path.Combine(b.W, "dxgi.dll"), true);
         Uninstall.Run(Uninstall.Make(b.S, true, false, none));
         T("a dxgi.dll that isn't the mod loader stays", File.Exists(Path.Combine(b.W, "dxgi.dll")));
+        // the dxgi.dll that Set up moved out of the way
+        b = Used("back");
+        string dll = Path.Combine(b.W, "dxgi.dll"), was = Path.Combine(b.W, Setup.KeptName);
+        File.WriteAllText(was, "ReShade");
+        Uninstall.Run(Uninstall.Make(b.S, false, false, none));
+        T("keeping mods puts it back", !File.Exists(was) && File.ReadAllText(dll) == "ReShade" && Directory.Exists(b.M("Hat")));
+        b = Used("back");
+        File.WriteAllText(was, "ReShade");
+        left = Uninstall.Run(Uninstall.Make(b.S, true, false, none));
+        T("so does removing them", left.Count == 0 && !File.Exists(was) && File.ReadAllText(dll) == "ReShade");
+        b = Used("back");
+        File.Move(dll, dll + ".off");
+        File.WriteAllText(was, "ReShade");
+        Uninstall.Run(Uninstall.Make(b.S, true, false, none));
+        T("also when the loader was switched off", File.ReadAllText(dll) == "ReShade" && !File.Exists(dll + ".off"));
+        foreach (var e in new[] { System.Text.Encoding.ASCII, System.Text.Encoding.Unicode }) {
+            b = Used("back");
+            File.WriteAllBytes(was, e.GetBytes("MZ. wwm_dx12.ini ."));
+            var plan = Uninstall.Make(b.S, true, false, none);
+            Uninstall.Run(plan);
+            T("an older mod loader isn't switched on again (" + e.WebName + ")", plan.Back == "" && File.Exists(was) && !File.Exists(dll));
+        }
+        b = Used("back");
+        File.WriteAllText(was, "older");
+        File.SetCreationTimeUtc(was, DateTime.UtcNow.AddDays(-3));
+        File.WriteAllText(was + " (2)", "newer");
+        Uninstall.Run(Uninstall.Make(b.S, true, false, none));
+        T("of two, the newest is put back and the other stays", File.ReadAllText(dll) == "newer" && File.ReadAllText(was) == "older");
+        b = Used("back");
+        File.WriteAllText(was, "ReShade");
+        using (new FileStream(dll, FileMode.Open, FileAccess.Read, FileShare.Read))
+            left = Uninstall.Run(Uninstall.Make(b.S, true, false, none));
+        T("while the loader can't be removed, nothing is written over it", left.Contains(dll) && Game.IsLoader(dll) && File.ReadAllText(was) == "ReShade");
         b = Used("wrong");
         File.Delete(Path.Combine(b.Mods, "d3dx.ini"));
         T("a mods folder that doesn't look like one is left alone", Uninstall.Make(b.S, true, false, none).Mods.Count == 0);
@@ -189,6 +221,6 @@ public static partial class Drive {
             LastBox);
         T("then Windows is asked to delete the program", Bot.Started.LastOrDefault()?.Contains("cmd.exe") == true, Bot.Started.LastOrDefault());
         T("the settings don't come back when it closes", !File.Exists(b.Home + "\\settings.json") && !File.Exists(b.Home + "\\README.txt"));
-        T("and the mods are still there", Directory.Exists(b.M("Hat")));
+        T("the mods are still there, the mod loader isn't", Directory.Exists(b.M("Hat")) && !File.Exists(Path.Combine(b.W, "dxgi.dll")));
     }
 }

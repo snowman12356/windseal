@@ -29,8 +29,20 @@ public static class Bin {
 public static class Uninstall {
     public class Plan {
         public List<string> Program = new(), Mods = new(), Loader = new(), Mine = new(), Shortcuts = new();
+        public string Back = "", BackTo = "";   // the dxgi.dll that Set up moved out of the way, and where it was
 
         public IEnumerable<string> All => Shortcuts.Concat(Loader).Concat(Mods).Concat(Mine).Concat(Program);
+    }
+
+    // The newest one, when there are more. Not an older mod loader: it would switch mods on again, without the files it needs
+    static string Earlier(string w) => Directory.GetFiles(w, Path.GetFileName(Setup.KeptName) + "*").Where(f => !ModLoader(f))
+        .OrderByDescending(File.GetCreationTimeUtc).FirstOrDefault() ?? "";
+
+    static bool ModLoader(string f) {
+        try {
+            ReadOnlySpan<byte> b = File.ReadAllBytes(f);   // these name their settings file
+            return Game.IsLoader(f) || b.IndexOf("wwm_dx12"u8) >= 0 || b.IndexOf(Encoding.Unicode.GetBytes("wwm_dx12")) >= 0;
+        } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }   // can't tell, so it stays where it is
     }
 
     static bool There(string p) => File.Exists(p) || Directory.Exists(p);
@@ -49,21 +61,24 @@ public static class Uninstall {
             if (s.ModsDir != "" && File.Exists(Path.Combine(s.ModsDir, "d3dx.ini")))
                 p.Mods = new[] { "Mods", "ShaderFixes", "ShaderFixes_DX12", "d3dx.ini", "d3dx_user.ini", MeshIds.FileName }.Select(x => Path.Combine(s.ModsDir, x)).Where(There)
                     .ToList();
-            if (s.Win64r != "" && File.Exists(Path.Combine(s.Win64r, "wwm.exe"))) {
-                foreach (var f in new[] { "dxgi.dll", "dxgi.dll.off" }) {
-                    var x = Path.Combine(s.Win64r, f);
-                    if (File.Exists(x) && Game.IsLoader(x))
-                        p.Loader.Add(x);
-                }   // a dxgi.dll of something else, such as ReShade, stays
-                // what an older loader left behind goes too, unless that one is still in use: the game wouldn't start without its files
-                if (!Game.LoaderOn(s.Win64r) || Game.LoaderKnown(s.Win64r)) {
-                    foreach (var f in new[] { "wwmfix.dll", "wwm_dx12.ini", "wwm_dx12" })
-                        p.Loader.Add(Path.Combine(s.Win64r, f));
-                    p.Loader.AddRange(Directory.GetFiles(s.Win64r, "wwm_dx12_*.log"));
-                }
-                p.Loader.Add(Path.Combine(s.Win64r, "windseal_loader.log"));
-                p.Loader = p.Loader.Where(There).ToList();
+        }
+        // the mod loader came with Windseal, so it always goes along, also when the mods stay
+        if (s.Win64r != "" && File.Exists(Path.Combine(s.Win64r, "wwm.exe"))) {
+            foreach (var f in new[] { "dxgi.dll", "dxgi.dll.off" }) {
+                var x = Path.Combine(s.Win64r, f);
+                if (File.Exists(x) && Game.IsLoader(x))
+                    p.Loader.Add(x);
+            }   // a dxgi.dll of something else, such as ReShade, stays
+            // what an older loader left behind goes too, unless that one is still in use: the game wouldn't start without its files
+            if (!Game.LoaderOn(s.Win64r) || Game.LoaderKnown(s.Win64r)) {
+                foreach (var f in new[] { "wwmfix.dll", "wwm_dx12.ini", "wwm_dx12" })
+                    p.Loader.Add(Path.Combine(s.Win64r, f));
+                p.Loader.AddRange(Directory.GetFiles(s.Win64r, "wwm_dx12_*.log"));
             }
+            p.Loader.Add(Path.Combine(s.Win64r, "windseal_loader.log"));
+            p.Loader = p.Loader.Where(There).ToList();
+            p.Back = Earlier(s.Win64r);
+            p.BackTo = Path.Combine(s.Win64r, "dxgi.dll");
         }
         if (mine) {
             // only the sets, things, backups and copies the tool made; these folders can be set to anywhere
@@ -137,6 +152,8 @@ public static class Uninstall {
             else if (!p.Shortcuts.Contains(x) && !p.Loader.Contains(x))
                 parents.Add(Path.GetDirectoryName(x));
         }
+        if (p.Back != "" && !There(p.BackTo))
+            SafeFile.Quietly("put back " + p.BackTo, () => File.Move(p.Back, p.BackTo));
         // folders that are empty now, from the inside out, but not the one the program is still in
         var home = Settings.Home.TrimEnd('\\');
         foreach (var d in parents.Concat(new[] { "Textures", "Library", "Backups", "Removed mods", "Source", "Add-on",

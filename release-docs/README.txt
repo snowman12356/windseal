@@ -112,8 +112,11 @@ IF SOMETHING IS WRONG
 
 REMOVE IT
   In Tools, press "Uninstall...". You choose whether your mods stay:
-  - Keep them, and they keep working in the game.
-  - Remove them, and the mod loader goes too, so the game is back to normal.
+  - Keep them, and their files stay where they are.
+  - Remove them, and they go to the Recycle Bin.
+  The mod loader goes either way, so the game is back to normal and no mods
+  load. If Set up moved a dxgi.dll of yours out of the way, such as ReShade's,
+  it's put back.
   You can also have your pictures, library and backups removed. Mods and
   everything you made go to the Recycle Bin. Only things that belong to Windseal
   are removed; anything else in the same folder stays.

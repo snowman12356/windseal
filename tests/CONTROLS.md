@@ -187,7 +187,7 @@ The three steps at the top are clickable: `MakePage.Step`.
 | `Get it  →` | button, my character | `Export` | character |
 | `Someone else` | button, my character | the next person | character |
 | `Pick nothing` | button, my character | `PartView.Clear` | character |
-| Keep my mods, Remove my mods and the mod loader | radio buttons, uninstall | `Uninstall.Make` | uninstui |
+| Keep my mods, Remove my mods | radio buttons, uninstall | `Uninstall.Make`; the mod loader goes either way | uninst, uninstui |
 | Also remove my pictures, library and backups | tick box, uninstall | `Uninstall.Make` | uninstui |
 | `Uninstall` | button, uninstall | `Uninstall.Run` | uninstui |
 | page | dropdown, licence | `Legal.Text` | legal |

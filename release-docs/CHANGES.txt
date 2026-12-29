@@ -1,5 +1,11 @@
 CHANGES
 
+1.8.2
+  - Uninstall always takes the mod loader out of the game, also when you keep
+    your mods.
+  - Uninstall puts back the dxgi.dll that Set up moved out of the way, such as
+    ReShade's.
+
 1.8.0
   - Set up: puts in the mod loader, its settings and a mods folder for you.
     It opens by itself the first time.
