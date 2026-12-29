@@ -12,9 +12,9 @@ Add, switch, sort and make mods, and change how your character and the game look
 - Make mods: new pictures, a new shape in Blender, or hiding things
 - Collects what the game draws, so you can change it
 
-**You need** Windows 10 or 11 (64-bit), the game in DirectX 12, and the .NET 8 Desktop Runtime (x64) from Microsoft. Only the Steam version has been tested.
+**You need** Windows 10 or 11 (64-bit), the game in DirectX 12, and the .NET 10 Desktop Runtime (x64) from Microsoft. Only the Steam version has been tested.
 
-**Install:** unzip it into a folder of its own and follow README.txt. No mods and no game files come with it.
+**Install:** unzip it into a folder of its own, open Windseal.exe and press **Set up**. It finds the game and puts everything in its place. No mods and no game files come with it.
 
 **Antivirus:** mod loaders work from inside the game, and some antivirus programs don't like that. The full source code is in the zip. The .sha256 file lets you check that your download is the real one.
 

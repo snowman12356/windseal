@@ -151,8 +151,10 @@ public static class Game {
             return r;
         A(LoaderKnown(w), LoaderOn(w) ? "Mod loader is on" : "Mod loader is off (the game starts without mods)", LoaderOn(w)
             ? "The dxgi.dll in the game folder isn't Windseal's mod loader" : "The mod loader (dxgi.dll) is missing");
+        if (Setup.Old(w))
+            A(false, "", "Windseal brought a newer mod loader, " + Setup.BundledVersion + ". Press Set up to put it in");
         A(Directory.Exists(s.ModsDir) && File.Exists(Path.Combine(s.ModsDir, "d3dx.ini")), "Mods folder found: " + s.ModsDir,
-            "The mods folder in wwm_dx12.ini doesn't exist: " + s.ModsDir);
+            s.ModsDir == "" ? "There's no mods folder yet" : "The mods folder in wwm_dx12.ini doesn't exist: " + s.ModsDir);
         foreach (var f in LoaderIni.Dlls(w)) {
             var n = Path.GetFileName(f);
             bool there = File.Exists(f), bad = there && FailedToLoad(w, f);

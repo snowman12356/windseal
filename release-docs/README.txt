@@ -14,9 +14,9 @@ WHAT YOU NEED
     Steam, Epic or the game's own launcher. Only the Steam version has been
     tested. If it isn't found, start the game once while Windseal is open, or
     click "Game" in Tools.
-  - .NET 8 Desktop Runtime (x64), free from Microsoft. If it's missing,
+  - .NET 10 Desktop Runtime (x64), free from Microsoft. If it's missing,
     Windows offers to get it the first time you open Windseal.
-    https://dotnet.microsoft.com/download/dotnet/8.0
+    https://dotnet.microsoft.com/download/dotnet/10.0
 
   The mod loader comes with Windseal, in the "Loader" folder.
 
@@ -25,37 +25,26 @@ WHAT YOU NEED
   - Blender, to change the shape of things
 
 
-PUT IN THE MOD LOADER (once)
+SET UP (once)
   1. Close the game.
-  2. Make a folder for your mods, for example D:\WWM Mods. Any
-     language is fine. In it, make a folder called Mods and an empty text
-     file called d3dx.ini.
-  3. Open the game's folder: in Steam, right-click the game, Manage, Browse
-     local files, then open Engine\Binaries\Win64r. wwm.exe is in there.
-     For other versions, "Game" in Tools shows the folder.
-  4. Copy dxgi.dll from the "Loader" folder into it. If there's already a
-     dxgi.dll there, move that one somewhere safe first.
-  5. In the same folder, make a text file called wwm_dx12.ini with these two
-     lines, and your own mods folder in the second:
-         [wwm-dx12]
-         mods_dir = D:\WWM Mods
+  2. Unzip all of Windseal into a folder of its own, for example D:\Windseal.
+     Not in Program Files, because it keeps your backups and pictures next to
+     itself.
+  3. Open Windseal.exe. The first time, Set up opens by itself. Later it's a
+     button on the Play page, for as long as something is missing.
+  4. It has found your game and picked a mods folder. Change them if you like,
+     then press "Set up".
 
-  Windows may hide the end of file names. If it does, turn on "File name
-  extensions" under View, so you don't end up with d3dx.ini.txt.
-
-  Using another mod loader already? Windseal needs its own: move the other
-  dxgi.dll out of the game folder first.
+  That puts the mod loader (dxgi.dll) and its settings (wwm_dx12.ini) in the
+  game folder and makes your mods folder. If a dxgi.dll of something else is
+  there, Windseal asks first and keeps it under another name. If anything goes
+  wrong, it puts everything back.
 
 
 START
-  1. Unzip Windseal into a folder of its own, for example D:\Windseal. Not in
-     Program Files, because it keeps your backups and pictures next to itself.
-  2. Open Windseal.exe. The Play page shows whether it found the game, the mod
-     loader and your mods folder.
-  3. Press "Back up now".
-  4. Go to My mods and drop a mod on "Drop mods here".
-  5. Close the game if it's open, then press "Play with mods". If Steam asks,
-     pick DirectX 12. In DirectX 11 the game runs without mods.
+  1. Go to My mods and drop a mod on "Drop mods here".
+  2. On the Play page, press "Play with mods". If Steam asks, pick DirectX 12.
+     In DirectX 11 the game runs without mods.
 
 
 EVERYDAY USE
@@ -79,8 +68,11 @@ EVERYDAY USE
 
 
 IF SOMETHING IS WRONG
-  - The Play page can't find something: check the steps for the mod loader.
-    If only the game is missing, pick it in Tools.
+  - The Play page says something is missing: press "Set up" there.
+  - Set up can't do it? By hand: copy dxgi.dll from the "Loader" folder into the
+    game folder, next to wwm.exe. Beside it, make a text file wwm_dx12.ini with
+    the line  mods_dir = D:\WWM Mods  (your own mods folder). In that folder,
+    make a folder Mods and an empty text file d3dx.ini.
   - A mod doesn't show: click "Check all mods" in Tools. "Loader log", also in
     Tools, says what the loader did the last time you played.
   - Everything broke after a game update: play without mods until Windseal and

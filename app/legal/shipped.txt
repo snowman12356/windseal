@@ -93,6 +93,7 @@ Source\Core\Presets.cs
 Source\Core\SafeFile.cs
 Source\Core\Sets.cs
 Source\Core\Settings.cs
+Source\Core\Setup.cs
 Source\Core\Shapes.cs
 Source\Core\Shell.cs
 Source\Core\Thumbs.cs
@@ -136,6 +137,7 @@ Source\Windows\InkWindow.cs
 Source\Windows\LegalWindow.cs
 Source\Windows\MeshIdWindow.cs
 Source\Windows\PresetWindow.cs
+Source\Windows\SetupWindow.cs
 Source\Windows\UninstallWindow.cs
 Source\WwmModTool.csproj
 WARNING.txt

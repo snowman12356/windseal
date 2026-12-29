@@ -36,6 +36,7 @@ public class Settings {
 
     // something to tell the person about the settings that were just loaded
     public static string Trouble;
+    public static bool Fresh;   // there were no settings yet: Windseal was never open here
 
     // another program, such as a virus scanner, may hold the file for a moment. Starting without it would lose what's in it
     static string Text() {
@@ -48,6 +49,7 @@ public class Settings {
     public static Settings Load() {
         Settings s = null;
         Trouble = null;
+        Fresh = !File.Exists(File_);
         if (File.Exists(File_))
             try {
                 s = JsonSerializer.Deserialize<Settings>(Text());

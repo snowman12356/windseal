@@ -32,6 +32,21 @@ public static class LoaderIni {
 
     public static bool HasDir(string w) => File.Exists(At(w)) && Dir.IsMatch(Read(At(w)));
 
+    // the settings file made or put right for this mods folder, with mods on
+    public static void Put(string w, string d) {
+        if (HasDir(w))
+            SetModsDir(w, d);
+        else {
+            var t = File.Exists(At(w)) ? Read(At(w)).TrimEnd() + "\r\n" : "";
+            SafeFile.KeepToday(At(w), "wwm_dx12");
+            IniText.Write(At(w), (t.Trim() == "" ? "[wwm-dx12]\r\n" : t) + "mods_dir = " + d + "\r\n");
+        }
+        var now = Read(At(w));
+        var on = Regex.Replace(now, @"(?im)^([ \t]*mods_on[ \t]*=[ \t]*)0\b", "${1}1");
+        if (on != now)
+            IniText.Write(At(w), on);
+    }
+
     public static void SetModsDir(string w, string d) {
         var t = Dir.Replace(Read(At(w)), m => m.Groups[1].Value + d);
         SafeFile.KeepToday(At(w), "wwm_dx12");

@@ -28,6 +28,8 @@ public static partial class Mods {
                 Say(sec.No, "[" + sec.Name + "] is there twice.");
             if (sec.Is("CustomShader"))
                 def.Add(sec.Name);
+            if (sec.Is("ShaderRegex"))
+                Say(sec.No, "Windseal's mod loader can't do [ShaderRegex] sections, so this part of the mod won't work.");
             foreach (var l in sec.Lines) {
                 if (Regex.IsMatch(l.Text, @"^if\b", RegexOptions.IgnoreCase))
                     depth++;
@@ -44,8 +46,13 @@ public static partial class Mods {
             r.Add(Path.GetFileName(f.Path) + ": the last \"if\" has no \"endif\".");
     }
 
+    static bool CanCommand(IniSection s) => s.Is("TextureOverride") || s.Is("ShaderOverride") || s.Is("CommandList") || s.Is("CustomShader") || s.Is("Present");
+
     static void CheckLine(IniFile f, IniSection sec, IniLine l, Action<string> say, Action<string> uses) {
         var v = l.Value;
+        // what the loader leaves out: see "Not yet" in its README
+        if (CanCommand(sec) && Regex.IsMatch(l.Key, @"^((pre|post)\s+)?(Resource|clear$)", RegexOptions.IgnoreCase))
+            say("Windseal's mod loader can't do \"" + l.Key + " =\" yet, so this line is left out.");
         if (l.Is("hash")) {
             bool tex = sec.Is("TextureOverride");
             if (!Regex.IsMatch(v, tex ? "^[0-9a-fA-F]{8}$" : "^[0-9a-fA-F]{16}$"))

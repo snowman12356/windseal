@@ -1,6 +1,6 @@
 # Every control in Windseal, and what it does
 
-Made from the source of 1.7.28. The "map" suite in `stress.ps1` compares this file with the source: a button that isn't listed here,
+Made from the source of 1.8.0. The "map" suite in `stress.ps1` compares this file with the source: a button that isn't listed here,
 or a line here whose button is gone, fails the test. Names in `code` are the exact words on the control.
 
 "Suites" are the tests that already use it with real answers. every, spam, huntspam, badinput, idfix, missing and cleanup are run by
@@ -24,6 +24,7 @@ or a line here whose button is gone, fails the test. Names in `code` are the exa
 |---|---|---|---|
 | `Play with mods` | button | `Launch(true)`: ban warning, `Mods.Fix`, `Order.Apply`, `Game.SetLoader`, `Extras.Ready`, `RunBefore`, `Game.Launch` | pages, whenplay, spam, missing |
 | `Play without mods` | button | `Launch(false)`: `Game.SetLoader` renames dxgi.dll to dxgi.dll.off, then `Game.Launch` | pages, spam |
+| `Set up…` | button | `SetUp` > SetupWindow. Only there while something is missing or the mod loader is old; opens by itself the first time | setup |
 | `Mods look right` | button | keeps `Game.Build` as `LastBuild` | pages |
 | `Back up now` | button | `Backups.Make` | pages, backup, spam |
 | `Restore a backup…` | button | `Restore` > `Backups.Restore` | pages, backup |
@@ -166,6 +167,9 @@ The three steps at the top are clickable: `MakePage.Step`.
 
 | Control | Kind | What it runs | Suites |
 |---|---|---|---|
+| `Change…` | button, set up | picks the game or the mods folder | setup |
+| `Set up` | button, set up | `Setup.Run`; says Done afterwards | setup |
+| `Not now` | button, set up | closes it | setup |
 | `Pick…` | button, in questions | file window | whenplay |
 | `Save` | button, .ini editor | `SaveNow` | windows, badinput |
 | `Last version` | button, .ini editor | `Previous` | windows, idfix |

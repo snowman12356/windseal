@@ -33,7 +33,7 @@ public sealed class Previews : Part {
                     try {
                         thumbs[i] = TextureFile.Open(p);
                         continue;
-                    } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Log.Once("Couldn't open " + p, e); }
+                    } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.ExternalException) { Log.Once("Couldn't open " + p, e); }
                 }
             } else if ((DateTime.Now - t).TotalSeconds > 6) {
                 if ((DateTime.Now - t).TotalSeconds < 60)

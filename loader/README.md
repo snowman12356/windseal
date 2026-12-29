@@ -13,7 +13,7 @@ It hides nothing from the game or its anti-cheat. Modding can get an account ban
 - `src\hunt.inl` finding and exporting for Windseal, over the shared memory `Local\WwmHuntV1`
 - `src\gpu.cpp` loads pictures, meshes and shaders in the background
 - `build.bat <folder>` builds dxgi.dll there; `built\` holds the last tested one
-- `tests\` (this and `built\` aren't in the download) the stand-in game on the game's own DirectX files, a picture compare, a mod reader test, a test of the saved settings (`saved.cpp`), small mods
+- `tests\` (this and `built\` aren't in the download) the stand-in game on the game's own DirectX files, a picture compare, a mod reader test, tests of the saved settings (`saved.cpp`), and of `post` lines, damaged mods and faults (`post.cpp`), small mods
 
 ## Settings
 Reads `wwm_dx12.ini` (`mods_dir`, `mods_on`, `debug`, `load_dll`), in UTF-8, UTF-16 or this PC's own text format, and so for mods' `.ini` files. Writes `windseal_loader.log` in the game folder.
@@ -24,7 +24,7 @@ F10 reloads all mods; `[Hunting] reload_config` in `d3dx.ini` changes the key.
 
 ## Works
 Texture swaps, model swaps, hiding by mesh or shader, `handling = skip`, `draw`/`drawindexed` (also `from_caller`, `auto`),
-command lists, custom compute shaders, on-screen labels, constants, `global persist`, if/elif/else, `$active`-style
+command lists, `post` lines (after the draw; an `if` around them counts), custom compute shaders, on-screen labels, constants, `global persist`, if/elif/else, `$active`-style
 conditions, keys (cycle, toggle, hold), `match_priority`, `match_first_index`, namespaces, replacement vertex shaders
 (below). For Windseal: finding by blinking, exporting shapes and pictures, small pictures, live reload,
 and since 0.3 who wears what, and reading several meshes together (`ASK_WHO`, `ASK_MANY` in `hunt.inl`).

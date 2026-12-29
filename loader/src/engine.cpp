@@ -190,7 +190,7 @@ struct Big {
 };
 
 static std::atomic<Big *> g_big[64];
-static const UINT EXTRA = 0x20000;
+static const UINT EXTRA = 0x20000, MOST = 1000000, LEAST = 0x2000;   // room for mods; what every graphics card takes; less is no use
 static Big g_noBig{};   // marks a place that is free again
 
 static Big *bigAt(SIZE_T c) {
@@ -1171,8 +1171,10 @@ struct Run {
             case Cmd::SetIni: g_ini[c.idx][c.comp] = num(0); break;
             case Cmd::Skip: skip = true; break;
             case Cmd::RunList:
-                exec(c.list->cmds, depth + 1);
-                exec(c.list->post, depth + 1);
+                if (c.half != 2)
+                    exec(c.list->cmds, depth + 1);
+                if (c.half != 1)
+                    exec(c.list->post, depth + 1);
                 break;
             case Cmd::RunShader: shader(c.shader); break;
             case Cmd::BindSrv:
@@ -1400,13 +1402,6 @@ struct Run {
     }
 };
 
-static int fault(EXCEPTION_POINTERS *e) {
-    if (!g_off.exchange(true))
-        say("the loader made a mistake (%08lx at %p): mods are off until the game restarts", e->ExceptionRecord->ExceptionCode,
-            e->ExceptionRecord->ExceptionAddress);
-    return EXCEPTION_EXECUTE_HANDLER;
-}
-
 static void barrier(List *l, ID3D12Resource *r, D3D12_RESOURCE_STATES a, D3D12_RESOURCE_STATES b) {
     D3D12_RESOURCE_BARRIER x = {};
     x.Transition = { r, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, a, b };
@@ -1455,8 +1450,12 @@ static bool draw(List *l, const Caller &c) {   // true = the game's draw is take
     }
     if (!by[0] && !by[1] && !by[2])
         return false;
+    // the game records its lists on several threads, and a mod's variables are there only once: one modded draw at a time
+    static std::mutex one;
+    std::lock_guard<std::mutex> turn(one);
     Own own;
     Run r;
+    std::vector<Section *> ran;
     r.l = l;
     r.s = &s;
     r.c = &c;
@@ -1480,34 +1479,66 @@ static bool draw(List *l, const Caller &c) {   // true = the game's draw is take
                     int z = 0;
                     if (s.pipe->state.compare_exchange_strong(z, 1)) {
                         Pipe *p = s.pipe;
-                        inBackground([p] { makeFixed(p); });
+                        inBackground([p] { makeFixed(p); }, [p] { p->state = 3; });
                     }
                     if (s.pipe->state < 2)
                         continue;
                 }
                 r.exec(x->cmds, 0);
+                if (!x->post.empty())
+                    ran.push_back(x);
                 any = true;
             }
     if (!any)
         return false;
-    if (!r.skip)
+    const bool skip = r.skip;
+    if (!skip)
         r.go(c);
+    for (Section *x : ran)
+        r.exec(x->post, 0);
     r.back();
     if (s.id && by[2]) {
         char q[24];
         sprintf_s(q, "dr%08x%d", s.id, r.drawn > 0);
         sayOnce(q, "mesh %08x (vs %016llx ps %016llx): %d mod draws, %d left out, game's own %s", s.id, s.pipe->vs, s.pipe->ps, r.drawn, r.dropped,
-                r.skip ? "hidden" : "changed");
+                skip ? "hidden" : "changed");
     }
-    if (r.skip && !r.drawn && r.dropped)
+    if (skip && !r.drawn && r.dropped)
         return false;   // better the game's mesh than none
     return true;
+}
+
+static void undo(List *l) {   // after a fault halfway: everything a mod can have changed goes back to what the game had set
+    Own own;
+    St &s = stOf(l);
+    if (s.pso)
+        o_SetPso(l, s.pso);
+    o_SetIb(l, s.hasIb ? &s.ib : nullptr);
+    o_SetVb(l, 0u, 8u, s.vb);
+    Root *r = s.root;
+    if (!r)
+        return;
+    for (UINT p = 0; p < 64; p++)
+        if (r->size[p] && s.arg[p])
+            o_SetTable(l, p, Gpu{ s.arg[p] });
+    for (auto &stage : r->srv)
+        for (auto &q : stage)
+            if (q.kind == 2 && s.arg[q.param])
+                o_SetRootSrv(l, q.param, s.arg[q.param]);
+}
+
+static void undoSafe(List *l) {
+    __try {
+        undo(l);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
 }
 
 static bool drawSafe(List *l, const Caller &c) {
     __try {
         return draw(l, c);
     } __except (fault(GetExceptionInformation())) {
+        undoSafe(l);
         return false;
     }
 }
@@ -1590,13 +1621,25 @@ static HRESULT STDMETHODCALLTYPE h_CreateHeap(Dev *d, const D3D12_DESCRIPTOR_HEA
             noteHeap((ID3D12DescriptorHeap *)*o, p->NumDescriptors, inc, nullptr);
         return h;
     };
-    if (!(p->Flags & D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE) || p->NumDescriptors < 100000 || p->NumDescriptors + EXTRA > 1000000)
+    if (!(p->Flags & D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE) || p->NumDescriptors < 100000)
         return plain();
+    // when the game's own table grows, mods make do with less. Past a million entries only the newest kind of card may take it
+    UINT extra = std::min(EXTRA, p->NumDescriptors < MOST ? (MOST - p->NumDescriptors) / Ring::CHUNK * Ring::CHUNK : 0);
+    if (extra < LEAST) {
+        D3D12_FEATURE_DATA_D3D12_OPTIONS q = {};
+        if (FAILED(d->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &q, sizeof q)) || q.ResourceBindingTier < D3D12_RESOURCE_BINDING_TIER_3) {
+            say("texture table of %u entries: no room for mods, so their pictures can't be used", p->NumDescriptors);
+            return plain();
+        }
+        extra = EXTRA;
+    }
     D3D12_DESCRIPTOR_HEAP_DESC e = *p;
-    e.NumDescriptors += EXTRA;
+    e.NumDescriptors += extra;
     HRESULT h = o_CreateHeap(d, &e, i, o);
-    if (FAILED(h) || !*o)
+    if (FAILED(h) || !*o) {
+        say("texture table of %u entries: the graphics card doesn't take %u more, so pictures of mods can't be used (%08lx)", p->NumDescriptors, extra, h);
         return plain();
+    }
     auto *heap = (ID3D12DescriptorHeap *)*o;
     auto *b = new Big();
     b->heap = heap;
@@ -1614,7 +1657,7 @@ static HRESULT STDMETHODCALLTYPE h_CreateHeap(Dev *d, const D3D12_DESCRIPTOR_HEA
         return h;
     }
     b->tw = b->twin->GetCPUDescriptorHandleForHeapStart();
-    b->ring.init({ b->end }, { b->gend }, inc, EXTRA);
+    b->ring.init({ b->end }, { b->gend }, inc, extra);
     b->views = noteHeap(heap, p->NumDescriptors, inc, b);
     int n = 0, at = -1;
     for (int k = 0; k < (int)_countof(g_big) && at < 0; k++) {
@@ -1630,7 +1673,7 @@ static HRESULT STDMETHODCALLTYPE h_CreateHeap(Dev *d, const D3D12_DESCRIPTOR_HEA
             break;
         n += q != &g_noBig;
     }
-    say("texture table of %u entries, %u more added for mods (%d in use)%s", b->count, EXTRA, n, at < 0 ? " - too many, this one isn't followed" : "");
+    say("texture table of %u entries, %u more added for mods (%d in use)%s", b->count, extra, n, at < 0 ? " - too many, this one isn't followed" : "");
     return h;
 }
 
@@ -1789,20 +1832,23 @@ static HRESULT STDMETHODCALLTYPE h_Close(List *l) {
             copyArgs(l, s);
         }
         s.clear();
-        HRESULT h = o_Close(l);
-        memset(s.fn, 0, sizeof s.fn);
-        return h;
     }
-    return o_Close(l);
+    HRESULT h = o_Close(l);
+    if (!t_own) {   // also when mods are off: the list gets its functions back at the next reset
+        St &s = stOf(l);
+        memset(s.fn, 0, sizeof s.fn);
+    }
+    return h;
 }
 
 static HRESULT STDMETHODCALLTYPE h_Reset(List *l, ID3D12CommandAllocator *a, ID3D12PipelineState *p) {
     HRESULT h = o_Reset(l, a, p);
-    if (!PASS && SUCCEEDED(h)) {
+    if (!t_own && SUCCEEDED(h)) {
         St &s = stOf(l);
         s.clear();
         ownTable(l, s);
-        setPso(s, p);
+        if (!g_off)
+            setPso(s, p);
     }
     return h;
 }
@@ -2052,7 +2098,7 @@ static void frame(IDXGISwapChain *sc, ID3D12CommandQueue *q) {
         DWORD fp = 0;
         if (fw)
             GetWindowThreadProcessId(fw, &fp);
-        pollKeys(m, fp == GetCurrentProcessId(), [&](Section *s) { r.exec(s->cmds, 0); });
+        pollKeys(m, fp == GetCurrentProcessId(), [&](Section *s, bool post) { r.exec(post ? s->post : s->cmds, 0); });
         for (auto *s : m.present) {
             for (auto *x : s->uses)
                 if (!x->state)

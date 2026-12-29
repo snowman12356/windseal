@@ -49,29 +49,46 @@ GpuRes::~GpuRes() {
 
 static std::mutex s_wm;
 static std::condition_variable s_wc;
-static std::deque<std::function<void()>> s_work;
+static std::deque<std::pair<std::function<void()>, std::function<void()>>> s_work;
 
-void inBackground(std::function<void()> f) {
+static void work(const std::pair<std::function<void()>, std::function<void()>> &f) {
+    try {
+        f.first();
+    } catch (const std::exception &e) {   // no memory, mostly: that one thing is left out
+        say("something of a mod couldn't be loaded: %s", e.what());
+        if (f.second)
+            f.second();
+    }
+}
+
+static void workSafe(const std::pair<std::function<void()>, std::function<void()>> &f) {
+    __try {
+        work(f);
+    } __except (fault(GetExceptionInformation())) {
+    }
+}
+
+void inBackground(std::function<void()> f, std::function<void()> failed) {
     static std::once_flag o;
     std::call_once(o, [] {
         std::thread([] {
             Own own;
             SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
             for (;;) {
-                std::function<void()> f;
+                std::pair<std::function<void()>, std::function<void()>> f;
                 {
                     std::unique_lock<std::mutex> l(s_wm);
                     s_wc.wait(l, [] { return !s_work.empty(); });
                     f = std::move(s_work.front());
                     s_work.pop_front();
                 }
-                f();
+                workSafe(f);
             }
         }).detach();
     });
     {
         std::lock_guard<std::mutex> l(s_wm);
-        s_work.push_back(std::move(f));
+        s_work.push_back({ std::move(f), std::move(failed) });
     }
     s_wc.notify_one();
 }
@@ -160,7 +177,12 @@ static bool submit() {
     return WaitForSingleObject(s_ev, 20000) == WAIT_OBJECT_0;
 }
 
-static bool begin() { return SUCCEEDED(s_al->Reset()) && SUCCEEDED(s_list->Reset(s_al.Get(), 0)); }
+static bool begin() {
+    if (SUCCEEDED(s_al->Reset()) && SUCCEEDED(s_list->Reset(s_al.Get(), 0)))
+        return true;
+    s_list->Close();   // still open after something that was broken off
+    return SUCCEEDED(s_al->Reset()) && SUCCEEDED(s_list->Reset(s_al.Get(), 0));
+}
 
 // ---- pictures (.dds) ----
 struct Dds {
@@ -486,7 +508,7 @@ void wantResource(Resource *r, std::shared_ptr<Mods> keep) {
         r->state = 2;
         if (g_debug)
             say("[%s] loaded", r->name.c_str());
-    });
+    }, [r] { r->state = 3; });
 }
 
 // ---- custom shaders (.hlsl), with 3DMigoto's .bin files next to them as a cache ----
@@ -552,7 +574,7 @@ void wantShader(Shader *s, std::shared_ptr<Mods> keep) {
         }
         s->gpu = g;
         s->state = 2;
-    });
+    }, [s] { s->state = 3; });
 }
 
 static D3D12_BLEND blendOf(const std::string &w) {

@@ -33,7 +33,7 @@ extern Cpu g_nullBlock;
 bool gpuStart(ID3D12Device *dev);   // once, when the game's device is known
 Cpu cpuSlot();
 void cpuFree(Cpu c);   // room for one descriptor
-void inBackground(std::function<void()> f);
+void inBackground(std::function<void()> f, std::function<void()> failed = {});   // failed: when f throws
 void wantResource(Resource *r, std::shared_ptr<Mods> keep);
 void wantShader(Shader *s, std::shared_ptr<Mods> keep);
 ID3D12PipelineState *drawPipeline(Shader *s, GpuShader *g, DXGI_FORMAT target);

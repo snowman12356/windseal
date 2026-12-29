@@ -1,5 +1,17 @@
 CHANGES
 
+1.8.0
+  - Set up: puts in the mod loader, its settings and a mods folder for you.
+    It opens by itself the first time.
+  - Needs the .NET 10 Desktop Runtime now, instead of .NET 8.
+  - "Check all mods" names the commands the mod loader can't do yet.
+  - Loader 0.8:
+      "post" lines work on meshes and shaders, and listen to the "if" they're in
+      after a fault, mods go off and the game goes on; it could hang before
+      a bigger texture table after a game update leaves less room for mods,
+      instead of none
+      wrong register numbers and broken files in a mod can't do harm
+
 1.7.29
   The first version with a mod loader of its own.
 

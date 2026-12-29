@@ -51,6 +51,13 @@ void sayOnce(const std::string &key, const char *f, ...) {
     line(s);
 }
 
+int fault(EXCEPTION_POINTERS *e) {
+    if (!g_off.exchange(true))
+        say("the loader made a mistake (%08lx at %p): mods are off until the game restarts", e->ExceptionRecord->ExceptionCode,
+            e->ExceptionRecord->ExceptionAddress);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
 std::string narrow(const std::wstring &w) {
     int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), 0, 0, 0, 0);
     std::string s(n, 0);

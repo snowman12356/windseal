@@ -85,6 +85,8 @@ public sealed class MainForm : Form {
         Shown += (_, _) => {
             if (Settings.Trouble is { } t)
                 Say(t);
+            if (Settings.Fresh && File.Exists(Setup.Bundled) && !Setup.Ready(s))
+                BeginInvoke(() => Try(Play.SetUp));
         };
         tick.Start();
         FormClosed += (_, _) => hunter?.Dispose();

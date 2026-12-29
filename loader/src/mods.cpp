@@ -254,6 +254,19 @@ struct Reader {
 
     std::string x;
     size_t p = 0;
+    int deep = 0;
+
+    struct Deeper {   // thousands of brackets in a damaged file would use up the stack
+        int &n;
+
+        Deeper(int &k) : n(k) {
+            if (n >= 200)
+                throw Bad();
+            n++;
+        }
+
+        ~Deeper() { n--; }
+    };
 
     void ws() {
         while (p < x.size() && isspace((unsigned char)x[p]))
@@ -295,6 +308,7 @@ struct Reader {
     }
 
     ExprP atom() {
+        Deeper d_(deep);
         ws();
         if (p >= x.size())
             throw Bad();
@@ -377,6 +391,7 @@ struct Reader {
     }
 
     ExprP power() {
+        Deeper d_(deep);
         auto a = atom();
         if (eat("**"))
             return two(Expr::Pow, std::move(a), power());
@@ -493,21 +508,68 @@ struct Reader {
         return quiet.count(k) > 0;
     }
 
+    // the number of a register, such as the 12 in ps-t12
+    static bool slot(const std::string &s, int most, int &n) {
+        if (s.empty() || s.size() > 3 || s.find_first_not_of("0123456789") != s.npos)
+            return false;
+        n = atoi(s.c_str());
+        return n <= most;
+    }
+
+    struct Flow {   // the open ifs of one list, and the jumps to their endif
+        std::vector<Cmd> &out;
+        std::vector<int> open;
+        std::vector<std::vector<int>> ends;
+
+        void begin(ExprP e) {
+            Cmd c{};
+            c.k = Cmd::If;
+            c.e[0] = std::move(e);
+            open.push_back((int)out.size());
+            ends.push_back({});
+            out.push_back(std::move(c));
+        }
+
+        void other(bool eif, ExprP e) {
+            Cmd j{};
+            j.k = Cmd::EndIf;
+            j.jump = -1;
+            ends.back().push_back((int)out.size());
+            out.push_back(std::move(j));   // the branch above is done: leave
+            if (open.back() >= 0)
+                out[open.back()].jump = (int)out.size();
+            open.back() = -1;
+            if (!eif)
+                return;
+            Cmd c{};
+            c.k = Cmd::ElseIf;
+            c.e[0] = std::move(e);
+            open.back() = (int)out.size();
+            out.push_back(std::move(c));
+        }
+
+        void end() {
+            if (open.back() >= 0)
+                out[open.back()].jump = (int)out.size();
+            for (int i : ends.back())
+                out[i].jump = (int)out.size();
+            open.pop_back();
+            ends.pop_back();
+        }
+    };
+
+    // as in 3DMigoto: an if counts for the post lines inside it too, and is looked at again after the draw
     void commands(Section &s, const std::vector<Line> &lines, bool match, Shader *own = nullptr) {
         locals.clear();
-        std::vector<int> open;
-        std::vector<std::vector<int>> ends;   // open ifs, and the jumps to their endif
-        auto &out = s.cmds;
+        Flow flow[2] = { { s.cmds }, { s.post } };
+        auto &open = flow[0].open;
         for (auto &ln : lines) {
             lineNo = ln.no;
             std::string t = ln.text, lt = lower(t);
             Cmd c{};
             if (starts(lt, "if ") || starts(lt, "if(")) {
-                c.k = Cmd::If;
-                c.e[0] = expr(trim(t.substr(2)));
-                open.push_back((int)out.size());
-                ends.push_back({});
-                out.push_back(std::move(c));
+                for (auto &f : flow)
+                    f.begin(expr(trim(t.substr(2))));
                 continue;
             }
             bool eif = starts(lt, "elif ") || starts(lt, "elif(") || starts(lt, "else if");
@@ -516,20 +578,8 @@ struct Reader {
                     warn("without an if", t);
                     continue;
                 }
-                Cmd j{};
-                j.k = Cmd::EndIf;
-                j.jump = -1;
-                ends.back().push_back((int)out.size());
-                out.push_back(std::move(j));   // the branch above is done: leave
-                if (open.back() >= 0)
-                    out[open.back()].jump = (int)out.size();
-                if (eif) {
-                    c.k = Cmd::ElseIf;
-                    c.e[0] = expr(trim(t.substr(lt[2] == 'i' ? 4 : 7)));
-                    open.back() = (int)out.size();
-                    out.push_back(std::move(c));
-                } else
-                    open.back() = -1;
+                for (auto &f : flow)
+                    f.other(eif, eif ? expr(trim(t.substr(lt[2] == 'i' ? 4 : 7))) : nullptr);
                 continue;
             }
             if (lt == "endif") {
@@ -537,12 +587,8 @@ struct Reader {
                     warn("without an if", t);
                     continue;
                 }
-                if (open.back() >= 0)
-                    out[open.back()].jump = (int)out.size();
-                for (int i : ends.back())
-                    out[i].jump = (int)out.size();
-                open.pop_back();
-                ends.pop_back();
+                for (auto &f : flow)
+                    f.end();
                 continue;
             }
             size_t q = t.find('=');
@@ -555,13 +601,15 @@ struct Reader {
                 continue;
             }
             std::string k = trim(lt.substr(0, q)), v = trim(t.substr(q + 1)), lv = lower(v);
-            bool post = false;
+            bool pre = false, post = false;
             if (match && isMatch(s, k, v))
                 continue;
             if (own && shaderSetting(*own, k, v))
                 continue;
-            if (starts(k, "pre "))
+            if (starts(k, "pre ")) {
                 k = trim(k.substr(4));
+                pre = true;
+            }
             if (starts(k, "post ")) {
                 k = trim(k.substr(5));
                 post = true;
@@ -570,17 +618,22 @@ struct Reader {
                 k = trim(k.substr(6));
                 local(k);
             }
-            if (one(c, k, v, lv))
-                (post ? s.post : out).push_back(std::move(c));
+            if (!one(c, k, v, lv))
+                continue;
+            if (c.k == Cmd::RunList && !pre && !post) {   // a list's own post lines wait for the draw too
+                Cmd d{};
+                d.k = Cmd::RunList;
+                d.list = c.list;
+                d.half = 2;
+                s.post.push_back(std::move(d));
+                c.half = 1;
+            }
+            (post ? s.post : s.cmds).push_back(std::move(c));
         }
         while (!open.empty()) {
             warn("an if has no endif in", s.name);
-            if (open.back() >= 0)
-                out[open.back()].jump = (int)out.size();
-            for (int i : ends.back())
-                out[i].jump = (int)out.size();
-            open.pop_back();
-            ends.pop_back();
+            for (auto &f : flow)
+                f.end();
         }
     }
 
@@ -651,26 +704,21 @@ struct Reader {
             const char *r = k.c_str() + 3;
             if (starts(r, "cb")) {
                 c.k = Cmd::BindCb;
-                c.idx = atoi(r + 2);
                 std::string f = lv;
                 for (const char *pre : { "copy ", "ref " })
                     if (starts(f, pre))
                         f = trim(f.substr(strlen(pre)));
                 if (lv == "null")
                     return false;
-                if (f.size() > 5 && f[1] == 's' && starts(f.c_str() + 3, "cb")) {
-                    c.jump = atoi(f.c_str() + 5);
+                if (f.size() > 5 && f[1] == 's' && starts(f.c_str() + 3, "cb") && slot(k.substr(5), 13, c.idx) && slot(f.substr(5), 13, c.jump)) {
                     c.comp = f[0];
-                    return c.idx < 14 && c.jump < 14;
+                    return true;
                 }
                 warn("not supported", k + " = " + v);
                 return false;
             }
-            if (r[0] == 't' || r[0] == 'u') {
+            if ((r[0] == 't' || r[0] == 'u') && slot(k.substr(4), r[0] == 't' ? 127 : 7, c.idx)) {
                 c.k = r[0] == 't' ? Cmd::BindSrv : Cmd::BindUav;
-                c.idx = atoi(r + 1);
-                if (c.idx > (r[0] == 't' ? 127 : 7))
-                    return false;
                 if (lv == "null")
                     return true;
                 if (lv == "iniparams") {
@@ -862,6 +910,16 @@ struct Reader {
     }
 
     // ---- everything together ----
+    static bool after(const Section *s, int depth = 0) {   // whether there's really something to do after the draw
+        for (auto &c : s->post)
+            if (c.k == Cmd::RunList && c.half == 2) {
+                if (depth < 16 && after(c.list, depth + 1))
+                    return true;
+            } else if (c.k != Cmd::If && c.k != Cmd::ElseIf && c.k != Cmd::EndIf)
+                return true;
+        return false;
+    }
+
     static void collectUses(Section *s, std::set<Section *> &seen, Section *top) {   // everything a section needs, also through the lists it runs
         if (!seen.insert(s).second)
             return;
@@ -1034,6 +1092,12 @@ struct Reader {
         }
         if (m.reload.keys.empty())
             m.reload.keys.push_back({ { VK_F10 }, { 16, 17, 18 } });   // as in 3DMigoto
+        for (auto &s : m.all)
+            if (!after(s.get()))
+                s->post.clear();
+        for (auto &l : m.lists)
+            if (!after(l.second.get()))
+                l.second->post.clear();
         for (auto &s : m.all) {
             std::set<Section *> seen;
             collectUses(s.get(), seen, s.get());
@@ -1048,8 +1112,10 @@ struct Reader {
     }
 };
 
-static void runPlain(Section *s, int depth = 0) {   // variables only: for [Constants]
-    for (auto *v : { &s->cmds, &s->post })
+static void runPlain(Section *s, int depth = 0, int half = 0) {   // variables only: for [Constants]
+    for (auto *v : { &s->cmds, &s->post }) {
+        if (half == (v == &s->cmds ? 2 : 1))
+            continue;
         for (size_t i = 0; i < v->size();) {
             auto &c = (*v)[i];
             if (c.k == Cmd::If || c.k == Cmd::ElseIf) {
@@ -1065,9 +1131,10 @@ static void runPlain(Section *s, int depth = 0) {   // variables only: for [Cons
             if (c.k == Cmd::SetIni)
                 g_ini[c.idx][c.comp] = c.e[0]->eval();
             if (c.k == Cmd::RunList && depth < 16)
-                runPlain(c.list, depth + 1);
+                runPlain(c.list, depth + 1, c.half);
             i++;
         }
+    }
 }
 
 static std::wstring userFile() { return g_modsDir + L"\\d3dx_user.ini"; }
@@ -1154,7 +1221,7 @@ bool (*g_keyDown)(int) = [](int k) {
     return GetAsyncKeyState(k) < 0;
 };
 
-void pollKeys(Mods &m, bool mine, const std::function<void(Section *)> &run) {
+void pollKeys(Mods &m, bool mine, const std::function<void(Section *, bool post)> &run) {
     u64 now = GetTickCount64();
     auto held = [&](const std::vector<Key::Combo> &v) {
         if (!mine)
@@ -1193,7 +1260,7 @@ void pollKeys(Mods &m, bool mine, const std::function<void(Section *)> &run) {
                         v.first->v = v.second[0];
                 }
                 for (auto *s : k.run)
-                    run(s);
+                    run(s, false);
             }
             if (!d && k.on) {
                 if (!k.releaseAt)
@@ -1203,6 +1270,8 @@ void pollKeys(Mods &m, bool mine, const std::function<void(Section *)> &run) {
                     k.releaseAt = 0;
                     for (size_t i = 0; i < k.vars.size() && i < k.before.size(); i++)
                         k.vars[i].first->v = k.before[i];
+                    for (auto *s : k.run)
+                        run(s, true);
                 }
             }
             k.was = d;
@@ -1255,6 +1324,6 @@ void pollKeys(Mods &m, bool mine, const std::function<void(Section *)> &run) {
                 if (!v.second.empty())
                     v.first->v = v.second[0];
         for (auto *s : k.run)
-            run(s);
+            run(s, k.type == Key::Toggle && !k.on);   // switching off runs the post lines, as in 3DMigoto
     }
 }

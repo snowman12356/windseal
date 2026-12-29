@@ -14,7 +14,7 @@ public sealed class PlayPage : Page {
     readonly Label big = Ui.Txt("", false, 13f, true), dx = Ui.Txt("", true);
     PlayButton play, plain;
     DateTime started;
-    Button pickDx;
+    Button pickDx, setUp;
 
     // the game was found while it runs: from then on it's known, whatever shop it came from
     void Spot() {
@@ -30,6 +30,13 @@ public sealed class PlayPage : Page {
         s.ModsDir = LoaderIni.ModsDir(w) ?? s.ModsDir;
         s.LastBuild = "";
         s.Save();
+    }
+
+    // the guided Set up; also opens by itself the first time Windseal is started
+    public void SetUp() {
+        using var w = new SetupWindow(s, Work);
+        w.ShowDialog(main);
+        LoadHealth();
     }
 
     public override Control View() {
@@ -63,7 +70,8 @@ public sealed class PlayPage : Page {
         title.Font = TitleFont.At(33f);
         Centred(dx, 30);
         dx.ForeColor = Ui.Fg;
-        var actions = Ui.Bar(Ui.Btn("Mods look right", (_, _) => Try(() => { s.LastBuild = Game.Build(s.Win64r); s.Save(); LoadHealth(); })),
+        setUp = Ui.Btn("Set up…", (_, _) => Try(SetUp), true);
+        var actions = Ui.Bar(setUp, Ui.Btn("Mods look right", (_, _) => Try(() => { s.LastBuild = Game.Build(s.Win64r); s.Save(); LoadHealth(); })),
             Ui.Btn("Back up now", (_, _) => TryAsync(async () => { await Work(() => Backups.Make(s, "manual")); Say("Backed up"); })),
             Ui.Btn("Restore a backup…", (_, _) => TryAsync(Restore)), pick);
         var bottom = new FlowLayoutPanel {
@@ -145,6 +153,7 @@ public sealed class PlayPage : Page {
         int bad = h.Count(x => !x.ok);
         big.Text = bad == 0 ? "Ready" : bad == 1 ? "1 thing needs a look" : bad + " things need a look";
         big.ForeColor = bad == 0 ? Ui.Good : Ui.Bad;
+        setUp.Visible = Setup.Needed(s);
         int? d = Game.SavedDirectX();
         pickDx.Visible = s.Win64r == "" || Versions.InSteam(s.Win64r);
         dx.Text = !pickDx.Visible ? Versions.Shop(s.Win64r) == "Epic" ? "If you're asked, pick DirectX 12." : "DirectX 12" : d == null

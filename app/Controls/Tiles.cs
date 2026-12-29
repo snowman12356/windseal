@@ -174,7 +174,7 @@ public class Tiles : Control {
         }
         try {
             b = TextureFile.Open(a.Thumb);
-        } catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { b = null; }
+        } catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException or ExternalException) { b = null; }
         return thumbs[a.Id] = b;
     }
 

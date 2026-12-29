@@ -11,7 +11,7 @@ blinking, and the labels some mods show.
 
 ## 1. Start (1 minute)
 
-- [ ] Open Windseal. Play says **Ready**, in green.
+- [ ] Open Windseal. If **Set up…** is there, press it, then **Set up**. Play says **Ready**, in green.
 - [ ] Press **Back up now**.
 - [ ] Press **Play with mods** a few times, fast. The game starts **once**, in DirectX 12.
 - [ ] With your character in view, the line at the bottom of Windseal says **Game running, live**.

@@ -72,6 +72,7 @@ public static class Uninstall {
             p.Mine.Add(Path.Combine(s.Library, ".pictures"));
             p.Mine.AddRange(Backups.List(s));
             p.Mine.Add(Path.Combine(s.Backup, "Original pictures"));
+            p.Mine.Add(Setup.OldLoaders(s));
             p.Mine.AddRange(WwmTool.Mods.Gone(s));
             p.Mine.Add(Path.Combine(home, "Ini history"));
             p.Mine = p.Mine.Where(There).ToList();

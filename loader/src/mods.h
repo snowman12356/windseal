@@ -80,11 +80,12 @@ struct Cmd {
     Section *list = nullptr;
     Shader *shader = nullptr;
     int jump = 0;   // where to go when an if is false / a branch ends
+    int half = 0;   // RunList: 0 all of it, 1 only what comes before the draw, 2 only what comes after
 };
 
 struct Section {   // anything that holds commands
     std::string name;
-    std::vector<Cmd> cmds, post;
+    std::vector<Cmd> cmds, post;   // post: after the draw
     // [TextureOverride] and [ShaderOverride]
     u64 hash = 0;
     int priority = 0;
@@ -134,5 +135,5 @@ struct Mods {
 std::unique_ptr<Mods> loadMods();
 void saveUser(Mods &m);
 extern bool (*g_keyDown)(int vk);   // whether a key is down now; only asked while the game is in front
-void pollKeys(Mods &m, bool inFront, const std::function<void(Section *)> &run);   // reload keys call reloadMods
+void pollKeys(Mods &m, bool inFront, const std::function<void(Section *, bool post)> &run);   // reload keys call reloadMods
 void reloadMods();

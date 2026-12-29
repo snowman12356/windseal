@@ -59,7 +59,7 @@ public class Backdrop : Panel {
                 g.FillRectangle(shade, all);
             }
             return result;
-        } catch (Exception e) when (e is IOException or OutOfMemoryException or ArgumentException or UnauthorizedAccessException) { return null; }
+        } catch (Exception e) when (e is IOException or OutOfMemoryException or ExternalException or ArgumentException or UnauthorizedAccessException) { return null; }
     }
 
     // every see-through control repaints its own patch of the picture, so the copy has to be cheap: plain GDI, not GDI+

@@ -6,7 +6,7 @@ They start no game, not even the stand-in. With -Suites it also runs the older s
 source. SMOKE-TEST.md is the 5-minute check for a person in the real game.
 
 It builds the app together with break-test/ and runs the suites side by side on throwaway copies in TEMP, on a hidden desktop. Nothing touches
-your game, your mods or your settings, and nothing is started through Steam. Needs the .NET 8 SDK.
+your game, your mods or your settings, and nothing is started through Steam. Needs the .NET 10 SDK.
 
 The live suites run against a stand-in game with the real loader: loader/tests/standin.cpp. ui/standin/ holds a built one with the mesh and
 shader files it reads. It isn't in the public repo, because those files may come from the game; without it, without a built loader

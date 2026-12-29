@@ -12,7 +12,7 @@ A free mod tool for the game Where Winds Meet, with source code. Unofficial and 
 
 | Folder | |
 |---|---|
-| `app` | the program (C#, .NET 8, Windows Forms). `Core` has no window code; `Pages`, `Windows` and `Controls` are the window |
+| `app` | the program (C#, .NET 10, Windows Forms). `Core` has no window code; `Pages`, `Windows` and `Controls` are the window |
 | `loader` | the mod loader, `dxgi.dll` (C++). See `loader/README.md` |
 | `tests` | see `tests/README.txt` |
 | `release-docs` | the README and the list of changes that come with a download, and the text for the download page |

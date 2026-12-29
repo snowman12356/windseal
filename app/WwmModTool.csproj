@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -9,7 +9,7 @@
     <AssemblyName>Windseal</AssemblyName>
     <RootNamespace>WwmTool</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.7.31</Version>
+    <Version>1.8.0</Version>
     <Product>Windseal</Product>
     <Description>Windseal, a mod tool for Where Winds Meet</Description>
     <Authors>snowman12356</Authors>
@@ -22,7 +22,7 @@
     <DebugType>none</DebugType>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <NoWarn>CA1416;WFO5001</NoWarn>
+    <NoWarn>CA1416;WFO5001;WFO1000</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="AntdUI" Version="2.5.2" />

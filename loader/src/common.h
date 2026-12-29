@@ -20,6 +20,7 @@ typedef unsigned long long u64;
 extern std::wstring g_gameDir, g_modsDir;   // no slash at the end
 extern bool g_debug;
 extern std::atomic<bool> g_off;   // something went wrong: the game runs on without mods
+int fault(EXCEPTION_POINTERS *e);   // for __except: says what happened once, and switches mods off
 void say(const char *f, ...);
 void sayOnce(const std::string &key, const char *f, ...);   // the same thing only once
 

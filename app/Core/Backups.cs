@@ -24,7 +24,7 @@ public static class Folders {
     }
 
     // copies a mods folder into an empty one. d3dx.ini comes last, because it's what makes a folder count as a mods folder
-    static void Fill(string from, string d) {
+    internal static void Fill(string from, string d) {
         bool made = !Directory.Exists(d);
         var part = Path.Combine(d, "copy.part");
         var there = new List<string>();
@@ -110,7 +110,7 @@ public static class Backups {
             SafeFile.Remove(old);
     }
 
-    static void PutBack(string p, byte[] was) {
+    internal static void PutBack(string p, byte[] was) {
         if (was == null)
             File.Delete(p);
         else if (!File.Exists(p) || !File.ReadAllBytes(p).AsSpan().SequenceEqual(was))
