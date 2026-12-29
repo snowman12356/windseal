@@ -19,7 +19,7 @@ public class AskWindow : Form {
     readonly int seal;
     Color Edge => risk ? Ui.Bad : Ui.Hot;
 
-    public AskWindow(string title, string ok, (string label, string val, string[] pick)[] ask, string[] warn = null) {
+    public AskWindow(string title, string ok, (string label, string val, string[] pick)[] ask, string[] warn = null, string say = null, string cancel = "Cancel") {
         risk = warn != null;
         Text = title;
         FormBorderStyle = FormBorderStyle.None;
@@ -53,6 +53,8 @@ public class AskWindow : Form {
         line = y - U(14);
         for (int i = 0; i < (warn?.Length ?? 0); i++)
             Words(warn[i], new Font("Segoe UI", i == 0 ? 12f : 10f), i == 0 ? Ui.Fg : Ui.Dim, 14);
+        if (say != null)
+            Words(say, new Font("Segoe UI", 10.5f), Ui.Fg, 18);
         foreach (var (label, val, pick) in ask) {
             if (label != "")
                 Words(label, new Font("Segoe UI", 10f), Ui.Dim, 7);
@@ -79,17 +81,20 @@ public class AskWindow : Form {
         }
         var yes = Ui.Btn(ok, null, true);
         yes.Click += (_, _) => DialogResult = DialogResult.OK;
-        var no = Ui.Btn("Cancel", (_, _) => DialogResult = DialogResult.Cancel);
-        foreach (var b in new[] { yes, no }) {
+        var no = Ui.Btn(cancel ?? "", (_, _) => DialogResult = DialogResult.Cancel);
+        foreach (var b in cancel == null ? new[] { yes } : new[] { yes, no }) {
             b.AutoSizeMode = AntdUI.TAutoSize.None;
             b.Margin = new(0);
             b.Size = new(Math.Max(U(120), TextRenderer.MeasureText(b.Text, b.Font).Width + U(36)), U(40));
             Controls.Add(b);
         }
         y += U(4);
-        int both = yes.Width + no.Width + U(12);
-        no.Location = new((wide - both) / 2, y);
-        yes.Location = new(no.Right + U(12), y);
+        if (cancel == null)
+            yes.Location = new((wide - yes.Width) / 2, y);
+        else {
+            no.Location = new((wide - yes.Width - no.Width - U(12)) / 2, y);
+            yes.Location = new(no.Right + U(12), y);
+        }
         if (!risk)
             AcceptButton = yes;
         else
@@ -151,17 +156,25 @@ public class AskWindow : Form {
     protected override void OnPaintBackground(PaintEventArgs e) {
         var g = e.Graphics;
         float k = DeviceDpi / 96f;
-        using (var ink = new LinearGradientBrush(new Rectangle(0, 0, Width, Height + 1), Color.FromArgb(34, 35, 38), Ui.Bg, 90f))
-            g.FillRectangle(ink, ClientRectangle);
+        Paper(g, ClientRectangle, k, Edge, line);
+        if (risk)
+            Seal(g, k, Width / 2f, seal, "危");
+    }
+
+    // the dark paper in a double gold frame, with a rule under the title; other windows of ours use it too
+    public static void Paper(Graphics g, Rectangle all, float k, Color frame, float line) {
+        using (var ink = new LinearGradientBrush(new Rectangle(0, 0, all.Width, all.Height + 1), Color.FromArgb(34, 35, 38), Ui.Bg, 90f))
+            g.FillRectangle(ink, all);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        var r = new RectangleF(1.2f * k, 1.2f * k, Width - 2.4f * k, Height - 2.4f * k);
-        using (var path = PlayButton.Frame(r, U(Cut)))
-        using (var edge = new Pen(Edge, 1.8f * k))
+        int cut = (int)(Cut * k);
+        var r = new RectangleF(1.2f * k, 1.2f * k, all.Width - 2.4f * k, all.Height - 2.4f * k);
+        using (var path = PlayButton.Frame(r, cut))
+        using (var edge = new Pen(frame, 1.8f * k))
             g.DrawPath(edge, path);
-        using (var path = PlayButton.Frame(RectangleF.Inflate(r, -5 * k, -5 * k), U(Cut) * .8f))
-        using (var thin = new Pen(Color.FromArgb(70, Edge), k))
+        using (var path = PlayButton.Frame(RectangleF.Inflate(r, -5 * k, -5 * k), cut * .8f))
+        using (var thin = new Pen(Color.FromArgb(70, frame), k))
             g.DrawPath(thin, path);
-        float mid = Width / 2f, half = Width * .34f;
+        float mid = all.Width / 2f, half = all.Width * .34f;
         foreach (int side in new[] { -1, 1 }) {
             var a = new PointF(mid + side * 9 * k, line);
             var b = new PointF(mid + side * half, line);
@@ -171,19 +184,20 @@ public class AskWindow : Form {
         }
         using var gold = new SolidBrush(Ui.Hot);
         g.FillPolygon(gold, new[] { new PointF(mid - 4 * k, line), new PointF(mid, line - 4 * k), new PointF(mid + 4 * k, line), new PointF(mid, line + 4 * k) });
-        if (!risk)
-            return;
-        // a red seal stamped with "danger"
-        float half2 = U(24);
-        var box = new RectangleF(mid - half2, seal - half2, half2 * 2, half2 * 2);
-        using (var path = PlayButton.Frame(box, U(7)))
+    }
+
+    // a red seal with one character stamped on it
+    public static void Seal(Graphics g, float k, float x, float y, string word) {
+        float half = 24 * k;
+        var box = new RectangleF(x - half, y - half, half * 2, half * 2);
+        using (var path = PlayButton.Frame(box, 7 * k))
         using (var red = new SolidBrush(Ui.Cinnabar))
         using (var rim = new Pen(Ui.Hot, 1.4f * k)) {
             g.FillPath(red, path);
             g.DrawPath(rim, path);
         }
         using var font = new Font("Microsoft YaHei", 19f, FontStyle.Bold);
-        TextRenderer.DrawText(g, "危", font, Rectangle.Round(box), Ui.Fg,
+        TextRenderer.DrawText(g, word, font, Rectangle.Round(box), Ui.Fg,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 

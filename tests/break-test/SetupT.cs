@@ -76,13 +76,16 @@ public static partial class Drive {
         File.WriteAllText(Path.Combine(b.W, "dxgi.dll"), "someone else's");
         bool asked = false, came = false;
         string first = null, last = null;
-        Bot.OnBox = (x, k) => {
-            asked |= x.Contains("from something else");
-            return k == MessageBoxButtons.YesNo ? DialogResult.Yes : DialogResult.OK;
-        };
         new Settings { Win64r = b.W }.Save();
         Gui(async f => {
             Bot.OnForm = async w => {
+                if (w is AskWindow) {
+                    var words = string.Join(" ", w.Controls.OfType<Label>().Select(l => l.Text));
+                    Pic(w, asked ? "kept" : "other");
+                    asked |= words.Contains("from something else");
+                    w.DialogResult = DialogResult.OK;
+                    return;
+                }
                 came = true;
                 first = string.Join(" | ", Tree(w).OfType<Label>().Select(x => x.Text));
                 Pic(w, "before");
