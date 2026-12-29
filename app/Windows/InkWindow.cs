@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 namespace WwmTool;
 
 // What every window of ours beside the main one starts with
@@ -23,4 +24,70 @@ public class InkWindow : Form {
     }
 
     protected int U(int n) => LogicalToDeviceUnits(n);
+}
+
+// A window in our own gold frame instead of the Windows one, with the seal and a heading; sizes are scaled by hand
+public class FramedWindow : InkWindow {
+    [DllImport("user32")] static extern bool ReleaseCapture();
+    [DllImport("user32")] static extern nint SendMessage(nint h, int m, nint w, nint l);
+    protected readonly int wide, inner, left;
+    protected readonly Label title;
+    readonly int rule;
+
+    protected FramedWindow(string name, string heading, int width) : base(name, sized: false) {
+        FormBorderStyle = FormBorderStyle.None;
+        AutoScaleMode = AutoScaleMode.None;
+        DoubleBuffered = true;
+        ShowInTaskbar = false;
+        wide = U(width);
+        left = U(38);
+        inner = wide - left * 2;
+        rule = U(144);
+        title = Centred(TitleFont.At(21f), Ui.Hot, U(86), U(44));
+        title.Text = heading;
+        MouseDown += Grab;
+    }
+
+    protected Label Centred(Font f, Color c, int y, int h) {
+        var l = new Label {
+            Font = f, ForeColor = c, BackColor = Color.Transparent, UseMnemonic = false,
+            TextAlign = ContentAlignment.MiddleCenter, Bounds = new(left, y, inner, h)
+        };
+        l.MouseDown += Grab;
+        Controls.Add(l);
+        return l;
+    }
+
+    // there's no title bar, so any empty spot moves it
+    protected void Grab(object o, MouseEventArgs e) {
+        if (e.Button != MouseButtons.Left)
+            return;
+        ReleaseCapture();
+        SendMessage(Handle, 0xA1, 2, 0);
+    }
+
+    protected override CreateParams CreateParams {
+        get {
+            var p = base.CreateParams;
+            p.ClassStyle |= 0x20000;
+            return p;
+        }
+    }   // a soft shadow
+
+    protected override void OnSizeChanged(EventArgs e) {
+        base.OnSizeChanged(e);
+        if (Width < 40 || Height < 40)
+            return;
+        using var path = PlayButton.Frame(new RectangleF(0, 0, Width, Height), U(12));
+        var old = Region;
+        Region = new Region(path);
+        old?.Dispose();
+        Invalidate();
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e) {
+        float k = DeviceDpi / 96f;
+        AskWindow.Paper(e.Graphics, ClientRectangle, k, Ui.Hot, rule);
+        AskWindow.Seal(e.Graphics, k, Width / 2f, U(54), "风");
+    }
 }

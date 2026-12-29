@@ -1,48 +1,25 @@
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
 namespace WwmTool;
 
 // The guided Set up: the game, the mods folder and the mod loader, all filled in already, and one button
-public class SetupWindow : InkWindow {
-    [DllImport("user32")] static extern bool ReleaseCapture();
-    [DllImport("user32")] static extern nint SendMessage(nint h, int m, nint w, nint l);
+public class SetupWindow : FramedWindow {
     readonly Settings s;
     readonly Func<Action, Task> work;
     readonly List<Step> rows = new();
     readonly AntdUI.Button go, no;
-    readonly Label title, tell;
+    readonly Label tell;
     readonly List<AntdUI.Button> change = new();
     readonly ToolTip tip = new();
-    readonly int wide, rule;
     int buttons;
     string game, mods;
     bool done;
     public bool Finished => done;
 
-    public SetupWindow(Settings s, Func<Action, Task> work) : base("Set up Windseal", sized: false) {
+    public SetupWindow(Settings s, Func<Action, Task> work) : base("Set up Windseal", "Set up Windseal", 730) {
         this.s = s;
         this.work = work;
         game = s.Win64r;
         mods = Setup.SuggestMods(s);
-        // our own frame in place of the Windows one, and every size scaled here
-        FormBorderStyle = FormBorderStyle.None;
-        AutoScaleMode = AutoScaleMode.None;
-        DoubleBuffered = true;
-        ShowInTaskbar = false;
-        wide = U(730);
-        int left = U(38), inner = wide - left * 2;
-        Label Centred(Font f, Color c, int y, int h) {
-            var l = new Label {
-                Font = f, ForeColor = c, BackColor = Color.Transparent, UseMnemonic = false,
-                TextAlign = ContentAlignment.MiddleCenter, Bounds = new(left, y, inner, h)
-            };
-            l.MouseDown += Grab;
-            Controls.Add(l);
-            return l;
-        }
-        title = Centred(TitleFont.At(21f), Ui.Hot, U(86), U(44));
-        title.Text = "Set up Windseal";
-        rule = U(144);
         tell = Centred(new Font("Segoe UI", 10.5f), Ui.Dim, U(156), U(46));
         int y = U(212);
         void Row(string name, Action pick) {
@@ -76,7 +53,6 @@ public class SetupWindow : InkWindow {
         go.Size = new(U(190), U(44));
         AcceptButton = go;
         FormClosing += (_, e) => e.Cancel = !go.Enabled && !done && busy;
-        MouseDown += Grab;
         Show_();
     }
 
@@ -90,39 +66,6 @@ public class SetupWindow : InkWindow {
         int both = go.Width + (done ? 0 : no.Width + U(14));
         no.Location = new((wide - both) / 2, buttons);
         go.Location = new((wide - both) / 2 + both - go.Width, buttons);
-    }
-
-    // there's no title bar, so any empty spot moves it
-    void Grab(object o, MouseEventArgs e) {
-        if (e.Button != MouseButtons.Left)
-            return;
-        ReleaseCapture();
-        SendMessage(Handle, 0xA1, 2, 0);
-    }
-
-    protected override CreateParams CreateParams {
-        get {
-            var p = base.CreateParams;
-            p.ClassStyle |= 0x20000;
-            return p;
-        }
-    }   // a soft shadow
-
-    protected override void OnSizeChanged(EventArgs e) {
-        base.OnSizeChanged(e);
-        if (Width < 40 || Height < 40)
-            return;
-        using var path = PlayButton.Frame(new RectangleF(0, 0, Width, Height), U(12));
-        var old = Region;
-        Region = new Region(path);
-        old?.Dispose();
-        Invalidate();
-    }
-
-    protected override void OnPaintBackground(PaintEventArgs e) {
-        float k = DeviceDpi / 96f;
-        AskWindow.Paper(e.Graphics, ClientRectangle, k, Ui.Hot, rule);
-        AskWindow.Seal(e.Graphics, k, Width / 2f, U(54), "风");
     }
 
     void Show_() {
