@@ -1,5 +1,21 @@
 CHANGES
 
+1.15.0
+  - "Fix its mesh ID", only in this mod, no longer spoils names in other
+    languages in some .ini files, and the copy in "Last version" is whole.
+  - A backup that can't be restored leaves your mods exactly as they were.
+  - Deleting from the Library while it collects leaves the thing it's working on
+    alone.
+  - A .glb you drop on step 2 no longer replaces the shape from Blender for good:
+    the old one stays beside it.
+  - "My mods" stays quick with many or big mods, also while you search. Several
+    quick clicks on the switches all count.
+  - "Grab mesh" says so when a shape can't be read, and leaves no files behind.
+  - Presets calls keys what's on them: F6, not VK_F6.
+  - More of what goes wrong is in the log.
+  - Mod loader 0.18: settings of mods that are off don't get lost when
+    d3dx_user.ini is in use for a moment. Tidied up inside.
+
 1.14.5
   - Going to Windseal with Alt+Tab while a question was open on the overlay hid
     that question, and nothing in Windseal could be clicked. Now the question
