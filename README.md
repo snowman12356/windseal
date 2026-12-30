@@ -8,6 +8,8 @@ A free, source-available mod tool for the game Where Winds Meet. Unofficial and 
 - Collect what the game draws, and make mods from it: new pictures, a new shape in Blender, or hiding things
 - Its own mod loader for DirectX 12, which runs 3DMigoto-style mods
 
+**Download:** [releases](https://github.com/snowman12356/windseal/releases). **New to modding?** The [illustrated guide](https://snowman12356.github.io/windseal/) makes a first outfit mod, step by step.
+
 ## What's here
 
 | Folder | |

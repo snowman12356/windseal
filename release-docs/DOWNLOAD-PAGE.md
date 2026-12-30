@@ -12,6 +12,8 @@ Add, switch, sort and make mods, and change how your character and the game look
 - The program isn't signed, so Windows or your antivirus may warn about it
 - Something wrong? Tools, **Logs and report**, makes one text file to send, with nothing personal in it. Look it over first
 
+**New to modding?** The [illustrated guide](https://snowman12356.github.io/windseal/) makes a first outfit mod, step by step.
+
 **What it does**
 - Play with or without mods, with backups
 - Load order, clashes, keys and presets
