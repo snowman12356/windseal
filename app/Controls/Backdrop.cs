@@ -3,12 +3,11 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 namespace WwmTool;
 
-// The page area, with a dimmed picture behind it. The pictures are whatever .jpg or .png
-// files are in the Backgrounds folder next to the tool, one per page in name order.
-// With no folder or no pictures, the plain colour shows.
+// The page area, with a dimmed picture behind it: the person's own, or one from the Backgrounds folder next to the tool (OwnPictures).
+// Without either, the plain colour shows.
 public class Backdrop : Panel {
     const int Dim = 220;   // how much of the dark colour covers the picture, out of 255
-    readonly string[] files;
+    string file;
     Size shown;          // size of the picture now held for copying
     IntPtr dc, bitmap, before;
     Image source;          // the decoded picture for this page, so resizing doesn't reread the file
@@ -17,18 +16,17 @@ public class Backdrop : Panel {
     public Backdrop() {
         DoubleBuffered = true;
         ResizeRedraw = true;
-        var dir = Path.Combine(Settings.Home, "Backgrounds");
-        files = Directory.Exists(dir)
-            ? Directory.GetFiles(dir).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png").Order(StringComparer.OrdinalIgnoreCase)
-            .ToArray()
-            : Array.Empty<string>();
     }
 
-    public void Show(int page) {
-        int next = files.Length == 0 ? -1 : page % files.Length;
-        if (next == current)
+    // page: one of OwnPictures.Places, or -1 for the plain colour. again: the pictures may have changed
+    public void Show(int page, bool again = false) {
+        var next = page < 0 ? null : OwnPictures.For(page);
+        if (next == null)
+            page = -1;
+        if (page == current && !again)
             return;
-        current = next;
+        current = page;
+        file = next;
         Free();
         source?.Dispose();
         source = null;
@@ -38,7 +36,7 @@ public class Backdrop : Panel {
     // scaled to fill the area and darkened once, so repainting is only a copy
     Bitmap Render(Size size) {
         try {
-            source ??= Image.FromFile(files[current]);
+            source ??= OwnPictures.Open(file);
             var result = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);   // this format draws many times faster
             using var g = Graphics.FromImage(result);
             g.InterpolationMode = InterpolationMode.Bilinear;
@@ -59,7 +57,7 @@ public class Backdrop : Panel {
                 g.FillRectangle(shade, all);
             }
             return result;
-        } catch (Exception e) when (e is IOException or OutOfMemoryException or ExternalException or ArgumentException or UnauthorizedAccessException) { return null; }
+        } catch (Exception e) when (OwnPictures.Unreadable(e)) { return null; }
     }
 
     // every see-through control repaints its own patch of the picture, so the copy has to be cheap: plain GDI, not GDI+

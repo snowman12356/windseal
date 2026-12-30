@@ -11,6 +11,7 @@ public sealed class MakePage : Page {
 
     readonly StepBar st = new();
     readonly Panel[] sp = new Panel[3];
+    Panel host;
 
     public override Control View() {
         st.Height = LogicalToDeviceUnits(48);
@@ -18,7 +19,7 @@ public sealed class MakePage : Page {
         sp[0] = Find.View();
         sp[1] = Change.View();
         sp[2] = Finish.View();
-        var host = new Panel();
+        host = new Panel();
         foreach (var p in sp) {
             p.Dock = DockStyle.Fill;
             host.Controls.Add(p);
@@ -26,10 +27,39 @@ public sealed class MakePage : Page {
         return Ui.Stack(st, host);
     }
 
+    // the overlay shows step 1 itself, not a copy of it
+    Panel lent;
+
+    public void Lend(Panel to) {
+        if (lent != null)
+            return;
+        lent = to;
+        Find.Slim(true);
+        to.Controls.Add(sp[0]);
+        sp[0].Visible = true;
+        Find.Buttons();
+        Find.InOrder();
+    }
+
+    public void TakeBack() {
+        if (lent == null)
+            return;
+        lent = null;
+        Find.Slim(false);
+        host.Controls.Add(sp[0]);
+        sp[0].Visible = stepNow == 1;
+        Find.Buttons();
+        Find.InOrder();
+        main.PerformLayout();
+    }
+
     public void Step(int n) {
+        if (n != 1)
+            main.Over.Leave();   // the rest needs the big window
         stepNow = n;
         for (int i = 0; i < 3; i++) {
-            sp[i].Visible = i == n - 1;
+            if (i > 0 || lent == null)
+                sp[i].Visible = i == n - 1;
         }
         st.Current = n - 1;
         if (n == 2)
@@ -51,11 +81,17 @@ public sealed class MakePage : Page {
         if (stepNow == 2 && !Live.Busy) {
             Change.LookAtShape();
             Change.LookAtPictures();
+            Change.LookAtFar();
         }
-        if (stepNow == 1) {
-            if (Live.Active && Find.full.Checked && Find.fit == 0)
-                Find.Fill();
-            Find.Buttons();
-        }
+        if (stepNow == 1 && lent == null)
+            LookForThings();
+    }
+
+    public void LookForThings() {
+        if (Live.Active && Find.full.Checked && Find.fit == 0)
+            Find.Fill();
+        else if (Live.Active && !Live.Busy)
+            Find.Scan();
+        Find.Buttons();
     }
 }

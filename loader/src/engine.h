@@ -4,4 +4,6 @@
 void installDevice(ID3D12Device *d);   // hooks, once, on the first device
 void installFactory();   // hooks swap chains
 void reloadMods();   // at the next frame
-bool hookAt(void *target, void *mine, void **orig, const char *name);
+bool hookAt(void *target, void *mine, void **orig, const char *name);   // counts from applyHooks on
+bool applyHooks(const char *of);
+void watch();   // writes down how it's going, from a thread of its own

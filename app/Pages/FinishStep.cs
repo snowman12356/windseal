@@ -9,6 +9,7 @@ public sealed class FinishStep : Part {
     readonly Label fin = Ui.Txt("", false, 14f, true), fin2 = Ui.Txt("", true, 10f);
     readonly AntdUI.Input nm = new() { Width = 420, Height = 44 };
     readonly AntdUI.Select gp = new() { Width = 420, Height = 44, List = true };
+    readonly AntdUI.Checkbox zip = Ui.Chk("Also make a zip to share");
     Button build;
     Label l1, l2;
 
@@ -19,7 +20,7 @@ public sealed class FinishStep : Part {
         l2 = Ui.Txt("Group (optional)", true);
         nm.Margin = gp.Margin = new(0, 0, 0, 14);
         var f = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(0, 8, 0, 0) };
-        f.Controls.AddRange(new Control[] { fin, fin2, l1, nm, l2, gp, build });
+        f.Controls.AddRange(new Control[] { fin, fin2, l1, nm, l2, gp, zip, build });
         return Ui.Stack(f);
     }
 
@@ -36,8 +37,12 @@ public sealed class FinishStep : Part {
             n++;
         }
         n += sh ? 1 : 0;
-        fin2.Text = n == 0 ? "" : Change.fromMod ? "The originals are kept in Backups." : "";
-        l1.Visible = l2.Visible = nm.Visible = gp.Visible = n > 0 && !Change.fromMod;
+        bool shaped = sh || !Change.fromMod && Hiding.Load(Change.setDir).Count > 0;
+        int far = Change.fromMod ? 0 : Lods.Far(Change.setDir).Count, wait = far == 0 ? 0 : Lods.Waiting(Change.setDir).Count;
+        fin2.Text = n == 0 ? "" : Change.fromMod ? "The originals are kept in Backups." : far == 0 ? "" : wait == 0 ? "Seen from afar it changes too."
+            : shaped ? "Not all of it was seen from afar yet, so there it keeps the game's look. Step 2 says how."
+            : "Seen from afar only the colour picture changes. Step 2 says how to get the rest.";
+        l1.Visible = l2.Visible = nm.Visible = gp.Visible = zip.Visible = n > 0 && !Change.fromMod;
         build.Visible = n > 0;
         build.Text = Change.fromMod ? "Save into the mod" : "Make the mod";
         gp.Items.Clear();
@@ -68,6 +73,8 @@ public sealed class FinishStep : Part {
                 throw new Exception("Give the mod a name.");
             await Work(() => a = ModMaker.MakeMod(s, a, g, ib, p, set, glb, notes));
             namedFor = null;
+            if (zip.Checked && Mods.List(s).Where(m => m.Name == a).OrderByDescending(m => Directory.GetCreationTime(m.Dir)).FirstOrDefault() is { } made)
+                await ModList.Pack(made);
             Go("My mods");
             ModList.LoadMods(mods.Where(m => m.Name == a).OrderByDescending(m => Directory.GetCreationTime(m.Dir)).FirstOrDefault()?.Dir);
         }

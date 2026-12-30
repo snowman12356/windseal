@@ -269,11 +269,10 @@ public static partial class Drive {
                 LastBox);
             await Press(f, "Check all mods", 300);
             T("Check all mods", true, LastBox);
-            await Press(f, "Loader log");
-            T("Loader log", Bot.Started.Last().EndsWith("windseal_loader.log "), Bot.Started.LastOrDefault());
             File.Delete(Path.Combine(b.W, "windseal_loader.log"));
-            await Press(f, "Loader log");
-            T("no log yet is explained", !LastBox.Contains("system cannot find") && !LastBox.Contains("trying to start"), LastBox);
+            Bot.Boxes.Clear();
+            await Press(f, "Logs and report");
+            T("no loader log yet is no problem", Bot.Boxes.Count == 0, Bot.Boxes.LastOrDefault());
             // the folder rows, top to bottom: Mods, Pictures, Backups, Removed, Paint, Blender, Game
             var places = Get<List<(ToolCard card, AntdUI.Button reset)>>(f, "places");
             int At(string n) => places.FindIndex(x => x.card.Text == n);
@@ -295,12 +294,12 @@ public static partial class Drive {
                 while (f.UseWaitCursor)
                     await Task.Delay(20);
             }
-            for (int r = 0; r < 8; r++)
+            for (int r = 0; r < 9; r++)
                 await Ch(r, "Change");
             T("every Change… can be cancelled", s.ModsDir == b.Mods && s.TexturesDir == "" && s.Paint == "");
             foreach (var (r, n, get) in new (int, string, Func<string>)[] { (1, "Pictures", () => s.TexturesDir),
                 (2, "Library", () => s.LibraryDir), (3, "Backups", () => s.BackupsDir),
-                (4, "Removed mods", () => s.RemovedDir) }) {
+                (4, "Removed mods", () => s.RemovedDir), (8, "Logs", () => s.LogsDir) }) {
                 var d = Directory.CreateDirectory(P("my " + n)).FullName;
                 await Ch(r, "Change", d);
                 T(n + ": Change", get() == d, LastBox);

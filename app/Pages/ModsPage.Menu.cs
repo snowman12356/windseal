@@ -3,8 +3,9 @@ namespace WwmTool;
 
 // What you can do with one mod
 public sealed partial class ModsPage {
-    async Task Flip() {
-        var m = Sel();
+    Task Flip() => Switch(Sel());
+
+    public async Task Switch(Mod m) {
         if (!m.On) {
             Mods.Ready();
             IniText.Fix(m);
@@ -113,7 +114,7 @@ public sealed partial class ModsPage {
                 Padding = new(0, LogicalToDeviceUnits(4), 0, LogicalToDeviceUnits(4)), ShortcutKeyDisplayString = keys, Name = name ?? ""
             };
             if (act != null)
-                i.Click += (_, _) => TryAsync(act);
+                i.Click += (_, _) => TryAsync(act, "menu: " + text);
             to.Add(i);
             return i;
         }
@@ -223,12 +224,16 @@ public sealed partial class ModsPage {
     }
 
     async Task PackMod() {
-        var m = Sel();
+        if (await Pack(Sel()))
+            Say("Packed");
+    }
+
+    public async Task<bool> Pack(Mod m) {
         using var d = new SaveFileDialog { FileName = m.Name + ".zip", Filter = "Zip|*.zip" };
         if (d.ShowDialog(main) != DialogResult.OK)
-            return;
+            return false;
         await Work(() => Mods.Pack(s, m, d.FileName));
-        Say("Packed");
+        return true;
     }
 
     async Task RemoveMod() {

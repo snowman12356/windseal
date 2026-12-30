@@ -6,7 +6,7 @@ namespace WwmTool;
 // An edited shape written in the original's vertex format
 public partial class GameMesh {
     // returns the ini lines and writes the buffers; every original draw keeps its own range, so the game's draw calls stay as they are
-    public (string over, string res, List<string> notes) Build(Edited e, string dir, string id) {
+    public (string over, string res, List<string> notes) Build(Edited e, string dir, string id, bool lod = false) {   // lod: made for a more detailed version of this mesh
         int n = e.P.Count;
         var notes = new List<string>();
         if (n > 1_000_000)
@@ -45,8 +45,9 @@ public partial class GameMesh {
         float st = 1, sb = 1;
         if (te != null && hasUv) {
             double x = 0, y = 0;
+            bool about = lod && far.Count(d => d < 1e-4f) < 10;   // hardly a point in the same place: go by the nearest ones
             for (int i = 0; i < n; i++)
-                if (far[i] < 1e-4f) {
+                if (about || far[i] < 1e-4f) {
                     x += Vector3.Dot(N(tan[i]), Dir(te, near[i]));
                     if (be != null)
                         y += Vector3.Dot(N(bit[i]), Dir(be, near[i]));
@@ -113,7 +114,7 @@ public partial class GameMesh {
                 Put(El("BLENDWEIGHT"), new(q[0] / 255f, q.Length > 1 ? q[1] / 255f : 0, q.Length > 2 ? q[2] / 255f : 0, q.Length > 3 ? q[3] / 255f : 0));
             }
         }
-        if (guessed > 0)
+        if (guessed > 0 && !lod)
             notes.Add(guessed.ToString("N0") + " points of " + Id + " had no bone weights, so they copy the nearest original point.");
         if (cut)
             notes.Add("Parts of " + Id + " stick out further than the game's packed format allows, so they were pulled in.");

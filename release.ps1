@@ -21,6 +21,8 @@ $want = ([regex]'LOADER_VERSION "(.+?)"').Match((Get-Content "$src\loader\src\ve
 $have = (Get-Item "$src\loader\built\dxgi.dll").VersionInfo.FileVersion
 if ($have -ne $want) { "loader\built\dxgi.dll is $have, but its source is $want. Build and test it first."; exit 1 }
 
+if (!(Test-Path "$src\loader\built\dxgi.pdb")) { 'loader\built\dxgi.pdb is missing: without it a crash on someone else''s PC can''t be traced to a line.'; exit 1 }
+
 $work = Join-Path ([IO.Path]::GetTempPath()) ("windseal-release-" + [guid]::NewGuid().ToString('N'))
 try {
     $log = dotnet publish "$src\app\WwmModTool.csproj" -c Release "-p:BaseIntermediateOutputPath=$work\obj/" "-p:BaseOutputPath=$work\bin/" -o "$work\out" 2>&1
@@ -41,16 +43,30 @@ try {
         Copy-Item -LiteralPath "$src\$from" "$pack\$f"
     }
     # nothing in it may name this PC's user or folders
-    $names = @($env:USERPROFILE, (Resolve-Path "$src\..\..").Path) | Where-Object { $_ }
+    $names = @($env:USERPROFILE, (Split-Path $env:USERPROFILE -Leaf), (Resolve-Path "$src\..\..").Path, 'raw.githubusercontent.com/snowman12356') | Where-Object { $_ }
+    $latin = [Text.Encoding]::GetEncoding(28591)
     foreach ($f in Get-ChildItem $pack -Recurse -File) {
         $b = [IO.File]::ReadAllBytes($f.FullName)
-        foreach ($t in [Text.Encoding]::GetEncoding(28591).GetString($b), [Text.Encoding]::Unicode.GetString($b), [Text.Encoding]::Unicode.GetString($b, [Math]::Min(1, $b.Length), [Math]::Max(0, $b.Length - 1))) {
+        # the line numbers inside the program are packed, so they are unpacked first
+        $packed = if ($f.Extension -eq '.exe') {
+            $all = $latin.GetString($b)
+            for ($i = $all.IndexOf('MPDB', [StringComparison]::Ordinal); $i -ge 0; $i = $all.IndexOf('MPDB', $i + 4, [StringComparison]::Ordinal)) {
+                try {
+                    $z = [IO.Compression.DeflateStream]::new([IO.MemoryStream]::new($b, $i + 8, $b.Length - $i - 8), [IO.Compression.CompressionMode]::Decompress)
+                    $o = [IO.MemoryStream]::new(); $z.CopyTo($o); $latin.GetString($o.ToArray())
+                } catch { }   # those four letters, but something else
+            }
+        }
+        foreach ($t in @($packed | Where-Object { $_ }) + [Text.Encoding]::GetEncoding(28591).GetString($b), [Text.Encoding]::Unicode.GetString($b), [Text.Encoding]::Unicode.GetString($b, [Math]::Min(1, $b.Length), [Math]::Max(0, $b.Length - 1))) {
             foreach ($n in $names) { if ($t.IndexOf($n, [StringComparison]::OrdinalIgnoreCase) -ge 0) { "$($f.Name) holds a path from this PC. Nothing was packed."; exit 1 } }
         }
     }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($pack, "$work\$name.zip", 'Optimal', $true)
     Copy-Item $pack $Out -Recurse; Copy-Item "$work\$name.zip" $zip
+    # what turns "dxgi.dll+0x1234" in a problem report into a line of source. Only for whoever looks at reports, so not in the zip
+    New-Item -ItemType Directory "$Out\$name symbols (keep, not for upload)" | Out-Null
+    Copy-Item "$src\loader\built\dxgi.dll", "$src\loader\built\dxgi.pdb" "$Out\$name symbols (keep, not for upload)"
     $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
     [IO.File]::WriteAllText("$zip.sha256", "$hash *$name.zip`n")
     "$name, $($list.Count + 1) files, $([Math]::Round((Get-Item $zip).Length / 1MB, 1)) MB: $zip"; "SHA-256 $hash"

@@ -43,6 +43,46 @@ public static class ModMaker {
             if (by.Count == 0)
                 throw new Exception(glb != null ? "The edited shape is the same as the original, so there's nothing to change yet."
                     : "Tick the pictures you changed, or use an edited shape.");
+            // the same thing seen from afar: it follows in shape, in hidden parts, and in every picture that was the same
+            var mine = shape.Keys.ToHashSet();
+            foreach (var (m, e) in Lods.Follow(setDir, shape.Values.ToList(), notes)) {
+                var k = System.Convert.ToUInt32(m.Id, 16);
+                if (hide.ContainsKey(k))
+                    continue;
+                shape[k] = (m, e);
+                by.TryAdd(k, new());
+            }
+            var skip = new HashSet<uint>();
+            var from = new SortedDictionary<(uint m, int slot), uint>();
+            foreach (var g in Sets.Same(setDir).Where(g => g.Count > 1)) {
+                uint thing = g[0];
+                if (hide.TryGetValue(thing, out var gone)) {
+                    var near = Hiding.Split(GameMesh.Load(Shapes.Raw(setDir, thing.ToString("x8")), thing.ToString("x8")));
+                    bool whole = Enumerable.Range(0, near.Pieces).All(gone.Contains);
+                    foreach (var m in g.Where(m => !hide.ContainsKey(m) && !shape.ContainsKey(m)).ToList()) {
+                        var f = Shapes.Raw(setDir, m.ToString("x8"));
+                        if (whole)
+                            skip.Add(m);
+                        else if (File.Exists(f) && GameMesh.Load(f, m.ToString("x8")) is var fm && Lods.Fits(fm, near.M)) {
+                            if (Lods.Hidden(near, gone, Hiding.Split(fm)) is not { Count: > 0 } l)
+                                continue;
+                            hide[m] = l;
+                        } else {
+                            notes?.Add(s.Label(m) + " wasn't read from afar yet, so nothing is hidden there.");
+                            continue;
+                        }
+                        by.TryAdd(m, new());
+                    }
+                }
+                // new pictures on the old shape would look torn, so without the shape it gets no pictures either
+                bool shaped = mine.Contains(thing);
+                foreach (var t in by.TryGetValue(thing, out var own) ? own.Keys.ToList() : new()) {
+                    foreach (var m in g.Skip(1).Where(m => !(by.TryGetValue(m, out var d) && d.ContainsKey(t)) && (!shaped || shape.ContainsKey(m)) && (t == 0 || Lods.Alike(setDir, thing, m, t))).ToList()) {
+                        by.TryAdd(m, new());
+                        from[(m, t)] = thing;
+                    }
+                }
+            }
             Hiding.Free(s, by.Keys);
             var ids = MeshIds.Read(s);
             foreach (var m in shape.Keys.Concat(hide.Keys).Where(m => ids.Now(m) != m))
@@ -60,8 +100,12 @@ public static class ModMaker {
                     tex.Append("ps-t" + t + " = Resource_" + x + "_t" + t + "\n");
                     res.Append("\n[Resource_" + x + "_t" + t + "]\nfilename = " + f + "\n");
                 }
-                if (shape.TryGetValue(m, out var sh)) {
-                    var (over, rs, nt) = sh.m.Build(sh.e, src, x);
+                foreach (var ((_, t), o) in from.Where(q => q.Key.m == m))
+                    tex.Append("ps-t" + t + " = Resource_" + id + "_" + o.ToString("x8") + "_t" + t + "\n");
+                if (skip.Contains(m))
+                    ini.Append("handling = skip\n");
+                else if (shape.TryGetValue(m, out var sh)) {
+                    var (over, rs, nt) = sh.m.Build(sh.e, src, x, !mine.Contains(m));
                     ini.Append(over.Replace("@TEX@", tex.ToString()));
                     res.Append(rs);
                     notes?.AddRange(nt);

@@ -135,10 +135,10 @@ public sealed class PlayPage : Page {
         if (l.Count == 0)
             throw new Exception("There are no backups yet. Use Back up now first.");
         var a = AskFor(main, "Restore a backup", "Restore this one",
-            ("Your current setup is saved first", Path.GetFileName(l[0]), l.Select(Path.GetFileName).ToArray()));
+            ("Your current setup is saved first", When.Backup(s, l[0]), l.Select(x => When.Backup(s, x)).ToArray()));
         if (a == null)
             return;
-        var b = l.FirstOrDefault(x => Path.GetFileName(x) == a[0]) ?? throw new Exception("Pick one from the list.");
+        var b = l.FirstOrDefault(x => When.Backup(s, x) == a[0]) ?? throw new Exception("Pick one from the list.");
         await Work(() => Backups.Restore(s, b));
         LoadHealth();
         Say("Restored");
@@ -176,6 +176,8 @@ public sealed class PlayPage : Page {
     // true while the game is on its way
     public bool PlayTick(bool run) {
         if (run) {
+            if (started != default && s.Minimise)
+                main.WindowState = FormWindowState.Minimized;
             started = default;
             Spot();
         }

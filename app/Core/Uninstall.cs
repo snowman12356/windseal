@@ -56,6 +56,7 @@ public static class Uninstall {
             p.Program.Add(Path.Combine(home, f));
         foreach (var f in new[] { "settings.json", "settings.json.new", "settings (damaged).json", "windseal.log", "windseal.old.log", "Previews" })
             p.Program.Add(Path.Combine(home, f));
+        p.Program.AddRange(LogFolder.Ours(s.Logs));   // that folder may hold other things too
         p.Program = p.Program.Where(There).ToList();
         if (mods) {
             if (s.ModsDir != "" && File.Exists(Path.Combine(s.ModsDir, "d3dx.ini")))
@@ -75,7 +76,7 @@ public static class Uninstall {
                     p.Loader.Add(Path.Combine(s.Win64r, f));
                 p.Loader.AddRange(Directory.GetFiles(s.Win64r, "wwm_dx12_*.log"));
             }
-            p.Loader.Add(Path.Combine(s.Win64r, "windseal_loader.log"));
+            p.Loader.AddRange(Directory.GetFiles(s.Win64r, "windseal_loader*.log"));   // with those of earlier starts
             p.Loader = p.Loader.Where(There).ToList();
             p.Back = Earlier(s.Win64r);
             p.BackTo = Path.Combine(s.Win64r, "dxgi.dll");
@@ -90,6 +91,7 @@ public static class Uninstall {
             p.Mine.Add(Setup.OldLoaders(s));
             p.Mine.AddRange(WwmTool.Mods.Gone(s));
             p.Mine.Add(Path.Combine(home, "Ini history"));
+            p.Mine.AddRange(Enumerable.Range(0, OwnPictures.Places.Length).Select(OwnPictures.Own));
             p.Mine = p.Mine.Where(There).ToList();
         }
         p.Shortcuts = Links(places
@@ -156,7 +158,7 @@ public static class Uninstall {
             SafeFile.Quietly("put back " + p.BackTo, () => File.Move(p.Back, p.BackTo));
         // folders that are empty now, from the inside out, but not the one the program is still in
         var home = Settings.Home.TrimEnd('\\');
-        foreach (var d in parents.Concat(new[] { "Textures", "Library", "Backups", "Removed mods", "Source", "Add-on",
+        foreach (var d in parents.Concat(new[] { "Textures", "Library", "Backups", "Removed mods", "Logs", "My backgrounds", "Source", "Add-on",
             "Licenses" }.Select(x => Path.Combine(home, x)))
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Length))
             if (!d.Equals(home, StringComparison.OrdinalIgnoreCase))

@@ -98,14 +98,14 @@ struct Reader {
 
     void warn(const char *what, const std::string &t) {
         std::string f = cur ? cur->file->rel : "?";
-        sayOnce(f + what + t, "%s line %d: %s: %.200s", f.c_str(), lineNo, what, t.c_str());
+        warnOnce(f + what + t, "%s line %d: %s: %.200s", f.c_str(), lineNo, what, t.c_str());
     }
 
     // ---- files -> raw sections ----
     void readIni(const std::wstring &path, const std::string &rel) {
         std::vector<BYTE> b;
         if (!readFile(path, b)) {
-            say("can't read %s", rel.c_str());
+            ::warn("can't read %s (Windows error %lu)", rel.c_str(), GetLastError());
             return;
         }
         std::string t = textOf(b);
@@ -1206,12 +1206,14 @@ void saveUser(Mods &m) {
         t += "$\\" + v.first + " = " + v.second + "\r\n";
     std::wstring f = userFile(), n = f + L".part";   // not .new, which is what Windseal writes
     HANDLE h = CreateFileW(n.c_str(), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
-    DWORD w = 0;
+    DWORD w = 0, why = 0;
     bool ok = h != INVALID_HANDLE_VALUE && WriteFile(h, t.data(), (DWORD)t.size(), &w, 0) && w == t.size();
+    if (!ok)
+        why = GetLastError();
     if (h != INVALID_HANDLE_VALUE)
         CloseHandle(h);
     if (!ok || !MoveFileExW(n.c_str(), f.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        say("couldn't save the settings in d3dx_user.ini (Windows error %lu)", GetLastError());
+        warn("couldn't save the settings in d3dx_user.ini (Windows error %lu)", ok ? GetLastError() : why);
         return;
     }
     m.onDisk = std::move(all);
@@ -1223,6 +1225,11 @@ bool (*g_keyDown)(int) = [](int k) {
 
 void pollKeys(Mods &m, bool mine, const std::function<void(Section *, bool post)> &run) {
     u64 now = GetTickCount64();
+    static int told;   // what was pressed just before something went wrong
+    auto pressed = [&](const Key &k) {
+        if (told < 300)
+            say("key [%s] pressed%s", k.name.c_str(), ++told == 300 ? "; no more of these from here on" : "");
+    };
     auto held = [&](const std::vector<Key::Combo> &v) {
         if (!mine)
             return false;
@@ -1241,8 +1248,10 @@ void pollKeys(Mods &m, bool mine, const std::function<void(Section *, bool post)
     };
     {
         bool d = held(m.reload.keys);
-        if (d && !m.reload.was)
+        if (d && !m.reload.was) {
+            say("reload key pressed");
             reloadMods();
+        }
         m.reload.was = d;
     }
     for (auto &kp : m.keys) {
@@ -1253,6 +1262,7 @@ void pollKeys(Mods &m, bool mine, const std::function<void(Section *, bool post)
                 k.releaseAt = 0;
             if (d && !k.on && (!k.cond || k.cond->eval())) {
                 k.on = true;
+                pressed(k);
                 k.before.clear();
                 for (auto &v : k.vars) {
                     k.before.push_back(v.first->v);
@@ -1281,6 +1291,7 @@ void pollKeys(Mods &m, bool mine, const std::function<void(Section *, bool post)
         k.was = d;
         if (!hit || (k.cond && !k.cond->eval()))
             continue;
+        pressed(k);
         if (k.type == Key::Cycle) {
             size_t n = 0;
             for (auto &v : k.vars)

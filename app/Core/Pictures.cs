@@ -35,9 +35,27 @@ public static unsafe class TextureFile {
         return w >= 1 && h >= 1 && b.Length == 48 + (long)w * h * 4;
     }
 
-    static void Describe(string stem, string mesh, int slot, int w, int h, byte[] b) =>
+    // look: a tiny copy of the game's own picture, to know later which pictures were the same before one was edited
+    static void Describe(string stem, string mesh, int slot, int w, int h, byte[] b, byte[] look = null) =>
         File.WriteAllText(stem + ".json",
-            JsonSerializer.Serialize(new { mesh, slot, w, h, srgb = BitConverter.ToInt32(b, 44) != 0, fmt = BitConverter.ToInt32(b, 16) }));
+            JsonSerializer.Serialize(new { mesh, slot, w, h, srgb = BitConverter.ToInt32(b, 44) != 0, fmt = BitConverter.ToInt32(b, 16), look }));
+
+    static byte[] Tiny(byte[] b, int o, int w, int h) {
+        const int k = 32;
+        var r = new byte[k * k * 4];
+        for (int y = 0; y < k; y++)
+            for (int x = 0; x < k; x++) {
+                int x0 = x * w / k, x1 = Math.Max(x0 + 1, (x + 1) * w / k), y0 = y * h / k, y1 = Math.Max(y0 + 1, (y + 1) * h / k);
+                for (int c = 0; c < 4; c++) {
+                    long sum = 0;
+                    for (int j = y0; j < y1; j++)
+                        for (int i = x0; i < x1; i++)
+                            sum += b[o + ((long)j * w + i) * 4 + c];
+                    r[(y * k + x) * 4 + c] = (byte)(sum / ((long)(x1 - x0) * (y1 - y0)));
+                }
+            }
+        return r;
+    }
 
     static bool HasAlpha(byte[] b, int start) {
         for (int i = start + 3; i < b.Length; i += 4)
@@ -78,7 +96,7 @@ public static unsafe class TextureFile {
                 x.AlphaPng = stem + "_alpha.png";
                 Save(b, 48, w, h, x.AlphaPng, true);
             }
-            Describe(stem, mesh, t, w, h, b);
+            Describe(stem, mesh, t, w, h, b, Tiny(b, 48, w, h));
             File.Delete(p);
             l.Add(x);
         }
@@ -249,6 +267,26 @@ public static unsafe class TextureFile {
             w = nw;
             h = nh;
         }
+    }
+
+    // the same for two pictures only when every pixel is; null for a picture that's nearly one colour, since that says nothing
+    public static string Look(Bitmap b) {
+        var p = new byte[b.Width * b.Height * 3];
+        var d = b.LockBits(new(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        for (int y = 0; y < b.Height; y++)
+            Marshal.Copy(d.Scan0 + y * d.Stride, p, y * b.Width * 3, b.Width * 3);
+        b.UnlockBits(d);
+        double spread = 0;
+        for (int c = 0; c < 3; c++) {
+            double sum = 0, sq = 0;
+            for (int i = c; i < p.Length; i += 3) {
+                sum += p[i];
+                sq += p[i] * p[i];
+            }
+            double n = p.Length / 3, mid = sum / n;
+            spread += Math.Sqrt(Math.Max(0, sq / n - mid * mid)) / 3;
+        }
+        return spread < 8 ? null : b.Width + "x" + b.Height + System.Convert.ToHexString(SHA256.HashData(p));
     }
 
     public static Bitmap Small(string f) {

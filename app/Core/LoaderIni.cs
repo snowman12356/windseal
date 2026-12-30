@@ -7,11 +7,19 @@ public static class LoaderIni {
     static string Read(string f) => IniText.Local(File.ReadAllBytes(f));
     static string At(string w) => Path.Combine(w, "wwm_dx12.ini");
 
+    static void Unread(string w, Exception e) {   // not there is normal before Set up
+        if (w != "" && e is not (FileNotFoundException or DirectoryNotFoundException))
+            Log.Once("Couldn't read the loader's settings", e);
+    }
+
     public static string ModsDir(string w) {
         try {
             var m = Dir.Match(Read(At(w)));
             return m.Success && m.Groups[2].Value.Trim() != "" ? m.Groups[2].Value.Trim() : null;
-        } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+        } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
+            Unread(w, e);
+            return null;
+        }
     }
 
     // one load_dll line for each DLL the loader takes into the game
@@ -20,7 +28,10 @@ public static class LoaderIni {
     public static List<string> Dlls(string w) {
         try {
             return Dll.Matches(Read(At(w))).Select(m => m.Groups[1].Value.Trim()).Where(x => x != "").ToList();
-        } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return new(); }
+        } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
+            Unread(w, e);
+            return new();
+        }
     }
 
     public static void SetDlls(string w, List<string> l) {

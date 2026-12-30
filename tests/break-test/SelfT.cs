@@ -336,10 +336,11 @@ public static partial class Drive {
     }
 
     // two made-up meshes in the two vertex formats the game uses: plain and packed
-    static void Synthetic(string d) {
+    // coarse: the packed one is as the game would draw the plain one from afar, with fewer points and its bones numbered differently
+    static void Synthetic(string d, bool coarse = false) {
         Directory.CreateDirectory(Path.Combine(d, "shape"));
         foreach (bool packed in new[] { false, true }) {
-            int R = 24, C = 32;
+            int R = packed && coarse ? 12 : 24, C = packed && coarse ? 16 : 32, bone = packed && coarse ? 10 : 0;
             var id = packed ? "0badcafe" : "0a1b2c3d";
             using var w = new BinaryWriter(File.Create(Path.Combine(d, "shape", id + ".wwmmesh")));
             var els = packed
@@ -397,7 +398,7 @@ public static partial class Drive {
             for (int r = 0; r <= R; r++)
                 for (int c = 0; c <= C; c++) {
                     int v = r * (C + 1) + c;
-                    float a = c * MathF.Tau / C, rad = .2f + .1f * MathF.Sin(r * .4f);
+                    float a = c * MathF.Tau / C, rad = .2f + .1f * MathF.Sin(r * 24f / R * .4f);
                     var P = new System.Numerics.Vector3(MathF.Cos(a) * rad, r * 1.6f / R + .1f, MathF.Sin(a) * rad);
                     var N = new System.Numerics.Vector3(MathF.Cos(a), 0, MathF.Sin(a));
                     var U = new System.Numerics.Vector2((float)c / C, 1 - (float)r / R);
@@ -424,7 +425,7 @@ public static partial class Drive {
                     float k = t - j;
                     int wa = (int)MathF.Round((1 - k) * 255);
                     W(2, 0, 28, new(wa / 255f, (255 - wa) / 255f, 0, 0));
-                    W(2, 4, 30, new(j, j + 1, 0, 0));
+                    W(2, 4, 30, new(j + bone, j + 1 + bone, 0, 0));
                 }
             w.Write(v0);
             w.Write(v1);

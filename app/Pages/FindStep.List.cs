@@ -85,6 +85,29 @@ public sealed partial class FindStep {
         side.ResumeLayout();
     }
 
+    // the game often has another mesh for the same thing seen from afar. Its picture is the same, and that's how it's found
+    readonly HashSet<uint> twins = new();
+    List<uint> Same(List<uint> l) => Previews.Same(l, order.Where(i => last[i].Known));
+
+    List<uint> worn = new();   // what the person in the Grab NPC window has on
+
+    // notes what everything on screen looks like, also far away: walking up to someone is enough to know both of their meshes
+    public void Scan() => Previews.Pictures(worn, hunter.Meshes(true).Where(m => m.Known).Select(m => m.Ib));
+
+    // far-away versions of these: the same picture, not worn by the same person, and not in use by a mod
+    List<uint> Far(List<uint> l) {
+        var no = hunter.Meshes(false).Where(m => !m.Known).Select(m => m.Ib).Concat(worn).Concat(mods.Where(m => m.On).SelectMany(m => m.Meshes)).ToHashSet();
+        return Previews.Same(l).Where(i => !no.Contains(i)).ToList();
+    }
+
+    void AddSame() {
+        var l = Chosen();
+        var more = Same(l);
+        twins.ExceptWith(l);
+        twins.UnionWith(more);
+        Mark(l.Concat(more).ToList());
+    }
+
     IEnumerable<Mesh> Cands() => hunter.Meshes(now.Checked).Where(m => baseline == null || !baseline.Contains(m.Ib));
 
     // lines keep their place: new things go to the end, and things out of view turn grey instead of vanishing
@@ -102,6 +125,7 @@ public sealed partial class FindStep {
             .ThenByDescending(m => m.Indices).ThenBy(m => m.Ib).Select(m => m.Ib).ToList();
         bool fresh = order.Count == 0;
         order.AddRange(add);
+        var gone = hunter.Hidden.ToHashSet();
         filling = true;
         hg.SuspendLayout();
         if (fresh)
@@ -127,7 +151,7 @@ public sealed partial class FindStep {
             var use = mods.FirstOrDefault(x => x.On && x.Meshes.Contains(id));
             C(1, s.Names.TryGetValue(m.Id, out var nm) ? nm + "   (" + m.Id + ")" : m.Id);
             C(2, m.Indices == 0 ? "" : (m.Indices / 3).ToString("N0") + " triangles");
-            C(3, !here ? "Not on screen now" : use != null ? "Changed by " + use.Name : m.Known ? "" : "Can't be modded");
+            C(3, gone.Contains(id) ? "Hidden for now" : !here ? "Not on screen now" : use != null ? "Changed by " + use.Name : m.Known ? "" : "Can't be modded");
             var col = here && m.Known ? Ui.Fg : Ui.Dim;
             if (r.DefaultCellStyle.ForeColor != col)
                 r.DefaultCellStyle.ForeColor = col;
@@ -138,7 +162,7 @@ public sealed partial class FindStep {
         if (hg.Rows.Count > 0 && hg.FirstDisplayedScrollingRowIndex >= 0)
             for (int i = hg.FirstDisplayedScrollingRowIndex, e = Math.Min(hg.Rows.Count, i + hg.DisplayedRowCount(true) + 12); i < e; i++)
                 see.Add((uint)hg.Rows[i].Tag);
-        Previews.Pictures(see.Where(cur.ContainsKey).Distinct().ToList());
+        Previews.Pictures(see.Where(cur.ContainsKey).Distinct().ToList(), order.Where(cur.ContainsKey));
         Side();
     }
 }

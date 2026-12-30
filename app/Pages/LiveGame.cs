@@ -22,7 +22,7 @@ public sealed class LiveGame : Part {
     // starts reading from the game if that isn't on yet; false when the game has to be started first
     public bool GoLive() {
         if (hunter == null)
-            throw new Exception("Windseal couldn't set up its connection to the game, so this doesn't work right now. windseal.log says why.");
+            throw new Exception("Windseal couldn't set up its connection to the game, so this doesn't work right now. Tools, Logs and report, says why.");
         if (Active && hunter.Connected)
             return true;
         if (Active)

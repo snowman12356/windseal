@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 namespace WwmTool;
 
@@ -13,6 +14,8 @@ public sealed class MainForm : Form {
     public readonly ToolsPage Tools;
     public readonly LiveGame Live;
     public readonly Previews Previews;
+    public readonly OverlayWindow Over;
+    public Form Front => Over is { Open: true } ? Over : this;   // where questions belong
 
     public readonly Settings s = Settings.Load();
     readonly FlowLayoutPanel nav;
@@ -40,6 +43,11 @@ public sealed class MainForm : Form {
         try {
             hunter = new Hunter();
         } catch (Exception e) { Log.Error("Couldn't set up the connection to the game", e); }
+        if (hunter != null) {
+            hunter.Plain = () => s.Blinking || Find.Asking;
+            // pink: a mod changes it. Everything else that's picked is yellow
+            hunter.Paint = ib => mods.Any(m => m.On && m.Meshes.Contains(ib)) || Over.Lit.Contains(ib) ? Hunter.Colour.Pink : Hunter.Colour.Yellow;
+        }
         Mods.CanReload = () => hunter != null && hunter.CanReload;
         nav = new() {
             Dock = DockStyle.Left, Width = LogicalToDeviceUnits(212), FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(12, 18, 10, 10),
@@ -54,6 +62,14 @@ public sealed class MainForm : Form {
         about.Padding = new(0, LogicalToDeviceUnits(2), 0, 0);
         about.Text = About.Version;
         fp.Controls.Add(about);
+        var prefs = new LinkLabel {
+            Text = "Preferences…", AutoSize = true, Dock = DockStyle.Right, Font = new Font("Segoe UI", 9.5f), LinkColor = Ui.Hot, ActiveLinkColor = Ui.Fg,
+            LinkBehavior = LinkBehavior.HoverUnderline, UseMnemonic = false, Padding = new(0, LogicalToDeviceUnits(1), LogicalToDeviceUnits(16), 0)
+        };
+        prefs.LinkClicked += (_, _) => Try(Preferences);
+        fp.Controls.Add(prefs);
+        prefs.BringToFront();
+        foot.BringToFront();
         Controls.Add(body);
         Controls.Add(fp);
         nav.Dock = DockStyle.Fill;
@@ -72,9 +88,12 @@ public sealed class MainForm : Form {
         AddPage("Library", "\uE8F1", Lib = new(this));
         AddPage("Make a mod", "\uE70F", Make = new(this));
         AddPage("Tools", "\uE90F", Tools = new(this));
-        Go("Play");
+        Over = new(this);
+        Go(pages.ContainsKey(s.FirstPage) ? s.FirstPage : "Play");
         jobs = new(this);
+        WireKeys();
         tick.Tick += (_, _) => {
+            Watcher.Beat();
             try {
                 Tick();
             } catch (Exception e) {
@@ -83,13 +102,21 @@ public sealed class MainForm : Form {
             }
         };
         Shown += (_, _) => {
+            Task.Run(() => LogFolder.Opened(s));
             if (Settings.Trouble is { } t)
                 Say(t);
             if (Settings.Fresh && File.Exists(Setup.Bundled) && !Setup.Ready(s))
                 BeginInvoke(() => Try(Play.SetUp));
         };
         tick.Start();
-        FormClosed += (_, _) => hunter?.Dispose();
+        FormClosed += (_, _) => {
+            keysNow.Stop();
+            if (hunter is { CanKeys: true })
+                hunter.Watch(Keys.None, Keys.None);
+            Over.Dispose();
+            Watcher.Rest();
+            hunter?.Dispose();
+        };
         WireDrop();
         DragEnter += (_, e) => e.Effect = DragSeen(e.Data.GetData(DataFormats.FileDrop) as string[]);
         DragDrop += (_, e) => {
@@ -108,7 +135,7 @@ public sealed class MainForm : Form {
         };
     }
 
-    static void Wrap(Control root, int width) {
+    public static void Wrap(Control root, int width) {
         foreach (Control c in root.Controls) {
             if (c is Label l && l.AutoSize)
                 l.MaximumSize = new(width, 0);
@@ -156,13 +183,28 @@ public sealed class MainForm : Form {
 
     public bool On(string n) => pages[n].c.Visible;
 
-    public void Go(string n) {
-        ((Backdrop)body).Show(n switch {
+    // the picture behind a page, as far as the person wants one
+    void Picture(string n, bool again = false) => ((Backdrop)body).Show(s.Pictures == Settings.Backgrounds.Off || s.Pictures == Settings.Backgrounds.OnlyPlay && n != "Play" ? -1
+        : n switch {
             "Play" => 0,
             "Make a mod" => 2,
             "Tools" => 3,
             _ => 1
-        });
+        }, again);
+
+    void Preferences() {
+        using var w = new PreferencesWindow(s);
+        if (w.ShowDialog(this) != DialogResult.OK)
+            return;
+        s.Save();
+        Picture(pages.First(x => x.Value.c.Visible).Key, true);
+        if (On("My mods"))
+            ModList.LoadMods();   // it shows dates
+    }
+
+    public void Go(string n) {
+        Log.Did("page " + n);
+        Picture(n);
         foreach (var (k, (b, c, _)) in pages) {
             c.Visible = k == n;
             b.Selected = k == n;
@@ -173,6 +215,11 @@ public sealed class MainForm : Form {
     }
 
     public void Say(string t) {
+        Log.Write("said: " + t.Replace("\n", " / "));
+        if (Over.Open) {
+            Over.Say(t);
+            return;
+        }
         if (t.Length <= 90 && !t.Contains('\n') && Visible)
             AntdUI.Message.success(this, t, autoClose: 4);
         else
@@ -182,18 +229,29 @@ public sealed class MainForm : Form {
     public void Bad(Exception e) {
         if (e.GetType() != typeof(Exception))   // those are Windseal's own messages, not faults
             Log.Error("Told to the person", e);
-        MessageBox.Show(this, Plain.Words(e), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        else
+            Log.Write("told: " + e.Message.Replace("\n", " / ") + (e.InnerException is { } i ? "  because of " + i : ""));
+        if (Over.Open)
+            Over.Say(Plain.Words(e), true);
+        else
+            MessageBox.Show(this, Plain.Words(e), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
-    public void Try(Action a) {
+    // what: the piece of source that's run, which the compiler fills in. It goes to the log
+    public void Try(Action a, [CallerArgumentExpression(nameof(a))] string what = null) {
+        Log.Did(what);
         try {
             a();
         } catch (Exception e) { Bad(e); }
     }
 
-    public async void TryAsync(Func<Task> a) {
+    public async void TryAsync(Func<Task> a, [CallerArgumentExpression(nameof(a))] string what = null) {
+        var name = Log.Did(what);
+        var time = System.Diagnostics.Stopwatch.StartNew();
         try {
             await a();
+            if (time.ElapsedMilliseconds > 2000)
+                Log.Write("done after " + time.ElapsedMilliseconds + " ms: " + name);
         } catch (Exception e) { Bad(e); }
     }
 
@@ -205,7 +263,11 @@ public sealed class MainForm : Form {
         return Task.CompletedTask;
     }
 
-    public bool Ask(string q) => MessageBox.Show(this, q, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+    public bool Ask(string q) {
+        bool yes = MessageBox.Show(Front, q, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        Log.Write("asked: " + q.Replace("\n", " / ") + " -> " + (yes ? "yes" : "no"));
+        return yes;
+    }
 
     public static string[] AskFor(IWin32Window o, string title, string ok, params (string label, string val, string[] pick)[] q) {
         using var f = new AskWindow(title, ok, q);
@@ -231,7 +293,7 @@ public sealed class MainForm : Form {
     public List<Mod> mods = new();
 
     public bool NameThing(string id) {
-        var a = AskFor(this, "Name for " + id, "Save", ("Name", s.Names.GetValueOrDefault(id, ""), null));
+        var a = AskFor(Front, "Name for " + id, "Save", ("Name", s.Names.GetValueOrDefault(id, ""), null));
         if (a == null)
             return false;
         if (a[0] == "")
@@ -245,10 +307,17 @@ public sealed class MainForm : Form {
     // every so often, and after everything that changes something
     public void Tick() {
         bool run = Game.Running, con = hunter != null && hunter.Connected;
+        Watcher.Game_(s, run, hunter);
         bool wait = Play.PlayTick(run);
         foot.ForeColor = run ? Ui.Good : Ui.Dim;
         foot.Text = wait ? "Starting the game…" : !run ? "Game closed" : con ? (hunter.CanReload ? "Game running, live" : "Game running") : Game.LoaderOn(s.Win64r)
             ? Game.RunningDirectX(s.Win64r) == 11 ? "Game running, DirectX 11" : "Game running" : "Game running without mods";
+        if (con && hunter.Hidden.Count is > 0 and var n)
+            foot.Text += ", " + n + " hidden";
+        if (con && hunter.Frozen)
+            foot.Text += ", picture frozen";
+        if (con && hunter.CanKeys && s.OverlayKey != "")
+            foot.Text += ".  " + KeyNames.Say(s.OverlayKey) + ": overlay";
         ModList.reload.Visible = con;
         if (Live.Active && !con && !Live.Busy) {
             Find.StopHunt();
@@ -256,7 +325,47 @@ public sealed class MainForm : Form {
         }
         if (Live.Active && Live.Blink.Count > 0)
             hunter.Blink(Live.Blink.Contains);
+        if (Over.Open) {
+            Make.LookForThings();
+            Over.Fill();
+        }
         Turned?.Look();
+    }
+
+    // ---------- the keys of the overlay. The loader counts the presses while the game, or something of ours, is in front
+    readonly System.Windows.Forms.Timer keysNow = new() { Interval = 30 };
+    readonly int[] presses = new int[2];
+    bool watching;
+
+    void WireKeys() {
+        keysNow.Tick += (_, _) => {
+            Over.Follow();
+            if (hunter is not { CanKeys: true }) {
+                watching = false;
+                return;
+            }
+            hunter.Watch(s.Key(s.OverlayKey), s.Key(s.MouseKey));
+            for (int i = 0; i < 2; i++) {
+                int n = hunter.Presses(i);
+                bool fresh = watching && n != presses[i];
+                presses[i] = n;
+                if (fresh)
+                    KeyPressed(i + 1, GameWindow.Front());
+            }
+            watching = true;
+        };
+        keysNow.Start();
+        Activated += (_, _) => Over.Drop();   // the big window has step 1 again
+    }
+
+    public void KeyPressed(int id, nint front) {
+        if (!Over.Open && !GameWindow.Is(front))
+            return;
+        Log.Write("overlay: key " + id + (Over.Open ? Over.Mouse ? ", the mouse is on it" : ", open" : ", closed"));
+        if (id == 1)
+            Over.Toggle(front);
+        else
+            Over.Hold(front);
     }
 
     readonly DropSign sign = new() { Dock = DockStyle.None };

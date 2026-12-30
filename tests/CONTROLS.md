@@ -90,7 +90,7 @@ Keys panel (KeyPane, KeyRow):
 | `Use it  →` | button | `UseAssets` > `Library.Use` | library |
 | `Swap its picture…` | button | `SwapPicture` > `Library.Swap` | library, safe |
 | `Edit in Blender` | button | `UseAssets`, then `ChangeStep.OpenBlender` | library |
-| `Blink it in the game` | button | `ShowInGame` > `Hunter.Blink` | library |
+| `Show it in the game` | button | `ShowInGame` > `Hunter.Blink` | library |
 | `Name it…` | button | `NameThing`, kept in settings | library, live |
 | `Delete…` | button | `Library.Delete`, then `Library.Sweep` | library, cleanup |
 
@@ -102,20 +102,46 @@ The three steps at the top are clickable: `MakePage.Step`.
 |---|---|---|---|
 | `Start` | button | `Main1` > `LiveGame.GoLive` > `Hunter.Start`; later also Something else…, Get it, Try again, It's off now, It's on now | live, huntspam, missing |
 | `Get my character` | button | `Character` > `Hunter.Export(Who, Many)` > CharacterWindow | character |
-| `Grab my outfit` | button | `Outfit` > `Watch` | hunttest |
+| `Grab NPC` | button | `Character`, with everyone else first: `People.Others` | people, pointout |
+| `Grab my outfit` | button | `Outfit` > `Watch`, then `Character` with only what was put on; closed or not found: the list | hunttest, farnpc |
 | `Yes, it's blinking` | button | `Finder.Answer(true)` | find, live, huntspam |
 | `No` | button | `Finder.Answer(false)` | find, live, huntspam |
 | `Cancel` | button | `StopHunt` > `Hunter.Stop`; in questions it closes them | live, huntspam |
-| `Show the full list` | tick box | `Fill` | live, huntspam |
+| `Grab mesh` | button | `OneMesh` > MeshWindow: what's on screen, the nearest first (`People.Around`), with the clicked one in 3D | overlay |
+| a piece, right-clicked | click, my character | `PartView.Leave`: red, `Grab all` leaves it out | farnpc |
+| a line, right-clicked | click, in Grab mesh | `MeshWindow.Leave`: red, can't be picked | overlay |
+| `Refresh` | button, in Grab mesh | `MeshWindow.Again` | overlay |
+| `All meshes` | button, also in Grab mesh | opens the full list: `Fill`; shown as Back while it is open | live, huntspam, overlay |
 | `More options` | tick box | `Buttons` | live |
 | `Get their pictures  →` | button | `Export` > `Hunter.Export`; shown as Get it or Get all | live |
 | `Hide it` | button | `HideIt` > `Hiding.Make` | hide |
+| `Hide for now` | button, also in my character | `HideNow` > `Hunter.Hide`, no mod; shown as Show again when it is hidden | fornow, hidelive |
+| `Show all hidden` | button | `HideNow`; only there while something is hidden, also before Start | fornow, hidelive |
+| `Freeze frame` | button | `Hunter.Frozen`; shown as Unfreeze while it is on; what is picked blinks in it | fornow, `loader\tests\freeze.cpp` |
+| `Add same picture` | button | `AddSame`, `Previews.Same`; only there when something in the list has the very same picture | twins |
 | `Deselect all` | button | `Mark` | live |
 | `Copy ID` | button | clipboard | live |
-| `Blink what I select` | tick box | `Picked` > `Hunter.Blink` | live |
+| `Show what I select` | tick box | `Picked` > `Hunter.Blink` | live |
 | Show only new things | button | sets `baseline` | live |
 | `Sort again` | button | `Fill` | live |
 | ✕ on a picked thing | click | `Mark` | live |
+
+## The overlay (OverlayWindow)
+
+A key opens it over the game: `MainForm.KeyPressed` > `OverlayWindow.Toggle`; the other key is held for the mouse: `Hold`, `LetGo`. Step 1 itself is
+moved into it (`MakePage.Lend`, `TakeBack`), so its buttons are the ones above.
+
+| Control | Kind | What it runs | Suites |
+|---|---|---|---|
+| `Make a mod`, `My mods` | button, overlay | `Turn` | overlay |
+| `Refresh mods` | button, overlay | `Refresh` > `MainForm.Reload` | overlay |
+| a mod's switch | click, overlay | `ModsPage.Switch` | overlay |
+| a mod's name | click, overlay | `PointOut`: what it changes turns pink | overlay |
+| `Open Windseal` | link, overlay | `Leave`: closes it and opens the big window | overlay |
+| ✕ | click, overlay | `Shut` | overlay |
+| its name | drag, overlay | `Drag` | by hand |
+| What you pick in the game | drop-down, Preferences | `Settings.Blinking` > `Hunter.Plain` | overlay |
+| Overlay in the game, Hold for the mouse on it | key field, Preferences | `KeyField.Take`, checked by `PreferencesWindow.Clash` | overlay |
 
 ## Make a mod, step 2 (ChangeStep)
 
@@ -139,6 +165,7 @@ The three steps at the top are clickable: `MakePage.Step`.
 | Control | Kind | What it runs | Suites |
 |---|---|---|---|
 | Name, Group | text, dropdown | read by `Build` | make |
+| `Also make a zip to share` | tick box | `Build` > `ModsPage.Pack` > `Mods.Pack`, asks where | lodwait |
 | `Make the mod` | button | `Build` > `ModMaker.MakeMod`, or `ModMaker.SaveBack` as Save into the mod | make |
 
 ## Tools (ToolsPage)
@@ -147,7 +174,11 @@ The three steps at the top are clickable: `MakePage.Step`.
 |---|---|---|---|
 | `Check all mods` | card | `CheckAll` > `Mods.Check` | tools |
 | `New empty mod…` | card | `NewEmpty` > `Mods.Blank` | tools |
-| `Loader log` | card | `LoaderLog` > `Shell.Open` | tools |
+| `Logs and report…` | card | `Logs` > LogWindow > `Report.Make`, `Report.Read` | logs |
+| `Save to a folder…` | button in LogWindow | `Save` > `Report.Make`, asks where | logs |
+| `Open the Logs folder` | button in LogWindow | `Shell.Open` | logs |
+| `How many to keep` | dropdown in LogWindow | `Settings.KeepLogs`, `LogFolder.Trim` | logs |
+| `Close` | button in LogWindow | closes it | logs |
 | `PNG → DDS…` | card | `ToDds` > `TextureFile.ToDds` | tools |
 | `DDS → PNG…` | card | `ToPng` > `TextureFile.DdsToPng` | tools |
 | `When you play…` | card | `WhenPlaying` > `LoaderIni.SetDlls`, `Extras.Ready` | whenplay |
@@ -159,6 +190,7 @@ The three steps at the top are clickable: `MakePage.Step`.
 | `Game` | card | `PickGame` > `PlayPage.UseGame` | tools, versions |
 | `Paint program` | card | `Paint` | tools |
 | `Blender` | card | `Blender` | tools |
+| `Logs` | card | `LogFolder.Use` | tools |
 | `Reset` | button | back to the default folder or program | tools |
 | `Licence and credits…` | link | LegalWindow | legal |
 | `Uninstall…` | link | `RemoveWindseal` > UninstallWindow > `Uninstall.Run` | uninstui |
@@ -167,6 +199,10 @@ The three steps at the top are clickable: `MakePage.Step`.
 
 | Control | Kind | What it runs | Suites |
 |---|---|---|---|
+| `Preferences…` | link, bottom right on every page | `Preferences` > PreferencesWindow | prefs |
+| Date, Time, Open Windseal on, Background pictures, When the game starts | dropdowns, Preferences | read by `Save` | prefs |
+| the four small pictures | click, their ✕, Preferences | `Pick`, or back to the usual one; kept by `OwnPictures.Use` | prefs |
+| `Save`, `Cancel` | buttons, Preferences | `Settings.Save`, or nothing | prefs |
 | `Change…` | button, set up | picks the game or the mods folder | setup |
 | `Set up` | button, set up | `Setup.Run`; says Done afterwards | setup |
 | `Not now` | button, set up | closes it | setup |
@@ -179,14 +215,16 @@ The three steps at the top are clickable: `MakePage.Step`.
 | `Turn off ` | button, conflicts, with the mod's name | `Mods.Set` | order |
 | file and line | links, conflicts | IniEditor at that line | order |
 | `Undo` | button, changed mesh IDs | `MeshIds.Undo` | meshids |
-| the figure | drag, wheel, click | `PartView`: turn, zoom, `Toggle` | hide, character |
+| the figure | drag, wheel, click | `PartView`: turn, zoom, `Toggle`; in my character also `PointOut` > `Hunter.Blink` | hide, character, pointout |
 | `Smaller pieces` | tick box, hide parts | `PartView.Small` | hide |
 | `See it without them` | tick box, hide parts | `PartView.Without` | hide |
 | `Hide nothing` | button, hide parts | `PartView.Clear` | hide |
 | `Done` | button, hide parts | `Hiding.Save` | hide |
 | `Get it  →` | button, my character | `Export` | character |
-| `Someone else` | button, my character | the next person | character |
-| `Pick nothing` | button, my character | `PartView.Clear` | character |
+| `Someone else` | button, my character | the next person | character, pointout |
+| `Also far-away versions with the same picture` | tick box, my character | `CharacterWindow.Along` < `FindStep.Far`; what is ticked goes along with Get it, Hide it and Hide for now | farnpc |
+| `Grab all` | button, my character | `PartView.All`, then `Export` of everything | farnpc |
+| `Pick nothing` | button, my character | `PartView.Clear` | character, pointout |
 | Keep my mods, Remove my mods | radio buttons, uninstall | `Uninstall.Make`; the mod loader goes either way | uninst, uninstui |
 | Also remove my pictures, library and backups | tick box, uninstall | `Uninstall.Make` | uninstui |
 | `Uninstall` | button, uninstall | `Uninstall.Run` | uninstui |
@@ -214,7 +252,7 @@ The three steps at the top are clickable: `MakePage.Step`.
 | F10, without Ctrl, Alt or Shift | reads all mods again. `[Hunting] reload_config` in d3dx.ini changes it |
 | a mod's own `[Key...]` | whatever the mod says. Numpad keys only do something when a mod uses them (`VK_NUMPAD0` to `9`) |
 
-Windseal has no Numpad keys of its own, and draws no panel over the game. In the game you only see blinking, and labels a mod brings along.
+Windseal has no Numpad keys of its own, and draws no panel over the game. In the game you only see blinking, what you hid or froze, and labels a mod brings along.
 
 ## Names from the test request that Windseal doesn't use
 

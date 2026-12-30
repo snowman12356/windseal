@@ -1,5 +1,108 @@
 CHANGES
 
+1.14.2
+  - The whole mesh gets its colour, also parts that glow or are see-through, and
+    its shadow no longer flickers. Mod loader 0.16.
+  - "Refresh" in "Grab mesh" reads the list and the shapes again.
+  - Right-click what you don't want in the 3D view: it turns red and "Grab all"
+    leaves it out. In "Grab mesh", right-click a line.
+
+1.14.1
+  - The overlay opens: Windows kept its keys from Windseal, so the mod loader
+    watches them now.
+  - Yellow and pink show in the game: they went to a place where nobody could see
+    them.
+  - "Grab mesh" opens a window with a list of what's around you, the nearest
+    first, and shows what you click in 3D. The list of everything is
+    "All meshes" now.
+  - Mod loader 0.15, needed for all three.
+
+1.14.0
+  - An overlay in the game: press Insert while you play. It has step 1 of Make a mod
+    and your mods on a panel over the game: turn them on and off, refresh them,
+    or click one to see what it changes. Click the game to play on beside it; hold Caps Lock
+    to use the mouse on the panel. Drag it by its name to move it. Step 2 opens
+    in the big window.
+  - Both keys can be changed in Preferences.
+  - What you pick turns yellow in the game, and pink if a mod changes it, instead
+    of blinking. Preferences can bring the blinking back.
+  - Mod loader 0.14, needed for the colours.
+
+1.13.1
+  - "Logs and report" no longer calls it a crash when the game just closed. It
+    only does when Windows, the mod loader or the graphics card shows one.
+
+1.13.0
+  - "Grab my outfit" shows the outfit in the same 3D view as "Grab NPC".
+  - "Grab all" in that view gets everything the character or the NPC has on.
+    Up to 40 things at once instead of 12.
+  - "Grab mesh" opens the list of meshes on screen; it takes the place of
+    "Show the full list".
+  - "Grab NPC" only offers people. Trees, water, animals and things the game
+    draws for a moment are left out.
+  - A hat sits on the head in that view, also when the head was moving in the
+    game.
+
+1.12.1
+  - Preferences: a line of text less.
+
+1.12.0
+  - Preferences, at the bottom right of the window: how dates and times look, the
+    page Windseal opens on, the background pictures, and whether it minimises
+    when the game starts. Only for Windseal; Windows stays as it is.
+  - Your own screenshots as backgrounds, one for each page, in Preferences.
+
+1.11.1
+  - A Logs folder beside Windseal, with its own log, the mod loader's log of each
+    game, and a report for each crash. The last 10 are kept; "Logs and report"
+    changes how many, and "Logs" in Tools where the folder is.
+
+1.11.0
+  - Tools, "Logs and report": read the logs, or save everything that's needed to
+    find a problem as one text file in a folder you pick. It takes the place of
+    "Loader log". Your name and folders are left out, and nothing is sent.
+  - Mod loader 0.13: says what went wrong and where when it fails, notices when
+    the game hangs or the graphics card is lost, and keeps the logs of the last
+    five starts.
+
+1.10.0
+  - Mods work from afar too: an edited shape, hidden parts, and every picture
+    that is the same there are carried over to the far-away versions. Step 2
+    reads those by itself when you walk away from the thing in the game.
+  - "Also make a zip to share" in step 3.
+
+1.9.5
+  - Grab NPC and Get my character: finds the far-away versions of what you click
+    by itself, from what was on screen before. Untick the box to leave them out.
+
+1.9.4
+  - Make a mod, step 1: "Add same picture" also picks the things with the very
+    same picture. The game often has another mesh for a thing seen from afar;
+    without it the change disappears when you walk away. One that's off screen
+    gets the edited colour picture too.
+
+1.9.3
+  - Get my character and Grab NPC: what you click in the window also blinks in
+    the game.
+
+1.9.2
+  - Things on screen were now and then taken for "Not on screen now".
+
+1.9.1
+  - Freeze frame: what you pick blinks in the frozen picture. Picking takes a
+    new still picture.
+  - Get my character and Grab NPC: a weapon on the back or in the hand belongs
+    to its owner instead of being "someone else".
+  - Loader 0.10: also lists meshes that the game uploads together with others,
+    such as clothes that were missing.
+
+1.9.0
+  - Hide for now: hides a thing without making a mod, until you show it again
+    or restart the game.
+  - Grab NPC: like "Get my character", for the person nearest to you.
+  - Freeze frame: holds the picture still while you look. The game goes on.
+  - Loader 0.9, needed for hiding for now and freezing.
+
 1.8.2
   - Uninstall always takes the mod loader out of the game, also when you keep
     your mods.

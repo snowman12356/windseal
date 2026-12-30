@@ -18,19 +18,22 @@ static class Program {
             MessageBox.Show("Windseal is already open.", "Windseal");
             return 0;
         }
+        LogFolder.Find();
+        Log.Start();
         Application.ThreadException += (_, e) => {
-            Log.Error("Not expected", e.Exception);
+            Log.Error("Not expected, after " + Log.Last, e.Exception);
             MessageBox.Show(Plain.Words(e.Exception), "Windseal");
         };
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("Stopped by: " + e.ExceptionObject);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Problem("Windseal crashed, after " + Log.Last + ": " + e.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, e) => Log.Error("In the background", e.Exception);
         try {
             Application.Run(new MainForm());
         } catch (Exception e) {
             Log.Error("Couldn't start", e);
-            MessageBox.Show("Windseal couldn't start: " + Plain.Words(e) + "\n\nwindseal.log, next to the program, says more.", "Windseal");
+            MessageBox.Show("Windseal couldn't start: " + Plain.Words(e) + "\n\nwindseal.log, in the Logs folder, says more.", "Windseal");
             return 1;
         }
+        Log.Stop();
         return 0;
     }
 }

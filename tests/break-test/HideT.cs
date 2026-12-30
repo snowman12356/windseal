@@ -3,6 +3,54 @@ namespace WwmTool;
 public static partial class Drive {
     // hiding, against the stand-in game: a whole thing from step 1, and pieces of it in step 2. The mods it makes are kept in "made" so that
     // hideproof.py can compare their pictures: part 1 and part 2 together have to be exactly the whole
+    static void Run_hidelive() {   // hiding for now with the real loader: it stays, also without Windseal, until it's shown again or the game restarts
+        var b = LiveBox();
+        string Body() {
+            lock (said) {
+                var m = System.Text.RegularExpressions.Regex.Matches(said.ToString(), @"EV \d+ tri \d body (\d)");
+                return m.Count == 0 ? "?" : m[^1].Groups[1].Value;
+            }
+        }
+        async Task<bool> Stays(string want) {
+            for (int i = 0; i < 25; i++, await Task.Delay(100))   // a blink changes every 300 ms
+                if (Body() != want)
+                    return false;
+            return true;
+        }
+        StartHeard();
+        try {
+            Gui(async f => {
+                var hunter = Get<Hunter>(f, "hunter");
+                await Wait(() => hunter.Connected && Body() == "1", 9000);
+                await Task.Delay(1000);
+                T("the loader can hide for now", hunter.CanHide && Body() == "1", Body());
+                f.Go("Make a mod");
+                await Press(f, "Start", 1300);
+                Get<AntdUI.Checkbox>(f, "full").Checked = true;
+                await Task.Delay(500);
+                Call(f, "Mark", new List<uint> { 0xb08e2121 });
+                await Press(f, "Hide for now", 800);
+                T("it's gone and doesn't blink", await Stays("0"), Body());
+                T("the list still has it", hunter.Meshes(true).Any(x => x.Ib == 0xb08e2121));
+                await Press(f, "Cancel", 500);
+                T("it stays hidden after Cancel", await Stays("0"), Body());
+                await Press(f, "Show all hidden", 800);
+                T("Show all hidden brings it back", await Stays("1"), Body());
+                hunter.Hide(new[] { 0xb08e2121u }, true);
+                await Task.Delay(500);
+                StopGame();
+                await Task.Delay(500);
+                StartHeard();
+                await Wait(() => hunter.Connected && Body() != "?", 9000);
+                await Task.Delay(800);
+                T("a new start of the game shows it, with Windseal open all along", hunter.Hidden.Count == 0 && await Stays("1"), Body());
+                hunter.Hide(new[] { 0xb08e2121u }, true);
+                await Task.Delay(500);
+            });
+            T("it stays hidden when Windseal closes", Task.Run(() => Stays("0")).Result, Body());
+        } finally { StopGame(); }
+    }
+
     static void Run_hide() {
         var b = LiveBox();
         var ini = Path.Combine(TestFiles, "wwm_dx12.ini");

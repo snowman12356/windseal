@@ -56,9 +56,36 @@ EVERYDAY USE
               saved with its pictures and shape, ready to change.
   Make a mod  Find one thing in the game, change it, and make a mod from it.
               The easy way: open your character screen in the game, press
-              "Get my character", and click what you want.
+              "Get my character", and click what you want. It
+              turns yellow in the game too, or pink if a mod changes it.
               "Hide it" hides the whole thing. "Hide parts" in step 2 lets you
               click a belt, a cape or a sleeve to hide.
+              "Hide for now" makes no mod: it stays hidden until you show it
+              again or restart the game. "Grab NPC" is "Get my character" for
+              the person next to you, and "Grab my outfit" shows only what
+              you just put on. "Grab all" gets everything in that view.
+              Right-click what you don't want: it turns red and is left out.
+              "Grab mesh" lists what's around you, the nearest first, and shows
+              what you click in 3D. "All meshes" is the whole list.
+              "Freeze frame" holds the picture still;
+              the game itself goes on. What you pick then gets its colour in a new
+              still picture.
+              Far away, the game often draws another mesh for the same thing.
+              Look at it from both distances with "All meshes" open, pick
+              it, and press "Add same picture" to change both. "Grab NPC"
+              does this by itself if you press Start and then walk up to
+              them from afar.
+              Far-away versions take over your shape, hidden parts and
+              pictures. In step 2, walk away from the thing in the game once,
+              so they can be read. A picture that is different there is under
+              "Show everything". To shape one by hand, import "far shapes.glb"
+              from the set's folder in Blender and keep its ID.
+              Step 3 can make a zip to share as well.
+              In the game, Insert opens an overlay with step 1 and your mods. Click
+              a mod there to see in pink what it changes. Click the game to
+              play on beside it, hold Caps Lock to use the mouse on it, and
+              press Insert to close it. Windseal has to stay open. Preferences changes both keys. The game has to run
+              in a window or borderless, not in exclusive full screen.
   Tools       Your folders, picture converters, a check of all mods, credits.
               "When you play" loads ReShade or other DLLs with your mods, and
               runs a command before the game or once it's running.
@@ -73,8 +100,16 @@ IF SOMETHING IS WRONG
     game folder, next to wwm.exe. Beside it, make a text file wwm_dx12.ini with
     the line  mods_dir = D:\WWM Mods  (your own mods folder). In that folder,
     make a folder Mods and an empty text file d3dx.ini.
-  - A mod doesn't show: click "Check all mods" in Tools. "Loader log", also in
-    Tools, says what the loader did the last time you played.
+  - A mod doesn't show: click "Check all mods" in Tools. "Logs and report",
+    also in Tools, says what the loader did the last time you played.
+  - You want help, or the game crashed: Tools, "Logs and report", then "Save to
+    a folder". Send that one text file to whoever helps you. It holds versions,
+    the names of your mods, what went wrong, and what Windows noted about
+    crashes. Your name, your PC's name, your accounts and where your folders
+    are get left out. Windseal sends nothing by itself. Look it over first.
+    After a crash there's already a report in the Logs folder, beside Windseal.
+    It keeps the last 10 games and 10 crashes. You can change how many in "Logs
+    and report", and where the folder is with "Logs" in Tools.
   - Everything broke after a game update: play without mods until Windseal and
     the mods have been updated.
   - You want it all back as it was: "Restore a backup" on the Play page.

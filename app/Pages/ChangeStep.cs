@@ -16,7 +16,7 @@ public sealed partial class ChangeStep : Part {
     public string setDir;
     public bool fromMod;
     FlowLayoutPanel shapeBar;
-    readonly Label shapeInfo = Ui.Txt("");
+    readonly Label shapeInfo = Ui.Txt(""), farInfo = Ui.Txt("", true);
     readonly CheckBox useShape = Ui.Chk("Use my edited shape");
     readonly CheckBox allPics = Ui.Chk("Show everything");
     DateTime shapeSeen;
@@ -36,7 +36,7 @@ public sealed partial class ChangeStep : Part {
                             Try(() => TakeShape(d.FileName));
                     }),
                 useShape),
-            shapeInfo, texInfo, gal);
+            shapeInfo, farInfo, texInfo, gal);
         glbBtn.Visible = false;
         allPics.CheckedChanged += (_, _) => ShowCards();
         return view;
@@ -173,53 +173,115 @@ public sealed partial class ChangeStep : Part {
         useShape.Checked = false;
         fromMod = false;
         LookAtShape();
+        LookAtFar();
         if (d == null) {
             texInfo.Text = "No pictures yet";
             return;
         }
         texInfo.Text = "Click a picture, edit it, save it.";
-        var meshes = Sets.Cards(d).Select(x => Path.GetFileName(x).Split('_')[0]).Where(x => x.Length == 8).Distinct().ToList();
-        bool many = meshes.Count > 1;
+        var far = Lods.Far(d).Select(x => x.ToString("x8")).ToHashSet();
+        var meshes = Sets.Cards(d).Select(x => Path.GetFileName(x).Split('_')[0]).Where(x => x.Length == 8 && !far.Contains(x)).Distinct().ToList();
         foreach (var j in Sets.Cards(d))
-            try {
-                var p = Path.ChangeExtension(j, ".png");
-                using var doc = JsonDocument.Parse(File.ReadAllText(j));
-                var e = doc.RootElement;
-                int t = e.TryGetProperty("slot", out var q) ? q.GetInt32() : -1;
-                fromMod = t < 0;
-                bool ed = File.GetLastWriteTime(p) > File.GetLastWriteTime(j).AddSeconds(3);
-                var card = new Panel { Size = new(204, 272), BackColor = Ui.Card, Margin = new(0, 0, 12, 12) };
-                var pb = new PictureBox { Bounds = new(8, 8, 188, 188), Cursor = Cursors.Hand, BackColor = Ui.Bg };
-                pb.Click += (_, _) => Try(() => {
-                    if (s.Paint != "" && File.Exists(s.Paint)) {
-                        var i = new ProcessStartInfo(s.Paint) { UseShellExecute = false };
-                        i.ArgumentList.Add(p);
-                        Process.Start(i);
-                    } else
-                        Shell.Open(p);
-                });
-                var mh = e.TryGetProperty("mesh", out var ms) && ms.GetString() is { Length: 8 } x8 ? x8 : "";
-                var kind = t == 0 ? "Colour" : t == 11 ? "Makeup colour" : TextureFile.Hint(t) is { Length: > 0 } h ? char.ToUpper(h[2]) + h[3..^1] : "Other (t" + t + ")";
-                var part = !many || mh == "" ? "" : s.Names.TryGetValue(mh, out var pn) ? ", " + pn : ", part " + (meshes.IndexOf(mh) + 1);
-                bool usual = t < 0 || (t is 0 or 11 && e.GetProperty("w").GetInt32() > 16);
-                var cb = new CheckBox {
-                    Text = t < 0 ? Path.GetFileNameWithoutExtension(p) : kind + part, Tag = p, Bounds = new(6, 198, 194, 34), ForeColor = Ui.Fg,
-                    Checked = ed
-                };
-                tip.SetToolTip(cb, cb.Text + (t < 0 ? "" : "   (t" + t + " " + mh + ")"));
-                card.Tag = new PictureCard {
-                    Png = p, Usual = usual, Seen = File.GetLastWriteTime(p), Box = cb,
-                    Info = new Label { Text = e.GetProperty("w").GetInt32() + " × " + e.GetProperty("h").GetInt32(), Bounds = new(10, 234, 190, 28) }, View = pb,
-                    Made = File.GetLastWriteTime(j)
-                };
-                var lb = ((PictureCard)card.Tag).Info;
-                lb.Text += ed ? "   edited" : "";
-                lb.ForeColor = ed ? Ui.Hot : Ui.Dim;
-                card.Controls.AddRange(new Control[] { pb, cb, lb });
-                gal.Controls.Add(card);
-                Thumb(p, pb);
-            } catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or IOException) { Log.Once("Left out a damaged picture, " + j, e); }
+            AddCard(j, meshes, far);
         ShowCards();
+    }
+
+    void AddCard(string j, List<string> meshes, HashSet<string> far) {
+        bool many = meshes.Count > 1;
+        try {
+            var p = Path.ChangeExtension(j, ".png");
+            using var doc = JsonDocument.Parse(File.ReadAllText(j));
+            var e = doc.RootElement;
+            int t = e.TryGetProperty("slot", out var q) ? q.GetInt32() : -1;
+            fromMod = t < 0;
+            bool ed = File.GetLastWriteTime(p) > File.GetLastWriteTime(j).AddSeconds(3);
+            var card = new Panel { Size = new(204, 272), BackColor = Ui.Card, Margin = new(0, 0, 12, 12) };
+            var pb = new PictureBox { Bounds = new(8, 8, 188, 188), Cursor = Cursors.Hand, BackColor = Ui.Bg };
+            pb.Click += (_, _) => Try(() => {
+                if (s.Paint != "" && File.Exists(s.Paint)) {
+                    var i = new ProcessStartInfo(s.Paint) { UseShellExecute = false };
+                    i.ArgumentList.Add(p);
+                    Process.Start(i);
+                } else
+                    Shell.Open(p);
+            });
+            var mh = e.TryGetProperty("mesh", out var ms) && ms.GetString() is { Length: 8 } x8 ? x8 : "";
+            var kind = t == 0 ? "Colour" : t == 11 ? "Makeup colour" : TextureFile.Hint(t) is { Length: > 0 } h ? char.ToUpper(h[2]) + h[3..^1] : "Other (t" + t + ")";
+            var part = far.Contains(mh) ? ", from afar" : !many || mh == "" ? "" : s.Names.TryGetValue(mh, out var pn) ? ", " + pn : ", part " + (meshes.IndexOf(mh) + 1);
+            bool usual = t < 0 || (t is 0 or 11 && e.GetProperty("w").GetInt32() > 16 && !far.Contains(mh));
+            var cb = new CheckBox {
+                Text = t < 0 ? Path.GetFileNameWithoutExtension(p) : kind + part, Tag = p, Bounds = new(6, 198, 194, 34), ForeColor = Ui.Fg,
+                Checked = ed
+            };
+            tip.SetToolTip(cb, cb.Text + (t < 0 ? "" : "   (t" + t + " " + mh + ")"));
+            card.Tag = new PictureCard {
+                Png = p, Usual = usual, Seen = File.GetLastWriteTime(p), Box = cb,
+                Info = new Label { Text = e.GetProperty("w").GetInt32() + " × " + e.GetProperty("h").GetInt32(), Bounds = new(10, 234, 190, 28) }, View = pb,
+                Made = File.GetLastWriteTime(j)
+            };
+            var lb = ((PictureCard)card.Tag).Info;
+            lb.Text += ed ? "   edited" : "";
+            lb.ForeColor = ed ? Ui.Hot : Ui.Dim;
+            card.Controls.AddRange(new Control[] { pb, cb, lb });
+            gal.Controls.Add(card);
+            Thumb(p, pb);
+        } catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or IOException) { Log.Once("Left out a damaged picture, " + j, e); }
+    }
+
+    bool reading;
+    readonly Dictionary<uint, DateTime> tried = new();
+
+    // how it looks from afar can only be read while the game draws it. So wait for that, and read it then
+    public void LookAtFar() {
+        var d = setDir;
+        int all = d == null ? 0 : Lods.Far(d).Count;
+        farInfo.Visible = all > 0;
+        if (all == 0)
+            return;
+        var wait = Lods.Waiting(d);
+        farInfo.ForeColor = wait.Count == 0 ? Ui.Good : Ui.Dim;
+        farInfo.Text = wait.Count == 0 ? "Seen from afar it changes too. If a picture is different there, Show everything has it."
+            : reading ? "Reading how it looks from afar…"
+            : (all > 1 ? all - wait.Count + " of " + all + " far-away versions are read. " : "Seen from afar only its colour picture changes. ")
+                + (Live.Active ? "Walk away from it in the game for the rest." : "For the rest, press Start in step 1, come back here and walk away from it in the game.");
+        if (reading || wait.Count == 0 || !Live.Active || Live.Busy || !hunter.Connected)
+            return;
+        bool Again(uint m) => !tried.TryGetValue(m, out var at) || (DateTime.Now - at).TotalSeconds > 4;
+        if (hunter.Meshes(true).FirstOrDefault(m => m.Known && wait.Contains(m.Ib) && Again(m.Ib)) is { } go)
+            ReadFar(d, go.Ib);
+    }
+
+    async void ReadFar(string d, uint m) {
+        var id = m.ToString("x8");
+        var tmp = Path.Combine(d, ".far");
+        reading = true;
+        tried[m] = DateTime.Now;
+        try {
+            await Live.Reading.WaitAsync();
+            try {
+                if (!Live.Active || !Directory.Exists(d) || await hunter.Export(m, tmp) < 0)
+                    return;
+            } finally { Live.Reading.Release(); }
+            if (!File.Exists(Path.Combine(tmp, "mesh.wwmmesh")))
+                return;
+            await Task.Run(() => {
+                TextureFile.Convert(tmp, id, d);
+                Shapes.Keep(d, tmp, id);
+                Shapes.WriteFar(s, d);
+            });
+            if (d != setDir)
+                return;
+            foreach (var j in Sets.Cards(d).Where(j => Path.GetFileName(j).StartsWith(id)))
+                AddCard(j, new(), new() { id });
+            ShowCards();
+            if (useShape.Checked)
+                shapeSeen = default;   // try the shape on this one too
+        } catch (Exception e) when (e is not OutOfMemoryException) { Log.Error("Couldn't read how it looks from afar, " + id, e); } finally {
+            SafeFile.Remove(tmp);
+            tried[m] = DateTime.Now;
+            reading = false;
+            LookAtFar();
+        }
     }
 
     sealed class PictureCard {

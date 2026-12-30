@@ -52,6 +52,7 @@ public static class Process {
         return null;
     }
     public static SD.Process[] GetProcessesByName(string n) => SD.Process.GetProcessesByName(n);
+    public static SD.Process GetProcessById(int n) => SD.Process.GetProcessById(n);
 }
 
 public class OpenFileDialog : IDisposable {

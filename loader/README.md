@@ -10,10 +10,11 @@ It hides nothing from the game or its anti-cheat. Modding can get an account ban
 - `src\main.cpp` start, passes everything else on to Windows' own dxgi.dll
 - `src\engine.cpp` follows DirectX, knows meshes, draws mods
 - `src\mods.cpp` reads mods, keys, saved presets; `src\version.h` has the version
+- `src\health.inl` how it's going, for the log
 - `src\hunt.inl` finding and exporting for Windseal, over the shared memory `Local\WwmHuntV1`
 - `src\gpu.cpp` loads pictures, meshes and shaders in the background
 - `build.bat <folder>` builds dxgi.dll there; `built\` holds the last tested one
-- `tests\` (this and `built\` aren't in the download) the stand-in game on the game's own DirectX files, a picture compare, a mod reader test, tests of the saved settings (`saved.cpp`), and of `post` lines, damaged mods and faults (`post.cpp`), small mods
+- `tests\` (this and `built\` aren't in the download) the stand-in game on the game's own DirectX files, a picture compare, a mod reader test, tests of the saved settings (`saved.cpp`), and of `post` lines, damaged mods and faults (`post.cpp`), what the log says when things go wrong (`health.cpp`), small mods
 
 ## Settings
 Reads `wwm_dx12.ini` (`mods_dir`, `mods_on`, `debug`, `load_dll`), in UTF-8, UTF-16 or this PC's own text format, and so for mods' `.ini` files. Writes `windseal_loader.log` in the game folder.
@@ -27,7 +28,39 @@ Texture swaps, model swaps, hiding by mesh or shader, `handling = skip`, `draw`/
 command lists, `post` lines (after the draw; an `if` around them counts), custom compute shaders, on-screen labels, constants, `global persist`, if/elif/else, `$active`-style
 conditions, keys (cycle, toggle, hold), `match_priority`, `match_first_index`, namespaces, replacement vertex shaders
 (below). For Windseal: finding by blinking, exporting shapes and pictures, small pictures, live reload,
-and since 0.3 who wears what, and reading several meshes together (`ASK_WHO`, `ASK_MANY` in `hunt.inl`).
+since 0.3 who wears what, and reading several meshes together (`ASK_WHO`, `ASK_MANY` in `hunt.inl`), and since 0.9 meshes
+that stay hidden until the player shows them again or the game restarts (`Hidden` in `hunt.inl`),
+and Freeze frame, which holds the shown picture still while the game goes on (`freezeFrame`).
+Since 0.10 what's marked blinks in the frozen picture too: two pictures are taken, with and without it, and shown in turn.
+Also since 0.10 a mesh the game uploads in one go with other things gets its ID by reading it back (`askId`, `readIds`), and
+the log says what is drawn but can't be listed, each time Windseal asks who wears what (`sayUnlisted`).
+
+Since 0.11 the log also says what is drawn in a way that isn't followed, such as mesh shaders ("not followed:", `sayBlind`), and a pipeline with
+a part that isn't known (`stream.h`) is read up to there instead of being skipped.
+
+Since 0.12 pipelines from the game's own cache (`dx12.psolib`) are followed from the moment it's opened. Before, those were missed, and with
+them every mesh drawn that way.
+
+## The log
+`windseal_loader.log` in the game folder, from the last start; `windseal_loader.1.log` to `.5.log` are the ones before. Windseal's problem report has them all.
+Folders of the PC are left out: `<mods>`, `<game>` and `<elsewhere>` stand in for them (`masked` in `common.cpp`), and the game's command line is never written.
+
+- Lines with `! ` say that something is wrong. Look for those first.
+- **It went wrong in the loader:** "the loader made a mistake", then `where:` (the place and address), `while:` (which section, mesh or file) and `called from:`.
+  `tests\where.py <log or report>` turns places like `dxgi.dll+0x1234` into lines of source. It needs the `dxgi.dll` and `dxgi.pdb` of that very build, so keep
+  them in `built\` as `dxgi <version>.dll` and `.pdb`; the log's `build` number says whether they match.
+- **How it ended:** "the game closed normally" is the last line of a game that closed by itself. The real game often ends without it, also when nothing is wrong,
+  so only a fault in this log or a crash that Windows wrote down says that it crashed.
+- **Colours** (0.14, `tint.inl`): "colouring what's picked: targets of format ..." lists the DXGI formats the game draws a picked mesh into, and which of them get the
+  colour. A picked mesh that looks odd instead of yellow or pink means the wrong one was taken: fix `colourTargets`.
+- **Hangs:** "no new picture for 10 s" says whether it's the loader that's busy, and with what. The game being minimised looks the same.
+- **The graphics card:** "the graphics card was lost", with DirectX's reason.
+- After 10 and 30 seconds, then every minute: `running` (pictures, draws, how many of those the loader can't follow or left out), `follows` (what it keeps
+  track of, and memory: numbers that only grow are a leak) and `mods` (files and sections that are ready, waiting, broken, or never drawn).
+- "isn't followed, though it was asked for": a hook that wasn't switched on, the fault that kept the game's pipeline cache out of sight until 0.12.
+- "not drawn by the game so far": a mesh ID that changed in a game update looks like this.
+
+`tests\health.cpp` provokes a fault, a hang, a lost graphics card and a missing file, and checks what the log says.
 
 ## Replacement vertex shaders
 Put `<the game's shader ID, 16 characters>-vs.dxil` in a folder called `ShaderFixes_DX12`, inside the mod or next to `Mods`.

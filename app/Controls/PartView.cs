@@ -95,8 +95,27 @@ public class PartView : Control {
 
     public Dictionary<string, HashSet<int>> Result() => Gone.GroupBy(x => all[x].id).ToDictionary(g => g.Key, g => g.Select(x => all[x].piece).ToHashSet());
 
+    // right-clicked: not wanted, and red until it's right-clicked again. Only where whole things are picked
+    readonly HashSet<int> not = new();
+    public List<string> LeftOut => not.Select(x => all[x].id).Distinct().ToList();
+
+    public void Leave(int piece) {
+        if (!pick)
+            return;
+        var l = Together(piece);
+        if (l.All(not.Contains))
+            not.ExceptWith(l);
+        else {
+            not.UnionWith(l);
+            Gone.ExceptWith(l);
+        }
+        Tint();
+        Changed?.Invoke();
+    }
+
     public void Toggle(int piece) {
         var l = Together(piece);
+        not.ExceptWith(l);
         if (l.All(Gone.Contains))
             Gone.ExceptWith(l);
         else
@@ -108,14 +127,23 @@ public class PartView : Control {
         Changed?.Invoke();
     }
 
+    public void All() {
+        Gone.UnionWith(Enumerable.Range(0, all.Count).Where(x => !not.Contains(x)));
+        Redraw();
+        Changed?.Invoke();
+    }
+
     public void Clear() {
         Gone.Clear();
+        not.Clear();
         Redraw();
         Changed?.Invoke();
     }
 
     List<int> Together(int x) => small ? new() { x } : Enumerable.Range(0, all.Count).Where(k => all[k].part == all[x].part).ToList();
     public int At(Point p) => p.X >= 0 && p.Y >= 0 && p.X < Width && p.Y < Height && ids.Length == Width * Height ? ids[p.Y * Width + p.X] : -1;
+
+    public bool LookOnly;   // to turn around, not to click on
 
     void Redraw() {
         int w = Width, h = Height;
@@ -191,7 +219,7 @@ public class PartView : Control {
         var near = over >= 0 ? Together(over).ToHashSet() : new();
         var mix = new (float k, Color c)[all.Count];
         for (int i = 0; i < mix.Length; i++)
-            mix[i] = (near.Contains(i) ? .4f : Gone.Contains(i) ? .8f : 0, Gone.Contains(i) && !pick ? near.Contains(i) ? Color.FromArgb(235, 120, 90)
+            mix[i] = not.Contains(i) ? (near.Contains(i) ? .45f : .7f, Color.FromArgb(215, 30, 24)) : (near.Contains(i) ? .4f : Gone.Contains(i) ? .8f : 0, Gone.Contains(i) && !pick ? near.Contains(i) ? Color.FromArgb(235, 120, 90)
                 : Color.FromArgb(200, 50, 36) : Ui.Hot);
         if (shown == null || shown.Width != w || shown.Height != h) {
             shown?.Dispose();
@@ -210,7 +238,7 @@ public class PartView : Control {
                     continue;
                 }
                 var (k, c) = mix[id];
-                if (k > .5f && (x + y) / wide % 2 == 0)
+                if (k > .75f && (x + y) / wide % 2 == 0)
                     c = Color.FromArgb(24, 20, 20);
                 line[3 * x] = (byte)(rgb[3 * at] * (1 - k) + c.B * k);
                 line[3 * x + 1] = (byte)(rgb[3 * at + 1] * (1 - k) + c.G * k);
@@ -255,7 +283,7 @@ public class PartView : Control {
             Redraw();
             return;
         }
-        int now = At(e.Location);
+        int now = LookOnly ? -1 : At(e.Location);
         if (now == over)
             return;
         bool same = now >= 0 && over >= 0 && !small && all[now].part == all[over].part;
@@ -266,10 +294,14 @@ public class PartView : Control {
 
     protected override void OnMouseUp(MouseEventArgs e) {
         base.OnMouseUp(e);
+        if (e.Button == MouseButtons.Right && !LookOnly && !pressed && At(e.Location) is >= 0 and var no) {
+            Leave(no);
+            return;
+        }
         if (e.Button != MouseButtons.Left || !pressed)
             return;
         pressed = false;
-        if (!dragging && At(e.Location) is >= 0 and var x)
+        if (!dragging && !LookOnly && At(e.Location) is >= 0 and var x)
             Toggle(x);
     }
 

@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
 namespace WwmTool;
 
 // Make a mod from start to end against the stand-in game: find something, get its pictures or its shape, change it, make the mod
@@ -25,7 +27,7 @@ public static partial class Drive {
 
     static int Blinking(Hunter h) => h.Rows().Where(r => (r.Flag & 1) != 0).Select(r => r.Ib).Distinct().Count();
     static List<uint> Chosen(MainForm f) => (List<uint>)Call(f, "Chosen");
-    static Task Export(MainForm f, List<uint> l) => (Task)Call(f, "Export", l);
+    static Task Export(MainForm f, List<uint> l) => (Task)Call(f, "Export", l, null);
     static IEnumerable<uint> Lines(MainForm f) => Get<DataGridView>(f, "hg").Rows.Cast<DataGridViewRow>().Select(r => (uint)r.Tag);
     static Control Gallery(MainForm f) => Get<FlowLayoutPanel>(f, "gal");
 
@@ -100,6 +102,72 @@ public static partial class Drive {
         T("the mod is made in its group", Mods.List(s).Any(m => m is { Name: "Live test", Group: "Tests", On: true }));
         await Off(f, "Live test");
         T("and turned off while the game runs", Mods.List(s).Any(m => m is { Name: "Live test", On: false }));
+    });
+
+    // the body stands in for how something looks from afar: it's read when it's on screen, gets the edited shape, and the loader draws it.
+    // farproof.py compares the pictures of the mods this leaves in out\made
+    static void Run_farlive() => Trip(async (f, s, hunter) => {
+        const string near = "0a1b2c3d", far = "b08e2121";
+        var made = Path.Combine(Root, "made");
+        if (Directory.Exists(made))
+            Directory.Delete(made, true);
+        // narrower, by moving the box its packed positions are measured in, or else the points themselves
+        void Edit(string from, string id, string to) {
+            var m = GameMesh.Load(from, id);
+            var p = Enumerable.Range(0, m.Count).Select(m.Pos).ToArray();
+            m.B0[72] *= .8f;
+            m.B0[76] *= .8f;
+            if (Enumerable.Range(0, m.Count).All(i => (m.Pos(i) - p[i]).Length() < 1e-6f)) {
+                var e = m.El("POSITION");
+                var sl = m.Slots.First(x => x.Slot == e.Slot);
+                for (int i = 0; i < m.Count; i++)
+                    Fmt.Write(sl.Data, i * sl.Stride + e.Off, e.Fmt, new(p[i].X * .8f, p[i].Y, p[i].Z, 1));
+            }
+            T(id + ": the edit moves points", Enumerable.Range(0, m.Count).Max(i => Math.Abs(m.Pos(i).X - p[i].X * .8f)) < .002f);
+            GameMesh.ToGlb(to, new() { (m, m.Id, null) });
+        }
+        async Task Build(string name, string set) {
+            Call(f, "LoadSets", set);
+            Get<AntdUI.Select>(f, "sets").SelectedIndex = Get<AntdUI.Select>(f, "sets").Items.Cast<object>().ToList().FindIndex(x => x.ToString() == Path.GetFileName(set));
+            await Wait(() => Get<string>(f, "setDir") == set && Get<bool>(f, "shapeOk"), 15000);
+            T(name + ": the shape is ready", Get<bool>(f, "shapeOk"), Get<Label>(f, "shapeInfo").Text);
+            Call(f, "Step", 3);
+            Get<AntdUI.Input>(f, "nm").Text = name;
+            await (Task)Call(f, "Build");
+            var m = Mods.List(s).FirstOrDefault(x => x.Name == name);
+            T(name + ": no mistakes in the mod", m != null && Mods.Check(s, m).Count == 0, m == null ? LastBox : string.Join("; ", Mods.Check(s, m)));
+            await Task.Delay(2000);
+            T(name + ": the game draws it", LoaderSays(s).Contains(name) && Regex.IsMatch(LoaderSays(s), "mesh " + far + " [^\n]*: [1-9][0-9]* mod draws"),
+                string.Join(" / ", LoaderSays(s).Split('\n').Where(x => x.Contains(name) || x.Contains("mesh " + far)).TakeLast(4)));
+            Mods.CopyDir(m.Dir, Path.Combine(made, name, "Mods", "x"));
+            await Off(f, name);
+        }
+        await Export(f, new() { Body });
+        var direct = Get<string>(f, "setDir");
+        // a made-up close-up version of it, with the body as the far one that wasn't read yet
+        var set = Path.Combine(s.Textures, near + " made up");
+        Directory.CreateDirectory(Path.Combine(set, "shape"));
+        File.Copy(Shapes.Raw(direct, far), Shapes.Raw(set, near));
+        foreach (var x in Directory.GetFiles(direct, far + "_t*"))
+            if (x.EndsWith(".json"))
+                File.WriteAllText(Path.Combine(set, Path.GetFileName(x).Replace(far, near)), File.ReadAllText(x).Replace(far, near));
+            else
+                File.Copy(x, Path.Combine(set, Path.GetFileName(x).Replace(far, near)));
+        Sets.SaveSame(set, new() { new() { near, far } });
+        Shapes.Write(s, set);
+        T("the far one is waited for", Lods.Waiting(set).SetEquals(new[] { Body }));
+        Edit(Shapes.Raw(direct, far), far, Shapes.Back(direct));
+        Edit(Shapes.Raw(set, near), near, Shapes.Back(set));
+        f.Change.OpenSet(set);
+        await Wait(() => Lods.Waiting(set).Count == 0 && !Get<bool>(f.Change, "reading"), 20000);
+        T("the real loader reads it by itself while it's on screen", Lods.Waiting(set).Count == 0, Get<Label>(f, "farInfo").Text);
+        if (Lods.Waiting(set).Count > 0)
+            return;
+        T("it's the same mesh as when it's picked", GameMesh.Load(Shapes.Raw(set, far), far).Index.SequenceEqual(GameMesh.Load(Shapes.Raw(direct, far), far).Index));
+        var slots = Sets.Cards(direct).Select(x => JsonDocument.Parse(File.ReadAllText(x)).RootElement.GetProperty("slot").GetInt32()).Distinct().Order().ToList();
+        T("its pictures are recognised as the same", slots.All(t => Lods.Alike(set, 0x0a1b2c3d, Body, t)), string.Join(", ", slots.Select(t => t + (Lods.Alike(set, 0x0a1b2c3d, Body, t) ? "" : " no"))));
+        await Build("Carried", set);
+        await Build("Direct", direct);
     });
 
     // with a real Blender, which runs without a window and without its own settings

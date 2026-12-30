@@ -16,7 +16,7 @@ public static partial class Drive {
     const int Times = 20;
 
     // every second click arrives as Windows' double click, as it does when a person clicks fast
-    static async Task Clicks(Control c, int times = Times, Point? at = null, int gap = 15, bool right = false) {
+    static async Task Clicks(Control c, int times = Times, Point? at = null, int gap = 15, bool right = false, bool stays = false) {   // stays: in a window that stays open
         var p = at ?? new Point(c.Width / 2, c.Height / 2);
         nint h = c.Handle, where = p.Y << 16 | p.X & 0xFFFF, top = GetAncestor(h, 2);
         await Task.Run(() => {
@@ -28,7 +28,10 @@ public static partial class Drive {
                 Thread.Sleep(gap);
             }
         });
-        await Calm(c.FindForm());
+        if (stays)
+            await Task.Delay(120);
+        else
+            await Calm(c.FindForm());
     }
 
     // until everything that was clicked is done
@@ -283,12 +286,30 @@ public static partial class Drive {
         volatile bool stop;
         public int ReloadTakes = 150, ExportTakes = 60, Meshes = 6, Reloads;
         public volatile bool Answers = true;
+        public volatile uint Ahead;   // the game drew on while the list was being read
         public readonly List<uint> Exports = new();
+        public volatile string Shape;   // a folder with <id>.wwmmesh files, for what has a shape
+        public volatile uint Away;   // listed, but off screen: not drawn any more, and nothing of it can be read
+        readonly System.IO.MemoryMappedFiles.MemoryMappedFile hm;
+        readonly System.IO.MemoryMappedFiles.MemoryMappedViewAccessor hv;
         public uint On => v.ReadUInt32(8);
+        public bool Frozen => v.ReadUInt32(576) != 0;
+        public List<uint> Hidden => Enumerable.Range(0, hv.ReadInt32(0)).Select(i => hv.ReadUInt32(8 + 4 * i)).ToList();
+        public void Restarted() => hv.Write(0, 0);
+        public uint Version { set => v.Write(4, value); }
+        public uint Look => v.ReadUInt32(580);
+        // the overlay's keys, as the real loader counts them
+        public (uint app, uint open, uint mouse) Watched => (v.ReadUInt32(584), v.ReadUInt32(588), v.ReadUInt32(592));
+        public void Press(int key) => v.Write(596 + 4 * key, v.ReadInt32(596 + 4 * key) + 1);
+        public uint Down { set => v.Write(604, value); }
+        public int Front { get => v.ReadInt32(608); set => v.Write(608, value); }
         public FakeLoader() {
             m = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateOrOpen(Environment.GetEnvironmentVariable("WWMTOOL_TEST_MEMORY"), 632 + 48 * 8192);
             v = m.CreateViewAccessor();
-            v.Write(4, 6u);
+            hm = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateOrOpen(Environment.GetEnvironmentVariable("WWMTOOL_TEST_MEMORY") + "-hidden", 1032);
+            hv = hm.CreateViewAccessor();
+            hv.Write(0, 0);
+            v.Write(4, 8u);
             v.Write(16, (uint)Environment.TickCount);
             v.Write(0, 0x544E5548u);
             t = new(Loop) { IsBackground = true };
@@ -315,7 +336,8 @@ public static partial class Drive {
                         v.Write(at + 24, 7ul);
                         v.Write(at, 2u);
                     }
-                    v.Write(at + 40, frame);
+                    if (Away == 0 || v.ReadUInt32(at + 4) != Away)
+                        v.Write(at + 40, frame + Ahead);
                 }
                 if (!Answers || v.ReadUInt32(32) is var e && e == seen)
                     continue;
@@ -325,13 +347,21 @@ public static partial class Drive {
                 v.ReadArray(48, b, 0, b.Length);
                 Thread.Sleep(ExportTakes);
                 int n = 0;
-                try {
-                    var tex = new byte[48 + 16 * 8 * 4];
+                if (ib is Hunter.Who or Hunter.Many) {
+                    People(ib, Encoding.Unicode.GetString(b).TrimEnd('\0'));
+                    v.Write(44, 1);
+                    v.Write(40, seen);
+                    continue;
+                }
+                if (ib != Away) try {
+                    var tex = new byte[48 + 32 * 8 * 4];
                     Array.Fill(tex, (byte)(ib * 9), 48, tex.Length - 48);
                     "WWMTEX1"u8.CopyTo(tex);
-                    foreach (var (o, x) in new[] { (8, 16), (12, 8), (16, 28), (20, 0) })
+                    foreach (var (o, x) in new[] { (8, 32), (12, 8), (16, 28), (20, 0) })
                         BitConverter.GetBytes(x).CopyTo(tex, o);
                     File.WriteAllBytes(Path.Combine(Encoding.Unicode.GetString(b).TrimEnd('\0'), "t00.wwmtex"), tex);
+                    if (Shape != null && Path.Combine(Shape, ib.ToString("x8") + ".wwmmesh") is var sh && File.Exists(sh))
+                        File.Copy(sh, Path.Combine(Encoding.Unicode.GetString(b).TrimEnd('\0'), "mesh.wwmmesh"), true);
                     n = 1;
                 } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 lock (Exports)
@@ -340,13 +370,657 @@ public static partial class Drive {
                 v.Write(40, seen);
             }
         }
+        // two people with two squares each: 1 and 2 on the first, 3 and 4 on the second, three steps away
+        void People(uint ask, string dir) {
+            if (ask == Hunter.Who) {
+                using var w = new BinaryWriter(File.Create(Path.Combine(dir, "who.bin")));
+                w.Write("WWMWHO1\0"u8);
+                w.Write(4);
+                for (uint i = 0; i < 4; i++) {
+                    foreach (var x in new[] { 0x10000001u + i, 900 - 100 * i, 1u, 0u })
+                        w.Write(x);
+                    foreach (var x in new float[] { 1, 0, 0, i / 2 * 3, 0, 1, 0, 0, 0, 0, 1, 0 })
+                        w.Write(x);
+                }
+                return;
+            }
+            for (int i = 0; i < Meshes; i++) {
+                if ((v.ReadUInt32(632 + 48 * i + 44) & 4) == 0)
+                    continue;
+                using var w = new BinaryWriter(File.Create(Path.Combine(dir, v.ReadUInt32(632 + 48 * i + 4).ToString("x8") + ".wwmmesh")));
+                w.Write("WWMMESH1"u8);
+                foreach (var x in new[] { 1, 1, 12, 2, 1, 0, 0, 0 })
+                    w.Write(x);
+                var sem = new byte[32];
+                "POSITION"u8.CopyTo(sem);
+                w.Write(sem);
+                foreach (var x in new[] { 0, 6, 0, 0, 0, 0, 12, 48, 0, 6, 0, 0 })
+                    w.Write(x);
+                w.Write(new byte[148 * 4]);
+                foreach (var (x, y) in new[] { (0, 0), (1, 0), (0, 1), (1, 1) })
+                    foreach (var q in new float[] { x, y + i % 2 * 1.2f, 0 })
+                        w.Write(q);
+                foreach (var x in new short[] { 0, 1, 2, 1, 3, 2 })
+                    w.Write(x);
+            }
+        }
         public void Dispose() {
             stop = true;
             t.Join();
             v.Write(0, 0u);
             v.Dispose();
             m.Dispose();
+            hv.Dispose();
+            hm.Dispose();
         }
+    }
+
+    // hiding for now and Freeze frame, with FakeLoader in the loader's place
+    static void Run_fornow() {
+        var b = New("a");
+        using var loader = new FakeLoader();
+        Gui(async f => {
+            var s = Get<Settings>(f, "s");
+            var hunter = Get<Hunter>(f, "hunter");
+            await Wait(() => hunter.Connected);
+            AntdUI.Button B1(string n) => Get<AntdUI.Button>(f, n);
+            string Foot() => Get<Label>(f, "foot").Text;
+            void Mark(params uint[] k) => Call(f, "Mark", k.ToList());
+            var hg = Get<DataGridView>(f, "hg");
+            string Note(uint id) => hg.Rows.Cast<DataGridViewRow>().First(r => (uint)r.Tag == id).Cells[3].Value as string;
+            int had = Mods.List(s).Count;
+            const uint a = 0x10000001, c = 0x10000002;
+            f.Go("Make a mod");
+            await Task.Delay(200);
+            T("nothing to unhide or freeze before Start", !B1("showAll").Visible && !B1("freeze").Visible);
+            await Clicks(B1("main1"), 1);
+            await Task.Delay(300);
+            Get<AntdUI.Checkbox>(f, "full").Checked = true;
+            await Task.Delay(300);
+            loader.Ahead = 2;
+            await Task.Delay(200);
+            T("things drawn while the list is being read are on screen too", hunter.Meshes(true).Count == 6, hunter.Meshes(true).Count + " of 6");
+            loader.Ahead = 0;
+            Mark(a);
+            T("Hide for now is there for what's picked", B1("nowSel").Visible && B1("nowSel").Text == "Hide for now", B1("nowSel").Text);
+            await Clicks(B1("nowSel"), 1);
+            T("it's hidden, without a mod", loader.Hidden.SequenceEqual(new[] { a }) && Mods.List(s).Count == had, string.Join(",", loader.Hidden) + ", " + Mods.List(s).Count + " mods, had " + had);
+            T("the list and the bottom line say so", Note(a) == "Hidden for now" && Foot().Contains("1 hidden"), Note(a) + ", " + Foot());
+            T("the button turns around", B1("nowSel").Text == "Show again", B1("nowSel").Text);
+            Mark(a, c);
+            T("one hidden, one not: it hides", B1("nowSel").Text == "Hide for now");
+            await Clicks(B1("nowSel"), 1);
+            T("each is in the list once", loader.Hidden.Order().SequenceEqual(new[] { a, c }));
+            Mark(a);
+            await Clicks(B1("nowSel"), 1);
+            T("Show again brings back just that one", loader.Hidden.SequenceEqual(new[] { c }) && Note(a) != "Hidden for now");
+            await Clicks(B1("nowSel"));
+            T("20 clicks end where they began", loader.Hidden.SequenceEqual(new[] { c }));
+            Pic(f, "list");
+            await Clicks(B1("stop1"), 1);
+            T("Cancel leaves it hidden, and it can be shown from there", loader.Hidden.Count == 1 && B1("showAll").Visible);
+            using (var again = new Hunter())
+                T("Windseal opened again knows what's hidden", again.Hidden.SequenceEqual(new[] { c }));
+            T("and closing it hides on", loader.Hidden.Count == 1);
+            Get<AntdUI.Checkbox>(f, "full").Checked = false;
+            await Clicks(B1("main1"), 1);
+            await Task.Delay(300);
+            await Clicks(B1("main1"), 1);
+            T("what's hidden isn't asked about", Get<Finder>(f, "finder") is { } q && !q.Left.Contains(c) && q.Left.Contains(a));
+            await Clicks(B1("stop1"), 1);
+            await Clicks(B1("showAll"), 1);
+            T("Show all hidden", loader.Hidden.Count == 0 && !B1("showAll").Visible && !Foot().Contains("hidden"), Foot());
+            T("the list can't overflow", hunter.Hide(Enumerable.Range(1, 256).Select(i => (uint)i), true) && !hunter.Hide(new[] { a }, true) && loader.Hidden.Count == 256);
+            loader.Restarted();
+            Call(f, "Tick");
+            T("after the game started again nothing is hidden", hunter.Hidden.Count == 0 && !B1("showAll").Visible);
+
+            await Clicks(B1("main1"), 1);
+            await Task.Delay(300);
+            await Clicks(B1("freeze"), 1);
+            T("Freeze frame", loader.Frozen && B1("freeze").Text == "Unfreeze" && Foot().Contains("picture frozen") && Get<Label>(f, "hint").Text.StartsWith("Only the picture"), Foot());
+            Pic(f, "frozen");
+            string Hint() => Get<Label>(f, "hint").Text;
+            Get<AntdUI.Checkbox>(f, "full").Checked = true;
+            await Task.Delay(300);
+            Mark(a);
+            T("picked while frozen: it's marked, still frozen, and the hint says it blinks", loader.Frozen && hunter.Rows().Any(r => r.Ib == a && (r.Flag & 1) != 0) && Hint().Contains("What you pick blinks"), Hint());
+            Pic(f, "frozen-picked");
+            loader.Meshes = 0;
+            await Task.Delay(2500);
+            Call(f, "Tick");
+            T("picked, but gone from the screen: the hint says so", Hint().StartsWith("That has left the screen"), Hint());
+            loader.Meshes = 6;
+            loader.Version = 7;
+            await Task.Delay(200);
+            Call(f, "Tick");
+            T("loader 0.9: the hint says it only blinks after unfreezing", Hint().Contains("show when you unfreeze"), Hint());
+            loader.Version = 8;
+            Mark();
+            Get<AntdUI.Checkbox>(f, "full").Checked = false;
+            await Task.Delay(200);
+            await Clicks(B1("freeze"), 1);
+            T("Unfreeze", !loader.Frozen && B1("freeze").Text == "Freeze frame");
+            await Clicks(B1("freeze"), 1);
+            await Clicks(B1("main1"), 1);
+            T("searching by blinking unfreezes", !loader.Frozen && Get<Finder>(f, "finder") != null);
+            await Clicks(B1("stop1"), 1);
+            await Clicks(B1("main1"), 1);
+            await Task.Delay(200);
+            await Clicks(B1("freeze"), 1);
+            await Clicks(B1("stop1"), 1);
+            T("Cancel unfreezes", !loader.Frozen);
+            loader.Version = 6;
+            await Clicks(B1("main1"), 1);
+            await Task.Delay(300);
+            Get<AntdUI.Checkbox>(f, "full").Checked = true;
+            await Task.Delay(200);
+            Mark(a);
+            T("an older loader: neither button is there", !B1("freeze").Visible && !B1("nowSel").Visible && B1("hideSel").Visible);
+            Quiet("Make a mod");
+        });
+    }
+
+    // what's clicked in the window of Grab NPC and Get my character blinks in the game, and stops when it's let go
+    // the same thing seen from afar is another mesh with the same picture
+    static void Run_twins() {
+        var b = New("a");
+        using var loader = new FakeLoader();
+        Gui(async f => {
+            var s = Get<Settings>(f, "s");
+            var hunter = Get<Hunter>(f, "hunter");
+            await Wait(() => hunter.Connected);
+            AntdUI.Button B1(string n) => Get<AntdUI.Button>(f, n);
+            void Mark(params uint[] k) => Call(f, "Mark", k.ToList());
+            const uint near = 0x10000001, far = 0x10000002, other = 0x10000003, plain = 0x10000004, plain2 = 0x10000005;
+            // near and far: the same picture. other: one dot is different. plain: nearly one colour, which says nothing
+            Directory.CreateDirectory(s.Previews);
+            foreach (var id in new[] { near, far, other, plain, plain2 }) {
+                using var p = new Bitmap(128, 128);
+                using (var g = Graphics.FromImage(p)) {
+                    g.Clear(Color.FromArgb(40, 30, 60));
+                    if (id < plain)
+                        g.FillRectangle(Brushes.Wheat, 20, 20, 70, 50);
+                }
+                if (id == other)
+                    p.SetPixel(5, 5, Color.Red);
+                p.Save(Path.Combine(s.Previews, id.ToString("x8") + ".png"));
+            }
+            f.Go("Make a mod");
+            await Clicks(B1("main1"), 1);
+            await Task.Delay(300);
+            Get<AntdUI.Checkbox>(f, "full").Checked = true;
+            await Task.Delay(1000);
+            Call(f, "Tick");
+            T("nothing picked: no button", !B1("same").Visible);
+            Mark(other);
+            T("a picture that's nearly the same doesn't count", !B1("same").Visible, B1("same").Text);
+            Mark(plain);
+            T("two plain pictures don't count", !B1("same").Visible, B1("same").Text);
+            loader.Away = far;
+            await Task.Delay(2500);
+            Call(f, "Tick");
+            Mark(near);
+            T("the one with the same picture is offered, also off screen", B1("same").Visible && B1("same").Text == "Add same picture (1)", B1("same").Text);
+            Pic(f, "offered");
+            await Clicks(B1("same"), 1);
+            var find = f.Find;
+            T("and picked", find.Chosen().Order().SequenceEqual(new[] { near, far }) && !B1("same").Visible, string.Join(",", find.Chosen()));
+            Pic(f, "both");
+            await Clicks(B1("ex"), 1);
+            await Wait(() => !Get<bool>(f, "Busy") && f.On("Make a mod") && f.Change.setDir != null, 9000);
+            var set = f.Change.setDir;
+            T("the set knows they belong together", Sets.Same(set) is { Count: 1 } g1 && g1[0].SequenceEqual(new[] { near, far }));
+            var png = Path.Combine(set, near.ToString("x8") + "_t00.png");
+            T("only the one on screen has a picture", File.Exists(png) && !File.Exists(Path.Combine(set, far.ToString("x8") + "_t00.png")));
+            string Ini(string n) => File.ReadAllText(Directory.GetFiles(Mods.List(s).First(m => m.Name == n).Dir, "*.ini").Single());
+            ModMaker.MakeMod(s, "Both", "", near, new[] { png }, set);
+            var mod = Mods.List(s).First(m => m.Name == "Both");
+            var ini = Ini("Both");
+            T("the mod changes both", mod.Meshes.Order().SequenceEqual(new[] { near, far }), ini);
+            T("with one picture for the two", Directory.GetFiles(mod.Dir, "*.dds").Length == 1 && Regex.Matches(ini, @"ps-t0 = (\S+)").Select(x => x.Groups[1].Value).ToList() is { Count: 2 } r
+                && r[0] == r[1] && ini.Contains("[" + r[0] + "]"), ini);
+            T("a second mod on the far one is refused", Throws(() => Hiding.Make(s, "Far", new() { far })));
+            // the far one has an edited picture of its own: that one wins
+            Mods.Delete(mod.Dir);
+            foreach (var x in new[] { ".png", ".json" })
+                File.Copy(Path.ChangeExtension(png, x), Path.Combine(set, far.ToString("x8") + "_t00" + x));
+            var own = Path.Combine(set, far.ToString("x8") + "_t00.json");
+            File.WriteAllText(own, File.ReadAllText(own).Replace(near.ToString("x8"), far.ToString("x8")));
+            ModMaker.MakeMod(s, "Own", "", near, new[] { png, Path.ChangeExtension(own, ".png") }, set);
+            T("a picture of its own wins", Regex.Matches(Ini("Own"), @"ps-t0 = (\S+)").Select(x => x.Groups[1].Value).Distinct().Count() == 2, Ini("Own"));
+            Mods.Delete(Mods.List(s).First(m => m.Name == "Own").Dir);
+            File.WriteAllText(Path.Combine(set, "same picture.json"), "[null, 5");
+            ModMaker.MakeMod(s, "Damaged", "", near, new[] { png }, set);
+            T("a damaged note is left out", Mods.List(s).First(m => m.Name == "Damaged").Meshes.SequenceEqual(new[] { near }));
+            Quiet("Make a mod");
+        });
+    }
+
+    // what's changed on a thing is carried over to how the game draws it from afar
+    static void Run_lods() {
+        const uint near = 0x0a1b2c3d, far = 0x0badcafe;
+        var b = New("a");
+        var s = b.S;
+        // a picture as the loader writes it. kind picks what's on it
+        void Tex(string dir, int slot, int size, int kind) {
+            var t = new byte[48 + size * size * 4];
+            "WWMTEX1"u8.CopyTo(t);
+            foreach (var (o, x) in new[] { (8, size), (12, size), (16, 28), (20, slot) })
+                BitConverter.GetBytes(x).CopyTo(t, o);
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++) {
+                    int at = 48 + (y * size + x) * 4;
+                    t[at] = (byte)(x * 255 / size);
+                    t[at + 1] = (byte)(kind * 60);
+                    t[at + 2] = (byte)(y * 255 / size);
+                    t[at + 3] = 255;
+                }
+            File.WriteAllBytes(Path.Combine(dir, "t" + slot.ToString("00") + ".wwmtex"), t);
+        }
+        // colour and bumps are the same on both, only smaller from afar. The function map isn't
+        string Set(string name, bool read = true) {
+            var d = Path.Combine(b.Dir, name);
+            Directory.CreateDirectory(d);
+            Synthetic(d, true);
+            foreach (var (id, size) in new[] { (near, 256), (far, 64) }) {
+                if (id == far && !read)
+                    continue;
+                var tmp = Path.Combine(d, "tmp");
+                Directory.CreateDirectory(tmp);
+                Tex(tmp, 0, size, 1);
+                Tex(tmp, 3, size, 2);
+                Tex(tmp, 7, size, id == far ? 0 : 3);
+                TextureFile.Convert(tmp, id.ToString("x8"), d);
+            }
+            if (!read)
+                File.Delete(Shapes.Raw(d, far.ToString("x8")));
+            Sets.SaveSame(d, new() { new() { near.ToString("x8"), far.ToString("x8") } });
+            Shapes.Write(s, d);
+            Shapes.WriteFar(s, d);
+            return d;
+        }
+        string Png(string d, uint m, int t) => Path.Combine(d, m.ToString("x8") + "_t" + t.ToString("00") + ".png");
+        // wider and taller, as if it came back from Blender
+        void Edit(string d) {
+            var m = Shapes.Near(d).Single();
+            var e = m.El("POSITION");
+            var sl = m.Slots.First(x => x.Slot == e.Slot);
+            for (int i = 0; i < m.Count; i++) {
+                var p = m.Pos(i);
+                Fmt.Write(sl.Data, i * sl.Stride + e.Off, e.Fmt, new(p.X * 1.3f, p.Y * 1.05f, p.Z * 1.3f, 1));
+            }
+            GameMesh.ToGlb(Shapes.Back(d), new() { (m, m.Id, null) });
+        }
+        string dirOf(string n) => Mods.List(s).First(m => m.Name == n).Dir;
+        string Part(string n, uint m) {   // the lines of one mesh in a mod
+            var t = File.ReadAllText(Directory.GetFiles(dirOf(n), "*.ini").Single());
+            var x = Regex.Match(t, @"\[TextureOverride_[^\]]*\]\s*hash = " + m.ToString("x8") + @"([^\[]*)");
+            return x.Success ? x.Groups[1].Value : null;
+        }
+        List<string> notes = new();
+        string Make(string n, string d, bool shape, params string[] png) {
+            notes.Clear();
+            foreach (var m in Mods.List(s).Where(m => m.Name == n || m.On).ToList())
+                Mods.Delete(m.Dir);
+            return ModMaker.MakeMod(s, n, "", 0, png, d, shape ? Shapes.Back(d) : null, notes);
+        }
+
+        var set = Set("set");
+        T("the far one isn't in the file for Blender, but has one of its own", GameMesh.ReadGlb(Shapes.Out(set)).Single().Id == near.ToString("x8")
+            && GameMesh.ReadGlb(Path.Combine(set, "far shapes.glb")).Single().Id == far.ToString("x8"));
+        T("nothing to wait for", Lods.Far(set).SetEquals(new[] { far }) && Lods.Waiting(set).Count == 0);
+        T("the same picture in another size counts as the same", Lods.Alike(set, near, far, 0) && Lods.Alike(set, near, far, 3) && !Lods.Alike(set, near, far, 7));
+        Edit(set);
+        var tried = Shapes.Try(set, Shapes.Back(set));
+        T("trying the shape: one changed, no trouble", tried.changed == 1 && tried.notes.Count == 0, string.Join(" ", tried.notes));
+        Make("Shaped", set, true, Png(set, near, 0), Png(set, near, 3), Png(set, near, 7));
+        string pn = Part("Shaped", near), pf = Part("Shaped", far);
+        T("the mod has both", pn != null && pf != null && Mods.Check(s, Mods.List(s).First(m => m.Name == "Shaped")).Count == 0, string.Join("; ", Mods.Check(s, Mods.List(s).First(m => m.Name == "Shaped"))));
+        T("both draw a shape", pn.Contains("vb0 = ") && pf.Contains("vb0 = ") && pf.Contains("handling = skip") && pf.Contains("draw = from_caller"), pf);
+        T("the pictures that were the same go along, the other one doesn't", pf.Contains("ps-t0 = Resource_Shaped_0a1b2c3d_t0") && pf.Contains("ps-t3 = Resource_Shaped_0a1b2c3d_t3") && !pf.Contains("ps-t7") && pn.Contains("ps-t7"), pf);
+        T("each picture is in the mod once", Directory.GetFiles(dirOf("Shaped"), "*.dds").Length == 3);
+
+        // read back what the far one draws now
+        var was = GameMesh.Load(Shapes.Raw(set, far.ToString("x8")), far.ToString("x8"));
+        var want = GameMesh.ReadGlb(Shapes.Back(set)).Single();
+        var data = was.Slots.Select(x => File.ReadAllBytes(Path.Combine(dirOf("Shaped"), was.Id + "_vb" + x.Slot + ".buf"))).ToArray();
+        var now = new GameMesh { Id = was.Id, Els = was.Els, B0 = was.B0, Count = data[0].Length / was.Slots[0].Stride,
+            Slots = was.Slots.Select((x, i) => new GameMesh.Sl { Slot = x.Slot, Stride = x.Stride, Data = data[i] }).ToList() };
+        float off = Enumerable.Range(0, now.Count).Max(i => (now.Pos(i) - want.P[i]).Length()), offUv = Enumerable.Range(0, now.Count).Max(i => (now.Uv(i, 0) - want.U0[i]).Length());
+        T("the far one has the edited shape and its UVs, in its own packed format", now.Count == want.P.Count && off < .003f && offUv < .002f, now.Count + " points, off by " + off + ", UV " + offUv);
+        // bone 10 + j there is bone j here: every point has to hang on the bone at its height
+        double worst = 0;
+        for (int i = 0; i < now.Count; i++) {
+            var (j, w) = now.Skin(i);
+            double at = j.Zip(w).Sum(x => (x.First - 10) * x.Second), here = (want.P[i].Y / 1.05 - .1) / 1.6 * 6;
+            worst = Math.Max(worst, Math.Abs(at - here));
+        }
+        T("on its own bones, at the right height", worst < .6 && Enumerable.Range(0, now.Count).All(i => now.Skin(i).j.Zip(now.Skin(i).w).All(x => x.Second == 0 || x.First is >= 10 and <= 16)), "off by " + worst.ToString("0.00") + " bone");
+        int Tris(uint id) => Directory.GetFiles(dirOf("Shaped"), id.ToString("x8") + "_*.ib").Sum(f => {
+            var x = File.ReadAllBytes(f);
+            var q = MemoryMarshal.Cast<byte, uint>(x);
+            int n = 0;
+            for (int i = 0; i + 2 < q.Length; i += 3)
+                if (q[i] != q[i + 1] && q[i + 1] != q[i + 2] && q[i] != q[i + 2])
+                    n++;
+            return n;
+        });
+        T("with all its triangles", Tris(near) == 1536 && Tris(far) == 1536, Tris(near) + ", " + Tris(far));
+        var te = now.El("TANGENT");
+        var used = Directory.GetFiles(dirOf("Shaped"), "0badcafe_*.ib").SelectMany(f => MemoryMarshal.Cast<byte, uint>(File.ReadAllBytes(f)).ToArray().Chunk(3)).Where(x => x[0] != x[1]).SelectMany(x => x).Distinct().ToList();
+        int ok = used.Count(v => (int)v is var i && System.Numerics.Vector3.Dot(now.Dir(te, i), new(-now.Pos(i).Z, 0, now.Pos(i).X)) > 0);
+        T("its bumps aren't inside out", ok == used.Count && ok > 800, ok + " of " + used.Count);
+
+        var zip = Path.Combine(b.Dir, "share.zip");
+        Mods.Pack(s, Mods.List(s).First(m => m.Name == "Shaped"), zip);
+        using (var z = System.IO.Compression.ZipFile.OpenRead(zip))
+            T("the zip to share has it all", z.Entries.Count == Directory.GetFiles(dirOf("Shaped"), "*", SearchOption.AllDirectories).Length && z.Entries.Any(e => e.Name == "0badcafe_vb0.buf"), z.Entries.Count + " files");
+
+        // hiding: this shape has a lower and an upper half
+        var bare = Set("hide");
+        Hiding.Save(bare, new() { [near.ToString("x8")] = new() { 1 } });
+        Make("Half", bare, false);
+        T("half hidden: also from afar", Part("Half", far) is { } hf && hf.Contains("_kept") && File.Exists(Path.Combine(dirOf("Half"), "0badcafe_kept.ib")), Part("Half", far));
+        var kept = MemoryMarshal.Cast<byte, uint>(File.ReadAllBytes(Path.Combine(dirOf("Half"), "0badcafe_kept.ib"))).ToArray();
+        T("and it's the same half", kept.Take(kept.Length / 2).Chunk(3).All(x => x[0] != x[1]) && kept.Skip(kept.Length / 2).Chunk(3).All(x => x[0] == x[1] && x[1] == x[2]));
+        Hiding.Save(bare, new() { [near.ToString("x8")] = new() { 0, 1 } });
+        Make("All", bare, false);
+        T("all hidden: also from afar", Part("All", far)?.Trim() == "handling = skip", Part("All", far));
+
+        // never seen from afar
+        var one = Set("unread", false);
+        T("it's waited for", Lods.Waiting(one).SetEquals(new[] { far }));
+        Make("Colour", one, false, Png(one, near, 0), Png(one, near, 3));
+        T("not read: only the colour picture", Part("Colour", far)?.Trim() == "ps-t0 = Resource_Colour_0a1b2c3d_t0", Part("Colour", far));
+        Edit(one);
+        Make("Torn", one, true, Png(one, near, 0));
+        T("not read, and another shape: left as the game has it, and said so", Part("Torn", far) == null && notes.Any(x => x.Contains("read from afar")), string.Join(" ", notes));
+        Hiding.Save(one, new() { [near.ToString("x8")] = new() { 0, 1 } });
+        Make("Gone", one, false);
+        T("not read, all hidden: hidden there too", Part("Gone", far)?.Trim() == "handling = skip", Part("Gone", far));
+
+        // the same picture on something else
+        var other = Set("other");
+        var m2 = Shapes.Raw(other, far.ToString("x8"));
+        var raw = File.ReadAllBytes(m2);
+        int box = 40 + 9 * 52 + 3 * 16 + 2 * 12;   // where the box starts that packed positions are measured in
+        for (int i = 72; i < 79; i += 2) {
+            if (i is 72 or 76)
+                BitConverter.GetBytes(BitConverter.ToSingle(raw, box + 4 * i) + 3).CopyTo(raw, box + 4 * i);
+        }
+        File.WriteAllBytes(m2, raw);
+        T("something else that stands elsewhere doesn't fit", !Lods.Fits(GameMesh.Load(m2, "0badcafe"), Shapes.Near(other).Single()));
+        Edit(other);
+        Make("Else", other, true, Png(other, near, 0));
+        T("and is left alone", Part("Else", far) == null && notes.Any(x => x.Contains("another shape")), string.Join(" ", notes));
+
+        // someone shaped the far one by hand
+        var own = Set("own");
+        var fm = GameMesh.Load(Shapes.Raw(own, far.ToString("x8")), far.ToString("x8"));
+        fm.Ranges = fm.Ranges.Take(1).ToList();
+        GameMesh.ToGlb(Shapes.Back(own), new() { (fm, fm.Id, null) });
+        Make("Own", own, true);
+        Make("FarPic", own, false, Png(own, far, 0));
+        T("a picture changed on the far one stays there", Part("FarPic", far) != null && Part("FarPic", near) == null);
+        Make("Own", own, true);
+        T("a far shape made by hand is used as it is", Part("Own", far) is { } o1 && o1.Contains("vb0 = ") && Part("Own", near) == null, Part("Own", far));
+    }
+
+    // the same from the window: it waits until the far one is on screen, and reads it then
+    static void Run_lodwait() {
+        var b = New("a");
+        using var loader = new FakeLoader();
+        Gui(async f => {
+            var s = Get<Settings>(f, "s");
+            var hunter = Get<Hunter>(f, "hunter");
+            await Wait(() => hunter.Connected);
+            const uint near = 0x10000001, far = 0x10000002;
+            var made = Path.Combine(b.Dir, "made");
+            Synthetic(made, true);
+            loader.Shape = Path.Combine(made, "shape");
+            File.Move(Path.Combine(loader.Shape, "0a1b2c3d.wwmmesh"), Path.Combine(loader.Shape, near.ToString("x8") + ".wwmmesh"));
+            File.Move(Path.Combine(loader.Shape, "0badcafe.wwmmesh"), Path.Combine(loader.Shape, far.ToString("x8") + ".wwmmesh"));
+            Directory.CreateDirectory(s.Previews);
+            foreach (var id in new[] { near, far }) {
+                using var p = new Bitmap(128, 128);
+                using (var g = Graphics.FromImage(p))
+                    g.FillRectangle(Brushes.Wheat, 20, 20, 70, 50);
+                p.Save(Path.Combine(s.Previews, id.ToString("x8") + ".png"));
+            }
+            string Far() => Get<Label>(f, "farInfo").Text;
+            string Fin() => Get<Label>(f, "fin2").Text;
+            f.Go("Make a mod");
+            await Clicks(Get<AntdUI.Button>(f, "main1"), 1);
+            await Task.Delay(300);
+            Get<AntdUI.Checkbox>(f, "full").Checked = true;
+            await Task.Delay(1000);
+            loader.Away = far;
+            await Task.Delay(2500);
+            Call(f, "Mark", new List<uint> { near });
+            await Clicks(Get<AntdUI.Button>(f, "same"), 1);
+            await Clicks(Get<AntdUI.Button>(f, "ex"), 1);
+            await Wait(() => !Get<bool>(f, "Busy") && f.Change.setDir != null, 9000);
+            var set = f.Change.setDir;
+            await Task.Delay(900);
+            T("step 2 says it has to be seen from afar", Get<Label>(f, "farInfo").Visible && Far().Contains("only its colour") && Far().Contains("Walk away"), Far());
+            Pic(f, "waiting");
+            Hiding.Save(set, new() { [near.ToString("x8")] = new() { 1 } });
+            f.Make.Step(3);
+            T("step 3 says what's missing", Fin().StartsWith("Not all of it"), Fin());
+            f.Make.Step(2);
+            int cards = Gallery(f).Controls.Count;
+            loader.Away = 0;
+            await Wait(() => Lods.Waiting(set).Count == 0 && !Get<bool>(f.Change, "reading"), 9000);
+            await Task.Delay(200);
+            T("seen from afar: it's read by itself", Lods.Waiting(set).Count == 0 && Far().StartsWith("Seen from afar it changes too"), Far());
+            T("its pictures are there, out of the way", Gallery(f).Controls.Count == cards + 1 && Gallery(f).Controls.Cast<Control>().Count(c => c.Visible) == cards, Gallery(f).Controls.Count + " cards, had " + cards);
+            T("nothing is left behind", !Directory.Exists(Path.Combine(set, ".far")) && File.Exists(Path.Combine(set, "far shapes.glb")));
+            Pic(f, "read");
+            f.Make.Step(3);
+            T("step 3 says it's all there", Fin() == "Seen from afar it changes too.", Fin());
+            T("and can make a zip", Get<AntdUI.Checkbox>(f.Finish, "zip").Visible && !Get<AntdUI.Checkbox>(f.Finish, "zip").Checked);
+            Pic(f, "finish");
+            Get<AntdUI.Input>(f, "nm").Text = "Both";
+            await (Task)Call(f, "Build");
+            T("the mod hides it in both", Mods.List(s).First(m => m.Name == "Both").Meshes.Order().SequenceEqual(new[] { near, far }));
+            Quiet("Make a mod");
+        });
+    }
+
+    // the same, found by itself in the Grab NPC window
+    static void Run_farnpc() {
+        var b = New("a");
+        using var loader = new FakeLoader();
+        Gui(async f => {
+            var s = Get<Settings>(f, "s");
+            var hunter = Get<Hunter>(f, "hunter");
+            await Wait(() => hunter.Connected);
+            string Lit() => string.Join(",", hunter.Rows().Where(r => (r.Flag & 1) != 0).Select(r => r.Ib & 15).Order());
+            // 3 and 4 are worn by the NPC. 5 is on screen, 9 was seen another day, and both look like 3. 4 looks like 3 too, but is worn by the same person
+            const uint worn = 0x10000003, worn2 = 0x10000004, seen = 0x10000005, late = 0x10000006, old = 0x10000009;
+            Directory.CreateDirectory(s.Previews);
+            void Look(uint id, Brush q) {
+                using var p = new Bitmap(128, 128);
+                using (var g = Graphics.FromImage(p)) {
+                    g.Clear(Color.FromArgb(40, 30, 60));
+                    g.FillRectangle(q, 20, 20, 70, 50);
+                }
+                p.Save(Path.Combine(s.Previews, id.ToString("x8") + ".png"));
+            }
+            foreach (var id in new[] { worn, worn2, seen, old })
+                Look(id, Brushes.Wheat);
+            f.Go("Make a mod");
+            await Clicks(Get<AntdUI.Button>(f, "main1"), 1);
+            await Task.Delay(300);
+            Pic(f, "step1");
+            CharacterWindow w = null;
+            Bot.OnForm = x => { if (x is CharacterWindow c) w = c; else x.Close(); };
+            async Task Open() {
+                w = null;
+                await Wait(() => !Get<bool>(f, "Busy") && Get<AntdUI.Button>(f, "grab").Enabled, 9000);
+                await Press(f, "Grab NPC", 100);
+                await Wait(() => w != null, 9000);
+            }
+            AntdUI.Checkbox Box() => Get<AntdUI.Checkbox>(w, "far");
+            await Open();
+            T("nothing picked: no box", w != null && !Box().Visible, LastBox);
+            w.View.Toggle(0);
+            T("both far-away versions are found, also from another day, and not what the same person wears", w.Along.Order().SequenceEqual(new[] { seen, old }), string.Join(",", w.Along.Select(x => x & 15)));
+            T("the box says so and is ticked", Box().Visible && Box().Checked && Box().Text.EndsWith("(2)"), Box().Text);
+            T("the one on screen blinks along", Lit() == "3,5", Lit());
+            Pic(w, "found");
+            Box().Checked = false;
+            T("unticked: left out, and it stops blinking", w.Along.Count == 0 && Lit() == "3", Lit());
+            Box().Checked = true;
+            Get<Dictionary<uint, string>>(f.Previews, "looks")[late] = Get<Dictionary<uint, string>>(f.Previews, "looks")[worn];
+            await Task.Delay(1200);
+            T("one that turns up while the window is open is added", w.Along.Contains(late) && Lit() == "3,5,6", Lit());
+            await Clicks(B(w, "Hide for now"), 1, stays: true);
+            T("Hide for now takes them along", loader.Hidden.Order().SequenceEqual(new[] { worn, seen, late, old }), string.Join(",", loader.Hidden.Select(x => x & 15)));
+            await Clicks(B(w, "Show again"), 1, stays: true);
+            T("and Show again brings all back", loader.Hidden.Count == 0);
+            lock (loader.Exports)
+                loader.Exports.Clear();
+            B(w, "Get it  →").PerformClick();
+            await Wait(() => !Get<bool>(f, "Busy") && f.Change.setDir != null, 9000);
+            var set = f.Change.setDir;
+            T("only what was clicked is read", loader.Exports.SequenceEqual(new[] { worn }), string.Join(",", loader.Exports.Select(x => x & 15)));
+            T("the set knows the rest", Sets.Same(set) is { Count: 1 } g1 && g1[0][0] == worn && g1[0].Order().SequenceEqual(new[] { worn, seen, late, old }));
+            ModMaker.MakeMod(s, "Npc", "", worn, new[] { Path.Combine(set, worn.ToString("x8") + "_t00.png") }, set);
+            var mod = Mods.List(s).First(m => m.Name == "Npc");
+            T("the mod changes them all with one picture", mod.Meshes.Order().SequenceEqual(new[] { worn, seen, late, old }) && Directory.GetFiles(mod.Dir, "*.dds").Length == 1);
+            // what a mod changes already isn't offered: it would only clash
+            f.Go("My mods");
+            Call(f.ModList, "LoadMods", new object[] { null });
+            f.Go("Make a mod");
+            f.Make.Step(1);
+            await Open();
+            w.View.Toggle(0);
+            T("what a mod changes already isn't offered", w.Along.Count == 0 && !Box().Visible, string.Join(",", w.Along.Select(x => x & 15)));
+            w.Close();
+            await Wait(() => !Get<bool>(f, "Busy"), 9000);
+            // right-click: not wanted
+            await Open();
+            var all = Get<AntdUI.Button>(w, "all");
+            w.View.Toggle(0);
+            w.View.Leave(0);
+            T("right-clicked: left out, no longer picked, and the button says so", w.Picked.Count == 0 && w.View.LeftOut.Count == 1 && all.Text == "Grab all but 1" && Lit() == "", all.Text + " " + Lit());
+            Pic(w, "left out");
+            w.View.Leave(0);
+            T("right-clicked again: it's back", w.View.LeftOut.Count == 0 && all.Text == "Grab all");
+            w.View.Leave(0);
+            w.View.Leave(w.View.Pieces - 1);
+            T("all left out: nothing to grab", !all.Enabled);
+            w.View.Toggle(w.View.Pieces - 1);
+            T("a normal click picks it after all", w.View.LeftOut.Count == 1 && w.Picked.Count == 1);
+            w.View.Toggle(w.View.Pieces - 1);
+            lock (loader.Exports)
+                loader.Exports.Clear();
+            all.PerformClick();
+            await Wait(() => !Get<bool>(f, "Busy") && f.Change.setDir != set, 9000);
+            T("Grab all leaves it out", loader.Exports.SequenceEqual(new[] { worn2 }), string.Join(",", loader.Exports.Select(x => x & 15)));
+            set = f.Change.setDir;
+            f.Make.Step(1);
+            // Grab all: everything the NPC wears, in one click
+            lock (loader.Exports)
+                loader.Exports.Clear();
+            await Open();
+            T("Grab all is there without picking anything", Get<AntdUI.Button>(w, "all").Enabled && !Get<AntdUI.Button>(w, "get").Enabled);
+            Pic(w, "all");
+            B(w, "Grab all").PerformClick();
+            await Wait(() => !Get<bool>(f, "Busy") && f.Change.setDir != set, 9000);
+            T("Grab all reads all they wear", loader.Exports.Order().SequenceEqual(new[] { worn, worn2 }), string.Join(",", loader.Exports.Select(x => x & 15)));
+            // the outfit: 1 and 2 are on you, 5 isn't on anyone
+            f.Make.Step(1);
+            var find = Get<FindStep>(f, "Find");
+            async Task<bool> Wear(params uint[] l) => await (Task<bool>)find.GetType().GetMethod("Character", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(find, new object[] { false, l.ToList() });
+            w = null;
+            var wears = Wear(0x10000001, seen);
+            await Wait(() => w != null, 9000);
+            T("the outfit opens in the same view, with only what was put on", w != null && w.Text == "Grab my outfit" && w.View.Parts == 1, w?.Text + " " + w?.View.Parts);
+            Pic(w, "outfit");
+            w.Close();
+            T("closed: the list is next", !await wears);
+            T("an outfit nobody wears: the list is next, without a message", !await Wear(seen) && !Get<bool>(f, "Busy"), LastBox);
+            Bot.OnForm = null;
+            Quiet("Grab NPC");
+        });
+    }
+
+    static void Run_pointout() {
+        var b = New("a");
+        using var loader = new FakeLoader();
+        Gui(async f => {
+            var hunter = Get<Hunter>(f, "hunter");
+            await Wait(() => hunter.Connected);
+            string Lit() => string.Join(",", hunter.Rows().Where(r => (r.Flag & 1) != 0).Select(r => r.Ib & 15).Order());
+            f.Go("Make a mod");
+            await Clicks(Get<AntdUI.Button>(f, "main1"), 1);
+            await Task.Delay(300);
+            CharacterWindow w = null;
+            Bot.OnForm = x => { if (x is CharacterWindow c) w = c; else x.Close(); };
+            async Task Open(string button) {
+                w = null;
+                await Press(f, button, 100);
+                await Wait(() => w != null, 9000);
+            }
+            async Task Idle() {
+                await Wait(() => !Get<bool>(f, "Busy") && Get<AntdUI.Button>(f, "me").Enabled, 9000);
+                await Task.Delay(100);
+            }
+            string Info() => Get<Label>(w, "info").Text;
+            await Open("Grab NPC");
+            T("Grab NPC opens with the other person's two things", w?.View.Parts == 2, LastBox);
+            T("nothing blinks before a click", Lit() == "", Lit());
+            // a real click in the middle of the lower square
+            Point Middle(int piece) {
+                var l = Enumerable.Range(0, w.View.Width * w.View.Height).Select(i => new Point(i % w.View.Width, i / w.View.Width)).Where(p => w.View.At(p) == piece).ToList();
+                return l[l.Count / 2];
+            }
+            await Clicks(w.View, 1, Middle(0), stays: true);
+            T("a click makes it blink in the game", Lit() == "3" && w.Picked.SequenceEqual(new[] { 0x10000003u }), Lit());
+            T("the window says so", Info().Contains("Blinking in the game"), Info());
+            Pic(w, "picked");
+            await Clicks(w.View, 1, Middle(1), stays: true);
+            T("a second one blinks too", Lit() == "3,4", Lit());
+            await Clicks(w.View, 1, Middle(0), stays: true);
+            T("a click again stops just that one", Lit() == "4", Lit());
+            Call(f, "Tick");
+            T("it goes on while the window is open", Lit() == "4", Lit());
+            await Clicks(B(w, "Hide for now"), 1, stays: true);
+            T("hidden for now: the window doesn't say it blinks", !Info().Contains("Blinking") && loader.Hidden.Count == 1, Info());
+            await Clicks(B(w, "Show again"), 1, stays: true);
+            await Clicks(B(w, "Pick nothing"), 1, stays: true);
+            T("Pick nothing stops it", Lit() == "" && w.Picked.Count == 0, Lit());
+            w.View.Toggle(0);
+            T("and it can be picked again", Lit() == "3", Lit());
+            var first = w;
+            B(w, "Someone else").PerformClick();
+            await Wait(() => w != first, 9000);
+            T("Someone else: the last one stops", Lit() == "", Lit());
+            w.View.Toggle(0);
+            T("and the new one blinks", Lit() == "1", Lit());
+            w.Close();
+            await Idle();
+            Call(f, "Tick");
+            T("closing the window stops it", Lit() == "", Lit());
+            await Open("Get my character");
+            w.View.Toggle(1);
+            T("the same in Get my character", Lit() == "2", Lit());
+            hunter.Frozen = true;
+            w.View.Toggle(0);
+            T("also while the picture is frozen, and it stays frozen", Lit() == "1,2" && loader.Frozen, Lit());
+            hunter.Frozen = false;
+            loader.Answers = false;
+            Call(f.Find, "StopHunt");
+            w.View.Toggle(0);
+            T("finding stopped behind the window: a click is no trouble", Lit() == "", Lit());
+            w.Close();
+            await Idle();
+            Bot.OnForm = null;
+            Quiet("Make a mod");
+        });
     }
 
     static void Run_huntspam() {
@@ -388,7 +1062,12 @@ public static partial class Drive {
                 full.Checked = !full.Checked;
             await Task.Delay(300);
             var hg = Get<DataGridView>(f, "hg");
-            T("Show the full list x21: every mesh once", full.Checked && hg.Rows.Count == loader.Meshes, hg.Rows.Count + " lines");
+            await Press(f, "Back", 200);
+            T("Back closes the list", !full.Checked && !hg.Visible && B(f, "All meshes").Visible);
+            await Press(f, "All meshes", 400);
+            T("All meshes opens the list, with nothing picked yet", full.Checked && hg.Visible && hg.SelectedRows.Count == 0);
+            Pic(f, "list");
+            T("All meshes x21: every mesh once", full.Checked && hg.Rows.Count == loader.Meshes, hg.Rows.Count + " lines");
             Call(f, "StopHunt");
             Quiet("Make a mod");
 

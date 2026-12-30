@@ -20,7 +20,7 @@ public sealed partial class ModsPage : Page {
     }
 
     // ---------- my mods
-    readonly OrderGrid mg = (OrderGrid)Ui.Grid(("", 7), ("Mod", 40), ("Group", 26), ("Keys in the game", 60), ("", 5), ("", 5));
+    readonly OrderGrid mg = (OrderGrid)Ui.Grid(("", 7), ("Mod", 40), ("Group", 26), ("Keys in the game", 60), ("", 5), ("", 5), ("", 5), ("", 5), ("", 5));
 
     Dictionary<string, List<Clash>> clashes = new();
     public ToolCard reload, empty;
@@ -49,6 +49,24 @@ public sealed partial class ModsPage : Page {
         mark.DisplayIndex = 3;
         mark.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
         mark.Width = LogicalToDeviceUnits(46);
+        var ver = mg.Columns[7];
+        ver.DisplayIndex = 5;
+        ver.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+        ver.Width = LogicalToDeviceUnits(84);
+        ver.DefaultCellStyle.Alignment = ver.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        ver.DefaultCellStyle.ForeColor = Ui.Dim;
+        var size = mg.Columns[6];
+        size.DisplayIndex = 6;
+        size.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+        size.Width = LogicalToDeviceUnits(80);
+        size.DefaultCellStyle.Alignment = size.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight;
+        size.DefaultCellStyle.ForeColor = Ui.Dim;
+        var added = mg.Columns[8];
+        added.DisplayIndex = 7;
+        added.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+        added.Width = LogicalToDeviceUnits(100);
+        added.DefaultCellStyle.Alignment = added.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight;
+        added.DefaultCellStyle.ForeColor = Ui.Dim;
         mg.CanDrag = c => InOrder && c is not (0 or 5);
         mg.Nudged += by => TryAsync(() => Step1(by));
         modFind.Width = LogicalToDeviceUnits(250);
@@ -58,7 +76,7 @@ public sealed partial class ModsPage : Page {
         mg.Held = i => (mg.Rows[i].Tag as Mod)?.Name ?? "";
         mg.Moved += (a, to) => TryAsync(() => Reorder((Mod)mg.Rows[a].Tag, to));
         mg.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
-        mg.Columns[0].Width = LogicalToDeviceUnits(64);
+        mg.Columns[0].Width = LogicalToDeviceUnits(86);
         mg.CellPainting += (_, e) => {
             if (e.RowIndex < 0 && e.ColumnIndex == 5) {
                 PaintSwordHead(e);
@@ -100,7 +118,44 @@ public sealed partial class ModsPage : Page {
             filling2 = true;
             main.BeginInvoke(() => { filling2 = false; ShowKeys(false); });
         };
+        KeepColumns();
+        mg.Columns[1].MinimumWidth = LogicalToDeviceUnits(140);
+        mg.Columns[2].MinimumWidth = LogicalToDeviceUnits(56);
+        mg.SizeChanged += (_, _) => FitColumns();
         return ModsLayout(beside);
+    }
+
+    // headings can be dragged left and right, and stay where they were put
+    void KeepColumns() {
+        if (s.Columns.Order().SequenceEqual(Enumerable.Range(0, mg.Columns.Count)))
+            for (int i = 0; i < s.Columns.Count; i++)
+                mg.Columns[s.Columns[i]].DisplayIndex = i;
+        mg.AllowUserToOrderColumns = true;
+        bool waiting = false;
+        // one move shifts several columns, so they are saved once, after all of them
+        mg.ColumnDisplayIndexChanged += (_, _) => {
+            if (waiting || !main.IsHandleCreated)
+                return;
+            waiting = true;
+            main.BeginInvoke(() => {
+                waiting = false;
+                Try(() => {
+                    s.Columns = mg.Columns.Cast<DataGridViewColumn>().OrderBy(c => c.DisplayIndex).Select(c => c.Index).ToList();
+                    s.Save();
+                });
+            });
+        };
+    }
+
+    // where there isn't room, as beside the keys, the extra columns step aside so the names stay readable
+    void FitColumns() {
+        var c = mg.Columns;
+        int room = mg.ClientSize.Width - c[4].Width - c[0].Width - c[5].Width - c[1].MinimumWidth - c[2].MinimumWidth;
+        foreach (var x in new[] { c[6], c[7], c[8] }) {   // size, version, date: the last goes first
+            bool fits = room >= x.Width;
+            x.Visible = fits;
+            room = fits ? room - x.Width : -1;
+        }
     }
 
     void PickMod() {

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 namespace WwmTool;
 
 // A piece of the window that does one thing. It reaches the others by name, and the window for what they all need
@@ -27,8 +28,8 @@ public abstract class Part {
     protected static string[] AskFor(IWin32Window o, string title, string ok, params (string label, string val, string[] pick)[] q) => MainForm.AskFor(o, title, ok, q);
     protected bool NameThing(string id) => main.NameThing(id);
 
-    protected void Try(Action a) => main.Try(a);
-    protected void TryAsync(Func<Task> a) => main.TryAsync(a);
+    protected void Try(Action a, [CallerArgumentExpression(nameof(a))] string what = null) => main.Try(a, what);
+    protected void TryAsync(Func<Task> a, [CallerArgumentExpression(nameof(a))] string what = null) => main.TryAsync(a, what);
     protected Task Work(Action a) => main.Work(a);
     protected static Task Now(Action a) => MainForm.Now(a);
 

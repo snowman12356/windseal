@@ -1,6 +1,7 @@
 // Windseal loader: shared helpers. GPL-3.0-or-later.
 #include "common.h"
 #include <intrin.h>
+#include <psapi.h>
 #include <stdarg.h>
 #include <stdio.h>
 
@@ -9,52 +10,227 @@ bool g_debug;
 std::atomic<bool> g_off;
 static SRWLOCK g_logLock = SRWLOCK_INIT;
 
-static void line(const char *s) {
+static const int KEEP = 5;   // logs of earlier starts, the newest is number 1
+static const u64 MOST = 8u << 20;   // bytes; after that only what's wrong is still written down
+static thread_local bool t_writing;
+
+static std::wstring logFile(int n) { return g_gameDir + L"\\windseal_loader." + (n ? std::to_wstring(n) + L".log" : L"log"); }
+
+// how: 0 as usual, 1 something is wrong, 2 the game is closing. Other threads are gone by then, maybe in the middle of a line
+static void line(const char *s, int how = 0) {
     static HANDLE h = INVALID_HANDLE_VALUE;
-    AcquireSRWLockExclusive(&g_logLock);
-    if (h == INVALID_HANDLE_VALUE)
-        h = CreateFileW((g_gameDir + L"\\windseal_loader.log").c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, CREATE_ALWAYS,
-                        0, 0);
-    if (h != INVALID_HANDLE_VALUE) {
+    static u64 size;
+    if (t_writing)   // it went wrong in here
+        return;
+    if (how < 2)
+        AcquireSRWLockExclusive(&g_logLock);
+    else if (!TryAcquireSRWLockExclusive(&g_logLock))
+        return;
+    t_writing = true;
+    if (h == INVALID_HANDLE_VALUE && how < 2) {
+        // the log of a start that went wrong has to survive the next start
+        for (int i = KEEP; i > 0; i--)
+            MoveFileExW(logFile(i - 1).c_str(), logFile(i).c_str(), MOVEFILE_REPLACE_EXISTING);
+        h = CreateFileW(logFile(0).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, CREATE_ALWAYS, 0, 0);
+    }
+    if (h != INVALID_HANDLE_VALUE && (size < MOST || how)) {
         SYSTEMTIME t;
         GetLocalTime(&t);
         char b[1200];
-        DWORD w;
-        int n = sprintf_s(b, "[%02d:%02d:%02d.%03d] %s\r\n", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, s);
+        DWORD w = 0;
+        // cut off when it's too long: sprintf_s would end the game instead
+        int n = _snprintf_s(b, _TRUNCATE, "[%02d:%02d:%02d.%03d] %s%.1150s\r\n", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, how == 1 ? "! " : "", s);
         WriteFile(h, b, n, &w, 0);
+        if (size < MOST && size + w >= MOST) {
+            const char full[] = "! this log is full: from here on only what's wrong is written down\r\n";
+            WriteFile(h, full, sizeof full - 1, &w, 0);
+        }
+        size += n;
     }
+    t_writing = false;
     ReleaseSRWLockExclusive(&g_logLock);
 }
 
-void say(const char *f, ...) {
-    char s[1100];
-    va_list a;
-    va_start(a, f);
-    _vsnprintf_s(s, _TRUNCATE, f, a);
-    va_end(a);
-    line(s);
+static void swapIn(std::string &s, const std::string &from, const char *to) {   // capitals don't count
+    if (from.size() < 4)
+        return;
+    for (size_t i = 0; i + from.size() <= s.size(); i++)
+        if (!_strnicmp(s.c_str() + i, from.c_str(), from.size()) && (i + from.size() == s.size() || !isalnum((BYTE)s[i + from.size()]))) {
+            s.replace(i, from.size(), to);
+            i += strlen(to) - 1;
+        }
 }
 
-void sayOnce(const std::string &key, const char *f, ...) {
+// The folders above a file can hold someone's name, so only the game's and the mods' own part of a path is written down:
+// "<mods>\Mods\Coat\a.dds", and "<elsewhere>\ReShade64.dll" for anything else
+std::string masked(std::string s) {
+    static const std::string game = narrow(g_gameDir), mods = narrow(g_modsDir);
+    if (mods.size() > game.size()) {   // one may be inside the other
+        swapIn(s, mods, "<mods>");
+        swapIn(s, game, "<game>");
+    } else {
+        swapIn(s, game, "<game>");
+        swapIn(s, mods, "<mods>");
+    }
+    auto slash = [](char c) { return c == '\\' || c == '/'; };
+    auto drive = [&](size_t i) { return i + 2 < s.size() && isalpha((BYTE)s[i]) && s[i + 1] == ':' && slash(s[i + 2]) && (!i || !isalnum((BYTE)s[i - 1])); };
+    auto share = [&](size_t i) { return i + 2 < s.size() && s[i] == '\\' && s[i + 1] == '\\' && isalnum((BYTE)s[i + 2]) && (!i || !slash(s[i - 1])); };
+    for (size_t i = 0; i < s.size(); i++) {
+        if (!drive(i) && !share(i))
+            continue;
+        size_t j = i + 2, last = j;
+        for (; j < s.size() && !strchr(":*?\"<>|\r\n", s[j]) && !(j > i + 2 && (drive(j) || share(j))); j++)
+            if (slash(s[j]))
+                last = j;
+        s.replace(i, last - i, "<elsewhere>");
+        i += 10;
+    }
+    return s;
+}
+
+static bool first(const std::string &key) {
     static std::mutex m;
     static std::set<std::string> seen;
-    {
-        std::lock_guard<std::mutex> l(m);
-        if (seen.size() > 2000 || !seen.insert(key).second)
-            return;
+    std::lock_guard<std::mutex> l(m);
+    return seen.size() <= 2000 && seen.insert(key).second;
+}
+
+#define LINE(how)                                                                                                                                              \
+    char s[1100];                                                                                                                                              \
+    va_list a;                                                                                                                                                 \
+    va_start(a, f);                                                                                                                                            \
+    _vsnprintf_s(s, _TRUNCATE, f, a);                                                                                                                          \
+    va_end(a);                                                                                                                                                 \
+    line(strpbrk(s, "\\/") ? masked(s).c_str() : s, how);
+
+void say(const char *f, ...) { LINE(0) }
+
+void warn(const char *f, ...) { LINE(1) }
+
+void sayOnce(const std::string &key, const char *f, ...) {
+    if (!first(key))
+        return;
+    LINE(0)
+}
+
+void warnOnce(const std::string &key, const char *f, ...) {
+    if (!first(key))
+        return;
+    LINE(1)
+}
+
+void sayLast(const char *s) { line(s, 2); }
+
+std::string errorText(HRESULT h) {
+    static const std::map<UINT, const char *> M = { { 0x887A0001, "invalid call" },
+                                                    { 0x887A0005, "device removed" },
+                                                    { 0x887A0006, "device hung" },
+                                                    { 0x887A0007, "device reset" },
+                                                    { 0x887A0020, "driver internal error" },
+                                                    { 0x887A0026, "access lost" },
+                                                    { 0x8007000E, "out of memory" },
+                                                    { 0x80070057, "invalid argument" },
+                                                    { 0x80004002, "no such interface" },
+                                                    { 0x80004001, "not implemented" },
+                                                    { 0x80004005, "unspecified failure" },
+                                                    { 0x80070005, "access denied" } };
+    char b[60];
+    auto i = M.find((UINT)h);
+    sprintf_s(b, "%08lx%s%s", h, i == M.end() ? "" : ", ", i == M.end() ? "" : i->second);
+    return b;
+}
+
+bool works(const char *what, HRESULT h) {
+    if (SUCCEEDED(h))
+        return true;
+    warn("%s didn't work (%s)", what, errorText(h).c_str());
+    return false;
+}
+
+// ---- when the loader itself goes wrong ----
+static thread_local Doing *t_doing;
+
+Doing::Doing(const char *w, const char *n, UINT i) : what(w), name(n), id(i), up(t_doing) { t_doing = this; }
+
+Doing::~Doing() { t_doing = up; }
+
+// "dxgi.dll+0x1234": tests\where.py turns that into a line of the source. Without asking Windows' module list, which another thread may hold
+static void place(u64 p, char *to, size_t n) {
+    MEMORY_BASIC_INFORMATION m;
+    char f[MAX_PATH];
+    if (VirtualQuery((void *)p, &m, sizeof m) && m.Type == MEM_IMAGE && K32GetMappedFileNameA(GetCurrentProcess(), m.AllocationBase, f, MAX_PATH)) {
+        const char *b = strrchr(f, '\\');
+        sprintf_s(to, n, "%.60s+0x%llx", b ? b + 1 : f, p - (u64)m.AllocationBase);
+    } else
+        sprintf_s(to, n, "%016llx", p);
+}
+
+static const char *thrown(const EXCEPTION_RECORD *r) {   // the name of the C++ type, as the compiler left it in the program
+    if (r->ExceptionCode != 0xE06D7363 || r->NumberParameters < 4 || !r->ExceptionInformation[2])
+        return nullptr;
+    __try {
+        auto *base = (const char *)r->ExceptionInformation[3];
+        auto *info = (const int *)r->ExceptionInformation[2];
+        auto *types = (const int *)(base + info[3]);
+        return types[0] > 0 ? base + ((const int *)(base + types[1]))[1] + 16 : nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return nullptr;
     }
-    char s[1100];
-    va_list a;
-    va_start(a, f);
-    _vsnprintf_s(s, _TRUNCATE, f, a);
-    va_end(a);
-    line(s);
+}
+
+static void tell(const EXCEPTION_POINTERS *e) {   // no memory is asked for in here: that may be what's broken
+    const EXCEPTION_RECORD *r = e->ExceptionRecord;
+    char at[100], s[1000];
+    __try {
+        place((u64)r->ExceptionAddress, at, sizeof at);
+        int n = sprintf_s(s, "where: %s, thread %lu", at, GetCurrentThreadId());
+        if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2)
+            sprintf_s(s + n, sizeof s - n, ", %s address %llx",
+                      r->ExceptionInformation[0] == 1   ? "writing to"
+                      : r->ExceptionInformation[0] == 8 ? "running code at"
+                                                        : "reading from",
+                      (u64)r->ExceptionInformation[1]);
+        else if (const char *c = thrown(r))
+            sprintf_s(s + n, sizeof s - n, ", thrown: %.200s", c);
+        line(s, 1);
+        n = sprintf_s(s, "while:");
+        int k = 0;
+        for (Doing *d = t_doing; d && k < 6; d = d->up, k++)
+            n += sprintf_s(s + n, sizeof s - n, d->id ? "%s %.60s %.70s %08x" : "%s %.60s %.70s", k ? " <" : "", d->what, d->name ? d->name : "", d->id);
+        line(k ? s : "while: nothing in particular", 1);
+        if (r->ExceptionCode == EXCEPTION_STACK_OVERFLOW)   // no room left to look around
+            return;
+        CONTEXT c = *e->ContextRecord;
+        n = sprintf_s(s, "called from:");
+        for (int i = 0; i < 24 && c.Rip && n < 850; i++) {
+            u64 base, frame;
+            void *data;
+            if (auto *f = RtlLookupFunctionEntry(c.Rip, &base, nullptr))
+                RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, c.Rip, f, &c, &data, &frame, nullptr);
+            else {
+                c.Rip = *(u64 *)c.Rsp;
+                c.Rsp += 8;
+            }
+            if (!c.Rip)
+                break;
+            place(c.Rip, at, sizeof at);
+            n += sprintf_s(s + n, sizeof s - n, "%s %s", i ? " <" : "", at);
+        }
+        line(s, 1);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        line("(the rest couldn't be found out)", 1);
+    }
 }
 
 int fault(EXCEPTION_POINTERS *e) {
+    static std::atomic<int> told;
     if (!g_off.exchange(true))
-        say("the loader made a mistake (%08lx at %p): mods are off until the game restarts", e->ExceptionRecord->ExceptionCode,
-            e->ExceptionRecord->ExceptionAddress);
+        warn("the loader made a mistake (%08lx at %p): mods are off until the game restarts", e->ExceptionRecord->ExceptionCode,
+             e->ExceptionRecord->ExceptionAddress);
+    else if (told < 4)
+        warn("another mistake after that (%08lx at %p)", e->ExceptionRecord->ExceptionCode, e->ExceptionRecord->ExceptionAddress);
+    if (told++ < 4)
+        tell(e);
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
@@ -137,13 +313,23 @@ bool readFile(const std::wstring &path, std::vector<BYTE> &out) {
     if (h == INVALID_HANDLE_VALUE)
         return false;
     LARGE_INTEGER z;
-    bool ok = GetFileSizeEx(h, &z) && z.QuadPart < (1ll << 30);
-    DWORD got = 0;
+    bool ok = GetFileSizeEx(h, &z) != 0;
+    DWORD got = 0, why = ok ? 0 : GetLastError();
+    if (ok && z.QuadPart >= (1ll << 30)) {
+        ok = false;
+        why = ERROR_FILE_TOO_LARGE;
+    }
     if (ok) {
         out.resize((size_t)z.QuadPart);
-        ok = !z.QuadPart || (ReadFile(h, out.data(), (DWORD)z.QuadPart, &got, 0) && got == z.QuadPart);
+        ok = !z.QuadPart || ReadFile(h, out.data(), (DWORD)z.QuadPart, &got, 0);
+        why = ok ? 0 : GetLastError();
+        if (ok && got != z.QuadPart) {
+            ok = false;
+            why = ERROR_HANDLE_EOF;
+        }
     }
     CloseHandle(h);
+    SetLastError(why);   // for the log
     return ok;
 }
 

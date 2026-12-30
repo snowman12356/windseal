@@ -60,8 +60,8 @@ public static partial class Drive {
                 var cards = Tree(f).OfType<ToolCard>().Where(c => c.Visible).ToList();
                 var page = cards[0].Parent;
                 var about = Tree(f).OfType<LinkLabel>().First().Parent.Parent;
-                T(size + " window: all 14 cards fit above the about text",
-                cards.Count == 14 && cards.All(c => c.Bottom <= page.ClientSize.Height && c.Right <= page.ClientSize.Width) && page.Bottom <= about.Top,
+                T(size + " window: all 15 cards fit above the about text",
+                cards.Count == 15 && cards.All(c => c.Bottom <= page.ClientSize.Height && c.Right <= page.ClientSize.Width) && page.Bottom <= about.Top,
                 page.ClientSize + ", lowest " + cards.Max(c => c.Bottom));
                 T(size + " window: the about text fits whole",
                 about.Controls.Cast<Control>().All(c => c.Right <= about.ClientSize.Width && c.Bottom <= about.ClientSize.Height)

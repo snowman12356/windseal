@@ -63,8 +63,8 @@ public static partial class Drive {
                 T("On screen now", wall.Items.Count == all, wall.Items.Count + "");
                 on.Checked = false;
                 wall.Pick(new[] { "b08e2121" });
-                await Press(f, "Blink it", 300);
-                T("Blink it in the game", hunter.Rows().Any(r => r.Ib == 0xb08e2121 && (r.Flag & 1) != 0), LastBox);
+                await Press(f, "Show it", 300);
+                T("Show it in the game", hunter.Rows().Any(r => r.Ib == 0xb08e2121 && (r.Flag & 1) != 0), LastBox);
                 await Task.Delay(5200);
                 T("and it stops by itself", hunter.Rows().All(r => (r.Flag & 1) == 0));
                 // using a thing copies it, so the library stays as the game had it
@@ -134,7 +134,7 @@ public static partial class Drive {
                     Directory.GetFiles(s.Library, "*", SearchOption.AllDirectories).Length + " files left");
                 await Press(f, "Start collecting", 500);
                 Bot.Boxes.Clear();
-                var ex = (Task)Call(f, "Export", new List<uint> { 0xb08e2121 });
+                var ex = (Task)Call(f, "Export", new List<uint> { 0xb08e2121 }, null);
                 await Wait(() => ex.IsCompleted, 12000);
                 T("Get it works while collecting",
                     ex.IsCompletedSuccessfully && Get<FlowLayoutPanel>(f, "gal").Controls.Count > 0,

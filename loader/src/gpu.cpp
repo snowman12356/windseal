@@ -49,46 +49,68 @@ GpuRes::~GpuRes() {
 
 static std::mutex s_wm;
 static std::condition_variable s_wc;
-static std::deque<std::pair<std::function<void()>, std::function<void()>>> s_work;
 
-static void work(const std::pair<std::function<void()>, std::function<void()>> &f) {
+struct Work {
+    std::function<void()> f, failed;
+    std::string name;
+};
+
+static std::deque<Work> s_work;
+static std::string s_busy;
+static u64 s_since;   // all three under s_wm
+
+std::string busyWith(size_t *queued, u64 *since) {
+    std::lock_guard<std::mutex> l(s_wm);
+    *queued = s_work.size();
+    *since = s_since;
+    return s_busy;
+}
+
+static void work(const Work &w) {
+    Doing now("loading in the background", w.name.c_str());
     try {
-        f.first();
+        w.f();
     } catch (const std::exception &e) {   // no memory, mostly: that one thing is left out
-        say("something of a mod couldn't be loaded: %s", e.what());
-        if (f.second)
-            f.second();
+        warn("%s couldn't be loaded: %s", w.name.c_str(), e.what());
+        if (w.failed)
+            w.failed();
     }
 }
 
-static void workSafe(const std::pair<std::function<void()>, std::function<void()>> &f) {
+static void workSafe(const Work &w) {
     __try {
-        work(f);
+        work(w);
     } __except (fault(GetExceptionInformation())) {
     }
 }
 
-void inBackground(std::function<void()> f, std::function<void()> failed) {
+static void workLoop() {
+    Own own;
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    for (;;) {
+        Work w;
+        {
+            std::unique_lock<std::mutex> l(s_wm);
+            s_wc.wait(l, [] { return !s_work.empty(); });
+            w = std::move(s_work.front());
+            s_work.pop_front();
+            s_busy = w.name;
+            s_since = GetTickCount64();
+        }
+        workSafe(w);
+        std::lock_guard<std::mutex> l(s_wm);
+        if (GetTickCount64() - s_since > 3000)
+            say("%s took %llu ms", s_busy.c_str(), GetTickCount64() - s_since);
+        s_since = 0;
+    }
+}
+
+void inBackground(std::function<void()> f, std::function<void()> failed, const std::string &name) {
     static std::once_flag o;
-    std::call_once(o, [] {
-        std::thread([] {
-            Own own;
-            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-            for (;;) {
-                std::pair<std::function<void()>, std::function<void()>> f;
-                {
-                    std::unique_lock<std::mutex> l(s_wm);
-                    s_wc.wait(l, [] { return !s_work.empty(); });
-                    f = std::move(s_work.front());
-                    s_work.pop_front();
-                }
-                workSafe(f);
-            }
-        }).detach();
-    });
+    std::call_once(o, [] { std::thread(workLoop).detach(); });
     {
         std::lock_guard<std::mutex> l(s_wm);
-        s_work.push_back({ std::move(f), std::move(failed) });
+        s_work.push_back({ std::move(f), std::move(failed), name });
     }
     s_wc.notify_one();
 }
@@ -97,12 +119,14 @@ bool gpuStart(ID3D12Device *d) {
     Own own;
     g_inc = d->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     D3D12_DESCRIPTOR_HEAP_DESC h = { D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, CPU_SLOTS };
-    if (FAILED(d->CreateDescriptorHeap(&h, IID_PPV_ARGS(&s_cpu))))
+    if (!works("start: the table for mod files", d->CreateDescriptorHeap(&h, IID_PPV_ARGS(&s_cpu))))
         return false;
     D3D12_COMMAND_QUEUE_DESC q = {};
-    if (FAILED(d->CreateCommandQueue(&q, IID_PPV_ARGS(&s_q))) || FAILED(d->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&s_al))) ||
-        FAILED(d->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, s_al.Get(), 0, IID_PPV_ARGS(&s_list))) || FAILED(s_list->Close()) ||
-        FAILED(d->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&s_f))))
+    if (!works("start: a queue for mod files", d->CreateCommandQueue(&q, IID_PPV_ARGS(&s_q))) ||
+        !works("start: an allocator for mod files", d->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&s_al))) ||
+        !works("start: a list for mod files", d->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, s_al.Get(), 0, IID_PPV_ARGS(&s_list))) ||
+        !works("start: closing the list for mod files", s_list->Close()) ||
+        !works("start: a fence for mod files", d->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&s_f))))
         return false;
     s_ev = CreateEventW(0, 0, 0, 0);
     // empty descriptors for everything a custom shader doesn't get
@@ -138,8 +162,8 @@ bool gpuStart(ID3D12Device *d) {
     D3D12_ROOT_SIGNATURE_DESC rd = { 1, &p, 4, s };
     ComPtr<ID3DBlob> b, e;
     auto ser = (PFN_D3D12_SERIALIZE_ROOT_SIGNATURE)GetProcAddress(GetModuleHandleW(L"d3d12.dll"), "D3D12SerializeRootSignature");
-    if (!ser || FAILED(ser(&rd, D3D_ROOT_SIGNATURE_VERSION_1, &b, &e)) ||
-        FAILED(d->CreateRootSignature(0, b->GetBufferPointer(), b->GetBufferSize(), IID_PPV_ARGS(&g_shaderRoot))))
+    if (!ser || !works("start: writing a root signature", ser(&rd, D3D_ROOT_SIGNATURE_VERSION_1, &b, &e)) ||
+        !works("start: a root signature", d->CreateRootSignature(0, b->GetBufferPointer(), b->GetBufferSize(), IID_PPV_ARGS(&g_shaderRoot))))
         return false;
     d->AddRef();
     g_dev = d;
@@ -149,8 +173,11 @@ bool gpuStart(ID3D12Device *d) {
 static ComPtr<ID3D12Resource> make(const D3D12_RESOURCE_DESC &d, D3D12_HEAP_TYPE t) {
     D3D12_HEAP_PROPERTIES h = { t };
     ComPtr<ID3D12Resource> r;
-    g_dev->CreateCommittedResource(&h, D3D12_HEAP_FLAG_NONE, &d, t == D3D12_HEAP_TYPE_UPLOAD ? D3D12_RESOURCE_STATE_GENERIC_READ : D3D12_RESOURCE_STATE_COMMON,
-                                   0, IID_PPV_ARGS(&r));
+    HRESULT q = g_dev->CreateCommittedResource(
+        &h, D3D12_HEAP_FLAG_NONE, &d, t == D3D12_HEAP_TYPE_UPLOAD ? D3D12_RESOURCE_STATE_GENERIC_READ : D3D12_RESOURCE_STATE_COMMON, 0, IID_PPV_ARGS(&r));
+    if (FAILED(q))
+        warn("no graphics memory for %llu x %u, format %d, %u levels, %u layers (%s)", d.Width, d.Height, d.Format, d.MipLevels, d.DepthOrArraySize,
+             errorText(q).c_str());
     return r;
 }
 
@@ -168,13 +195,17 @@ static D3D12_RESOURCE_DESC bufDesc(u64 n, bool uav = false) {
 }
 
 static bool submit() {
-    if (FAILED(s_list->Close()))
+    if (!works("closing an upload", s_list->Close()))
         return false;
     ID3D12CommandList *l = s_list.Get();
     s_q->ExecuteCommandLists(1, &l);
     s_q->Signal(s_f.Get(), ++s_fv);
     s_f->SetEventOnCompletion(s_fv, s_ev);
-    return WaitForSingleObject(s_ev, 20000) == WAIT_OBJECT_0;
+    if (WaitForSingleObject(s_ev, 20000) == WAIT_OBJECT_0)
+        return true;
+    warn("the graphics card didn't finish an upload in 20 s (%llu of %llu, device %s)", s_f->GetCompletedValue(), s_fv,
+         errorText(g_dev->GetDeviceRemovedReason()).c_str());
+    return false;
 }
 
 static bool begin() {
@@ -494,11 +525,11 @@ void wantResource(Resource *r, std::shared_ptr<Mods> keep) {
         if (r->file.empty() && pic)
             why = "it has no file";
         else if (!r->file.empty() && !readFile(r->file, b))
-            why = "its file can't be read: " + narrow(r->file);
+            why = "its file can't be read (Windows error " + std::to_string(GetLastError()) + "): " + narrow(r->file);
         else
             g = pic && r->format.empty() && !r->stride ? picture(b, why) : buffer(*r, b, why);
         if (!g) {
-            say("[%s] not loaded: %s", r->name.c_str(), why.c_str());
+            warn("[%s] not loaded: %s", r->name.c_str(), why.c_str());
             r->state = 3;
             return;
         }
@@ -508,7 +539,7 @@ void wantResource(Resource *r, std::shared_ptr<Mods> keep) {
         r->state = 2;
         if (g_debug)
             say("[%s] loaded", r->name.c_str());
-    }, [r] { r->state = 3; });
+    }, [r] { r->state = 3; }, "[" + r->name + "]");
 }
 
 // ---- custom shaders (.hlsl), with 3DMigoto's .bin files next to them as a cache ----
@@ -517,21 +548,23 @@ static bool compile(const std::wstring &file, const char *model, const char *mac
     std::wstring bin = file.substr(0, dot) + L"." + widen(model) + L".8000.bin";
     u64 t = fileTime(file);
     if (!t) {
-        say("shader file missing: %s", narrow(file).c_str());
+        warn("shader file missing: %s", narrow(file).c_str());
         return false;
     }
     if (fileTime(bin) == t && readFile(bin, out) && out.size() > 32 && !memcmp(out.data(), "DXBC", 4))
         return true;
     static auto fn = (pD3DCompile)GetProcAddress(systemDll(L"d3dcompiler_47.dll"), "D3DCompile");
     std::vector<BYTE> src;
-    if (!fn || !readFile(file, src))
+    if (!fn || !readFile(file, src)) {
+        warn(fn ? "%s can't be read (Windows error %lu)" : "%s can't be turned into a shader: d3dcompiler_47.dll is missing", narrow(file).c_str(), GetLastError());
         return false;
+    }
     D3D_SHADER_MACRO m[2] = { { macro, "" }, {} };
     ComPtr<ID3DBlob> b, e;
     std::string name = narrow(file);
     HRESULT hr = fn(src.data(), src.size(), name.c_str(), m, D3D_COMPILE_STANDARD_FILE_INCLUDE, "main", model, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &b, &e);
     if (FAILED(hr)) {
-        say("shader error in %s: %.900s", name.c_str(), e ? (char *)e->GetBufferPointer() : "?");
+        warn("shader error in %s: %.900s", name.c_str(), e ? (char *)e->GetBufferPointer() : "?");
         return false;
     }
     out.assign((BYTE *)b->GetBufferPointer(), (BYTE *)b->GetBufferPointer() + b->GetBufferSize());
@@ -560,7 +593,7 @@ void wantShader(Shader *s, std::shared_ptr<Mods> keep) {
                 D3D12_COMPUTE_PIPELINE_STATE_DESC d = {};
                 d.pRootSignature = g_shaderRoot.Get();
                 d.CS = { cs.data(), cs.size() };
-                ok = SUCCEEDED(g_dev->CreateComputePipelineState(&d, IID_PPV_ARGS(&g->compute)));
+                ok = works("a custom compute shader", g_dev->CreateComputePipelineState(&d, IID_PPV_ARGS(&g->compute)));
             }
         }
         if (ok && !s->vs.empty())
@@ -568,13 +601,13 @@ void wantShader(Shader *s, std::shared_ptr<Mods> keep) {
         if (ok && !s->ps.empty())
             ok = compile(s->ps, "ps_5_0", "PIXEL_SHADER", g->ps);
         if (!ok) {
-            say("[%s] can't be used", s->name.c_str());
+            warn("[%s] can't be used", s->name.c_str());
             s->state = 3;
             return;
         }
         s->gpu = g;
         s->state = 2;
-    }, [s] { s->state = 3; });
+    }, [s] { s->state = 3; }, "[" + s->name + "]");
 }
 
 static D3D12_BLEND blendOf(const std::string &w) {
@@ -621,7 +654,7 @@ ID3D12PipelineState *drawPipeline(Shader *s, GpuShader *g, DXGI_FORMAT target) {
     d.NumRenderTargets = 1;
     d.RTVFormats[0] = target;
     d.SampleDesc.Count = 1;
-    if (FAILED(g_dev->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&p))))
-        say("[%s] the graphics card didn't accept its shaders", s->name.c_str());
+    if (HRESULT h = g_dev->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&p)); FAILED(h))   // asked again for every picture
+        warnOnce("shaders" + s->name, "[%s] the graphics card didn't accept its shaders (%s)", s->name.c_str(), errorText(h).c_str());
     return p.Get();
 }

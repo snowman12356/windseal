@@ -24,6 +24,10 @@ public static partial class Drive {
         W(@"Source\notes.txt");
         W(@"Backups\Before new look\old.txt");
         W(@"Backgrounds\1.jpg");
+        W(@"Logs\windseal.log");
+        W(@"Logs\crash 2026-01-02 03.04.05.txt");
+        W(@"Logs\loader 2026-01-02 03.04.05.log");
+        W(@"Logs\my diary.txt");
         W(@"Previews\0a1b2c3d.png");
         W(@"Ini history\Hat\Hat.ini\1.ini");
         W("settings (damaged).json");
@@ -66,7 +70,7 @@ public static partial class Drive {
             string.Join(", ", home));
         T("other people's things beside it stay",
             new[] { "my holiday.jpg", @"Source\my own project\main.cs", @"Source\notes.txt", @"Backups\Before new look\old.txt",
-                @"Backgrounds\1.jpg" }.All(home.Contains));
+                @"Backgrounds\1.jpg", @"Logs\my diary.txt" }.All(home.Contains) && home.Count(x => x.StartsWith("Logs")) == 1);
         T("and what I made stays",
             home.Any(f => f.StartsWith(@"Library\10000001")) && home.Any(f => f.StartsWith("Ini history")) && Backups.List(b.S).Count == 1
                 && Directory.Exists(Path.Combine(b.S.Textures, "0a1b2c98 Cape")));
@@ -88,7 +92,7 @@ public static partial class Drive {
         home = Files(b.Home);
         T("only the stranger's things are left beside it",
             home.SetEquals(new[] { "my holiday.jpg", @"Source\my own project\main.cs", @"Source\notes.txt", @"Backups\Before new look\old.txt",
-                @"Backgrounds\1.jpg" }),
+                @"Backgrounds\1.jpg", @"Logs\my diary.txt" }),
             string.Join(", ", home));
         T("nothing failed", left.Count == 0, string.Join(", ", left));
         b = Used("mods");

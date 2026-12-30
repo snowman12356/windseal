@@ -8,9 +8,16 @@ public static class Shapes {
     public static string Back(string set) => Path.Combine(set, "edited shape.glb");
 
     static string Raw(string set) => Path.Combine(set, "shape");
+    public static string Raw(string set, string id) => Path.Combine(Raw(set), id + ".wwmmesh");
 
     public static List<GameMesh> Load(string set) => !Directory.Exists(Raw(set)) ? new()
         : Directory.GetFiles(Raw(set), "*.wwmmesh").OrderBy(x => x).Select(f => GameMesh.Load(f, Path.GetFileNameWithoutExtension(f))).ToList();
+
+    // without the ones seen from afar: those follow by themselves
+    public static List<GameMesh> Near(string set) {
+        var far = Lods.Far(set);
+        return Load(set).Where(m => !far.Contains(Convert.ToUInt32(m.Id, 16))).ToList();
+    }
 
     public static void Keep(string set, string part, string id) {
         var f = Path.Combine(part, "mesh.wwmmesh");
@@ -20,14 +27,22 @@ public static class Shapes {
         File.Move(f, Path.Combine(Raw(set), id + ".wwmmesh"), true);
     }
 
-    public static int Write(Settings s, string set) {
+    public static int Write(Settings s, string set) => Write(s, set, Near(set), Out(set));
+
+    // the far-away ones in a file of their own, for someone who wants to shape those by hand: sent back under their own ID, that shape is used
+    public static void WriteFar(Settings s, string set) {
+        var near = Near(set).Select(m => m.Id).ToHashSet();
+        Write(s, set, Load(set).Where(m => !near.Contains(m.Id)).ToList(), Path.Combine(set, "far shapes.glb"));
+    }
+
+    static int Write(Settings s, string set, List<GameMesh> meshes, string to) {
         var l = new List<(GameMesh, string, string)>();
-        foreach (var m in Load(set)) {
+        foreach (var m in meshes) {
             var p = Path.Combine(set, m.Id + "_t00.png");
             l.Add((m, s.Label(Convert.ToUInt32(m.Id, 16)), File.Exists(p) ? p : null));
         }
         if (l.Count > 0)
-            GameMesh.ToGlb(Out(set), l);
+            GameMesh.ToGlb(to, l);
         return l.Count;
     }
 
@@ -51,6 +66,8 @@ public static class Shapes {
         try {
             foreach (var (m, e) in c)
                 n.AddRange(m.Build(e, t, "x").notes);
+            foreach (var (m, e) in Lods.Follow(set, c, n))
+                n.AddRange(m.Build(e, t, "x", true).notes);
         } finally { Directory.Delete(t, true); }
         return (c.Count, n);
     }

@@ -66,7 +66,7 @@ public static partial class Drive {
                 await Task.Delay(500);
                 more.Checked = true;
                 await Task.Delay(300);
-                T("Show the full list", hg.Visible && hg.Rows.Count > 0, hg.Rows.Count + " lines");
+                T("All meshes shows the list", hg.Visible && hg.Rows.Count > 0, hg.Rows.Count + " lines");
                 uint first = Id(0);
                 Mark(first);
                 await Task.Delay(300);
@@ -74,7 +74,7 @@ public static partial class Drive {
                 var flash = Get<AntdUI.Checkbox>(f, "flash");
                 flash.Checked = false;
                 await Task.Delay(200);
-                T("Blink what I select, off", Blinking() == 0);
+                T("Show what I select, off", Blinking() == 0);
                 flash.Checked = true;
                 await Task.Delay(200);
                 T("and on", Blinking() == 1);

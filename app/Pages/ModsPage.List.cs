@@ -10,10 +10,13 @@ public sealed partial class ModsPage {
         lastPick = pick;
         showing = true;
         try {
+            sizes = mods.ToDictionary(m => m.Dir, m => Bytes(m.Dir), StringComparer.OrdinalIgnoreCase);
+            versions = mods.ToDictionary(m => m.Dir, Version, StringComparer.OrdinalIgnoreCase);
+            added = mods.ToDictionary(m => m.Dir, m => Directory.GetCreationTime(m.Dir), StringComparer.OrdinalIgnoreCase);
             var view = Sorted(mods.Where(Matches)).ToList();
             mg.Rows.Clear();
             foreach (var m in view) {
-                int i = mg.Rows.Add(m.On ? "On" : "Off", m.Name, m.Group, string.Join("     ", m.Keys), mods.IndexOf(m) + 1, clashes.ContainsKey(m.Dir) ? "!" : "");
+                int i = mg.Rows.Add(m.On ? "On" : "Off", m.Name, m.Group, string.Join("     ", m.Keys), mods.IndexOf(m) + 1, clashes.ContainsKey(m.Dir) ? "!" : "", Words(sizes[m.Dir]), versions[m.Dir], When.Day(s, added[m.Dir]));
                 if (clashes.TryGetValue(m.Dir, out var cl))
                     mg.Rows[i].Cells[5].ToolTipText = "Conflicts with " + string.Join(", ", cl.Select(c => c.Other.Name).Distinct());
                 mg.Rows[i].Tag = m;
@@ -33,6 +36,41 @@ public sealed partial class ModsPage {
     }
 
     bool showing;
+    Dictionary<string, long> sizes = new(StringComparer.OrdinalIgnoreCase);
+
+    Dictionary<string, string> versions = new(StringComparer.OrdinalIgnoreCase);
+
+    // a line of its own in one of the mod's .ini files, such as "; Version 1.2", "version = 1.2" or "global $mod_version = 1.2"
+    static readonly System.Text.RegularExpressions.Regex Stated = new(
+        @"^[ \t]*;*[ \t]*(?:global[ \t]+(?:persist[ \t]+)?)?\$?(?:mod[ _]?)?version(?:[ \t]*[:=][ \t]*|[ \t]+)v?(\d{1,4}(?:\.\d{1,4}){0,3}[a-z]?)[ \t\r]*$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    static string Version(Mod m) {
+        try {
+            foreach (var f in m.Inis.OrderBy(f => f.Count(c => c == '\\')).ThenBy(f => f, StringComparer.OrdinalIgnoreCase))
+                if (new FileInfo(f).Length < 2_000_000 && Stated.Match(File.ReadAllText(f)) is { Success: true } x)
+                    return x.Groups[1].Value;
+        } catch (Exception e) {
+            Log.Error("Couldn't read a mod's version", e);
+        }
+        return "";
+    }
+
+    // when the mod's folder was made on this PC
+    Dictionary<string, DateTime> added = new(StringComparer.OrdinalIgnoreCase);
+
+    // everything in the mod's folder; what can't be read counts as nothing
+    static long Bytes(string dir) {
+        try {
+            return new DirectoryInfo(dir).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }).Sum(f => f.Length);
+        } catch (Exception e) {
+            Log.Error("Couldn't measure a mod", e);
+            return 0;
+        }
+    }
+
+    static string Words(long b) => b >= 1L << 30 ? (b / (double)(1L << 30)).ToString("0.0") + " GB"
+        : b >= 1L << 20 ? (b / (double)(1L << 20)).ToString("0.#") + " MB" : Math.Max(1, (b + 1023) / 1024) + " KB";
 
     readonly TextBox modFind = new() {
         BackColor = Ui.Card, ForeColor = Ui.Fg, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "Name, group or key",
@@ -42,7 +80,7 @@ public sealed partial class ModsPage {
     string lastPick;
     int by = 4;
     bool flipped;   // the column the list is sorted by (4 is the load order), and whether it was clicked again
-    static readonly string[] HeadText = { "On", "Mod", "Group", "Keys in the game", "Load order", "" };
+    static readonly string[] HeadText = { "Active", "Mod", "Group", "Keys in the game", "Load order", "", "Size", "Version", "Installed" };
 
     void SortBy(int column) {
         flipped = column == by && !flipped;
@@ -97,6 +135,9 @@ public sealed partial class ModsPage {
             2 => Text(m => m.Group),
             3 => Text(m => m.Keys.FirstOrDefault() ?? ""),
             5 => First(m => clashes.ContainsKey(m.Dir)),
+            7 => Text(m => versions[m.Dir]),
+            8 => flipped ? l.OrderBy(m => added[m.Dir]) : l.OrderByDescending(m => added[m.Dir]),
+            6 => flipped ? l.OrderBy(m => sizes[m.Dir]) : l.OrderByDescending(m => sizes[m.Dir]),
             _ => flipped ? l.Reverse() : l
         };
     }

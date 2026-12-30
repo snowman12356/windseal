@@ -33,7 +33,8 @@ extern Cpu g_nullBlock;
 bool gpuStart(ID3D12Device *dev);   // once, when the game's device is known
 Cpu cpuSlot();
 void cpuFree(Cpu c);   // room for one descriptor
-void inBackground(std::function<void()> f, std::function<void()> failed = {});   // failed: when f throws
+void inBackground(std::function<void()> f, std::function<void()> failed = {}, const std::string &name = "letting go of old mods");   // failed: when f throws
+std::string busyWith(size_t *queued, u64 *since);   // for the log: what's being loaded, since when (0 = nothing), and how much waits
 void wantResource(Resource *r, std::shared_ptr<Mods> keep);
 void wantShader(Shader *s, std::shared_ptr<Mods> keep);
 ID3D12PipelineState *drawPipeline(Shader *s, GpuShader *g, DXGI_FORMAT target);

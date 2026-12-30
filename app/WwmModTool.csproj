@@ -9,7 +9,7 @@
     <AssemblyName>Windseal</AssemblyName>
     <RootNamespace>WwmTool</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.8.4</Version>
+    <Version>1.14.2</Version>
     <Product>Windseal</Product>
     <Description>Windseal, a mod tool for Where Winds Meet</Description>
     <Authors>snowman12356</Authors>
@@ -19,7 +19,11 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
-    <DebugType>none</DebugType>
+    <!-- line numbers in windseal.log, without the folders of the PC it was built on -->
+    <DebugType>embedded</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=Source,$(USERPROFILE)=Home</PathMap>
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <InvariantGlobalization>true</InvariantGlobalization>
     <NoWarn>CA1416;WFO5001;WFO1000</NoWarn>

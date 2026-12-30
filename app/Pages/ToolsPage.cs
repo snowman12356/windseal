@@ -31,7 +31,6 @@ public sealed class ToolsPage : Page {
     record Place(string Name, string Where, string About, Func<Task> Change, Action Clear = null);
 
     readonly List<(ToolCard card, AntdUI.Button reset)> places = new();
-    ToolCard loaderCard;
 
     public override Control View() {
         const int Across = 3;
@@ -56,7 +55,7 @@ public sealed class ToolsPage : Page {
                 t.Controls.Add(cards[i], i % Across, row);
             }
         }
-        ToolCard Do(string name, string art, string line, Func<Task> act) => new(name, art, line, () => TryAsync(act));
+        ToolCard Do(string name, string art, string line, Func<Task> act) => new(name, art, line, () => TryAsync(act, "Tools: " + name));
         ToolCard Spot(string name, string art) {
             int i = places.Count;
             var c = new ToolCard(name, art, "", () => UsePlace(i, false));
@@ -74,12 +73,13 @@ public sealed class ToolsPage : Page {
             return c;
         }
         Part(new("Mods and pictures"), Do("Check all mods", "check", "Missing files, clashes, typos", CheckAll),
-            Do("New empty mod…", "new", "A blank mod to fill in", NewEmpty), loaderCard = Do("Loader log", "log", "From the last time you played", LoaderLog),
+            Do("New empty mod…", "new", "A blank mod to fill in", NewEmpty), Do("Logs and report…", "log", "If something is wrong", Logs),
             Do("PNG → DDS…", "todds", "Pictures for a mod", ToDds), Do("DDS → PNG…", "topng", "Pictures you can edit", ToPng),
                 Do("When you play…", "play", "ReShade, DLLs, commands", WhenPlaying));
         // in the same order as Places()
         Part(new("Folders and programs", "Click one to change it"), Spot("Mods", "mods"), Spot("Pictures", "pictures"), Spot("Library", "library"),
-            Spot("Backups", "backups"), Spot("Removed mods", "removed"), Spot("Game", "game"), Spot("Paint program", "paint"), Spot("Blender", "blender"));
+            Spot("Backups", "backups"), Spot("Removed mods", "removed"), Spot("Game", "game"), Spot("Paint program", "paint"), Spot("Blender", "blender"),
+            Spot("Logs", "log"));
         t.RowCount++;
         t.RowStyles.Add(new(SizeType.Percent, 100));
         // taller cards when there's room; everything still fits in the smallest window
@@ -134,7 +134,6 @@ public sealed class ToolsPage : Page {
     void LoadFolders() {
         var v = Game.LoaderVersion(s.Win64r);
         loaderCredit.Text = LoaderCredit(v);
-        loaderCard.Line = v == "" ? "From the last time you played" : "Version " + v + ", from your last game";
         var list = Places();
         for (int i = 0; i < list.Count; i++) {
             var (card, reset) = places[i];
@@ -207,6 +206,8 @@ public sealed class ToolsPage : Page {
                 s.Paint == "" ? null : () => s.Paint = ""),
             new("Blender", Shapes.FindBlender(s) ?? "Not found", "", () => Program("Find blender.exe", "blender.exe", f => s.Blender = f),
                 s.Blender == "" ? null : () => s.Blender = ""),
+            new("Logs", s.Logs, "What's there moves along. How many are kept: Logs and report.", () => Own("Where should the logs go?", d => LogFolder.Use(s, d)),
+                s.LogsDir == "" ? null : () => LogFolder.Use(s, "")),
         };
     }
 
@@ -270,11 +271,9 @@ public sealed class ToolsPage : Page {
         Say(sb.Length == 0 ? "No mistakes found" : sb.ToString().Trim());
     }
 
-    Task LoaderLog() {
-        var log = Game.LoaderLog(s.Win64r);
-        if (!File.Exists(log))
-            throw new Exception("There's no loader log yet. It's written when you play with mods.");
-        Shell.Open(log);
+    Task Logs() {
+        using var w = new LogWindow(s);
+        w.ShowDialog(main);
         return Task.CompletedTask;
     }
 

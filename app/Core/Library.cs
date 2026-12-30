@@ -45,7 +45,10 @@ public static class Library {
                 Triangles = e.GetProperty("triangles").GetInt32(), Pictures = e.GetProperty("pictures").GetInt32(),
                 Added = e.GetProperty("added").GetDateTime()
             };
-        } catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return null; }
+        } catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException) {
+            Log.Once("Left out of the Library, " + Path.GetFileName(d), e);
+            return null;
+        }
     }
 
     public static bool Room(Settings s) {

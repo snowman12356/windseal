@@ -26,15 +26,18 @@ public class InkWindow : Form {
     protected int U(int n) => LogicalToDeviceUnits(n);
 }
 
-// A window in our own gold frame instead of the Windows one, with the seal and a heading; sizes are scaled by hand
+// A window in our own gold frame instead of the Windows one, with a heading and, for Set up and Uninstall, the seal; sizes are scaled by hand
 public class FramedWindow : InkWindow {
     [DllImport("user32")] static extern bool ReleaseCapture();
     [DllImport("user32")] static extern nint SendMessage(nint h, int m, nint w, nint l);
     protected readonly int wide, inner, left;
     protected readonly Label title;
     readonly int rule;
+    readonly bool stamped;
+    // without the seal everything sits this much higher
+    protected int Up => stamped ? 0 : U(62);
 
-    protected FramedWindow(string name, string heading, int width) : base(name, sized: false) {
+    protected FramedWindow(string name, string heading, int width, bool seal = true) : base(name, sized: false) {
         FormBorderStyle = FormBorderStyle.None;
         AutoScaleMode = AutoScaleMode.None;
         DoubleBuffered = true;
@@ -42,8 +45,9 @@ public class FramedWindow : InkWindow {
         wide = U(width);
         left = U(38);
         inner = wide - left * 2;
-        rule = U(144);
-        title = Centred(TitleFont.At(21f), Ui.Hot, U(86), U(44));
+        stamped = seal;
+        rule = U(144) - Up;
+        title = Centred(TitleFont.At(21f), Ui.Hot, U(86) - Up, U(44));
         title.Text = heading;
         MouseDown += Grab;
     }
@@ -88,6 +92,7 @@ public class FramedWindow : InkWindow {
     protected override void OnPaintBackground(PaintEventArgs e) {
         float k = DeviceDpi / 96f;
         AskWindow.Paper(e.Graphics, ClientRectangle, k, Ui.Hot, rule);
-        AskWindow.Seal(e.Graphics, k, Width / 2f, U(54), "风");
+        if (stamped)
+            AskWindow.Seal(e.Graphics, k, Width / 2f, U(54), "风");
     }
 }

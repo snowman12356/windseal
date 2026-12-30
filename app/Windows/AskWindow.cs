@@ -45,11 +45,12 @@ public class AskWindow : Form {
             y += h + U(below);
             return l;
         }
+        // only a risk is stamped with a seal; a plain question stays short
         if (risk) {
             seal = y + U(26);
-            y += U(66);
+            y += U(62);
         }
-        Words(title, new Font(Ui.Serif, 17f), risk ? Ui.Bad : Ui.Hot, 26);
+        Words(title, TitleFont.At(19f), risk ? Ui.Bad : Ui.Hot, 26);
         line = y - U(14);
         for (int i = 0; i < (warn?.Length ?? 0); i++)
             Words(warn[i], new Font("Segoe UI", i == 0 ? 12f : 10f), i == 0 ? Ui.Fg : Ui.Dim, 14);
@@ -74,18 +75,18 @@ public class AskWindow : Form {
                 : new(U(10), (h - t.PreferredSize.Height) / 2, inner - U(20) - room, t.PreferredSize.Height);
             field.Controls.Add(t);
             if (file)
-                field.Controls.Add(Finder((TextBox)t, label, pick[0], dlls, new(inner - U(76), U(5), U(70), U(28))));
+                field.Controls.Add(Finder((TextBox)t, label, pick[0], dlls, new(inner - U(76), (h - U(28)) / 2, U(70), U(28))));
             Controls.Add(field);
             boxes.Add(t);
             y += h + U(18);
         }
-        var yes = Ui.Btn(ok, null, true);
+        var yes = Ui.InkBtn(ok, null, true);
         yes.Click += (_, _) => DialogResult = DialogResult.OK;
         var no = Ui.Btn(cancel ?? "", (_, _) => DialogResult = DialogResult.Cancel);
         foreach (var b in cancel == null ? new[] { yes } : new[] { yes, no }) {
             b.AutoSizeMode = AntdUI.TAutoSize.None;
             b.Margin = new(0);
-            b.Size = new(Math.Max(U(120), TextRenderer.MeasureText(b.Text, b.Font).Width + U(36)), U(40));
+            b.Size = new(Math.Max(U(b == yes ? 170 : 130), TextRenderer.MeasureText(b.Text, b.Font).Width + U(56)), U(44));
             Controls.Add(b);
         }
         y += U(4);
@@ -121,6 +122,7 @@ public class AskWindow : Form {
         b.Font = new Font("Segoe UI Semibold", 9f);
         b.Margin = b.Padding = new(0);
         b.Bounds = at;
+        b.Radius = U(14);
         b.Cursor = Cursors.Hand;
         b.AccessibleName = "Pick: " + label;
         return b;
@@ -202,7 +204,23 @@ public class AskWindow : Form {
     }
 
     // Windows draws a white edge and button on a drop-down; this paints them dark with a gold arrow
-    sealed class InkCombo : ComboBox {
+    internal sealed class InkCombo : ComboBox {
+        public InkCombo() {
+            DrawMode = DrawMode.OwnerDrawFixed;
+            BackColor = Ui.Bg;
+            ForeColor = Ui.Fg;
+        }
+
+        // a dim gold bar on the one that's picked, in place of Windows' blue
+        protected override void OnDrawItem(DrawItemEventArgs e) {
+            bool on = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
+            using var fill = new SolidBrush(on ? Color.FromArgb(70, 56, 34) : BackColor);
+            e.Graphics.FillRectangle(fill, e.Bounds);
+            if (e.Index >= 0)
+                TextRenderer.DrawText(e.Graphics, GetItemText(Items[e.Index]), Font, e.Bounds, ForeColor,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        }
+
         protected override void WndProc(ref Message m) {
             base.WndProc(ref m);
             bool print = m.Msg is 0x317 or 0x318;

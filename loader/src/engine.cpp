@@ -3,6 +3,7 @@
 // The game keeps every texture in one table of about 835,000 entries. A mod's draw needs a changed copy of a small part
 // of it, and a list can only use one table at a time, so the game's table is made a little bigger and the copies go in
 // the extra room at its end. Such a table can't be read back, so a second one in normal memory gets the same writes.
+#include "stream.h"
 #include "engine.h"
 #include "../minhook/include/MinHook.h"
 #include <algorithm>
@@ -45,7 +46,10 @@ enum {
     L_SetGraphicsSRV = 40,
     L_IASetIndexBuffer = 43,
     L_IASetVertexBuffers = 44,
-    L_ExecuteIndirect = 59
+    L_ExecuteIndirect = 59,
+    L_ExecuteBundle = 27,
+    L_DispatchMesh = 79,
+    L_COUNT = 80
 };
 
 typedef ID3D12Device Dev;
@@ -104,6 +108,8 @@ HL(void, SetRootCbv, L_SetGraphicsCBV, List *, UINT, D3D12_GPU_VIRTUAL_ADDRESS)
 HL(void, SetRootSrv, L_SetGraphicsSRV, List *, UINT, D3D12_GPU_VIRTUAL_ADDRESS)
 HL(void, SetIb, L_IASetIndexBuffer, List *, const D3D12_INDEX_BUFFER_VIEW *)
 HL(void, SetVb, L_IASetVertexBuffers, List *, UINT, UINT, const D3D12_VERTEX_BUFFER_VIEW *)
+HL(void, Bundle, L_ExecuteBundle, List *, List *)
+HL(void, Mesh, L_DispatchMesh, List *, UINT, UINT, UINT)
 HL(void, Indirect, L_ExecuteIndirect, List *, ID3D12CommandSignature *, UINT, ID3D12Resource *, UINT64, ID3D12Resource *, UINT64)
 H(HRESULT, Present, IDXGISwapChain *, UINT, UINT)
 H(HRESULT, Present1, IDXGISwapChain *, UINT, UINT, const DXGI_PRESENT_PARAMETERS *)
@@ -131,6 +137,28 @@ struct Wr {
 
     ~Wr() { ReleaseSRWLockExclusive(&k.l); }
 };
+
+// ---- for the log ----
+static const char IDLE[] = "idle";
+static u64 micros();
+
+static struct {   // see health.inl
+    std::atomic<u64> pictures, skipped, since, last, gap, own, ownMost, modsAt;
+    std::atomic<bool> device, chain, up;
+    std::atomic<const char *> stage{ IDLE }, finding{ IDLE };   // what the loader is doing for the picture, and for Windseal
+} g_beat;
+
+struct Stage {
+    std::atomic<const char *> &a;
+    const char *was;
+
+    Stage(std::atomic<const char *> &x, const char *now) : a(x), was(x.exchange(now)) {}
+
+    ~Stage() { a = was; }
+};
+
+enum { T_DRAWS, T_NOPIPE, T_NOID, T_MOD, T_DROPPED, T_COUNT };
+static std::atomic<u64> g_tally[T_COUNT];   // each list counts for itself and adds it here when it's closed, so threads don't wait for each other
 
 // ---- frames: what the graphics card has finished ----
 static std::atomic<u64> g_now{ 1 };
@@ -402,6 +430,11 @@ struct Seg {
     UINT crc;
 };
 
+struct ReadId {   // a mesh whose ID comes from reading it back from the graphics card
+    UINT size, step, id;
+    u64 turn;
+};
+
 struct Buf {
     ID3D12Resource *res;
     u64 va, width;
@@ -409,6 +442,7 @@ struct Buf {
     BYTE *map;
     std::map<u64, Seg> segs;
     std::unordered_map<u64, UINT> ids;
+    std::map<u64, ReadId> read;
 };
 
 static Lock g_bl;
@@ -495,6 +529,8 @@ static void copied(ID3D12Resource *dst, u64 at, ID3D12Resource *src, u64 from, u
     if (p)
         b->segs[at] = { n, c };
     b->ids.clear();
+    for (auto k = b->read.begin(); k != b->read.end() && k->first < at + n;)
+        k = k->first + k->second.size > at ? b->read.erase(k) : std::next(k);
 }
 
 // 3DMigoto's mesh ID: the bytes from here to the end of the buffer, then the description DirectX 11 would have had
@@ -535,6 +571,8 @@ static UINT meshId(u64 va, UINT size, DXGI_FORMAT f) {
         UINT d[6] = { (UINT)n, 1, 2, 0, 0, step };
         id = crc32c(end == b->width ? c : oneCrc, d, sizeof d);
     }   // a mesh inside a shared buffer: only its own part
+    else if (auto k = b->read.find(off); k != b->read.end() && k->second.size == size && k->second.step == step)
+        id = k->second.id;
     b->ids[off << 2 | step >> 1] = id;
     return id;
 }
@@ -631,10 +669,25 @@ struct Elem {
     UINT idx, fmt, slot, off, rate;
 };
 
+struct Look {   // all of a pipeline but its shaders and what comes in, to make one like it in a plain colour
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
+    ComPtr<ID3D12RootSignature> root;
+};
+
+static const int COLOURS = 6;   // yellow, pink, green, orange, blue, purple: tint_shaders.h
+
+struct Tint {
+    std::atomic<int> state{ 0 };   // 1 being made, 2 there, 3 can't be
+    ComPtr<ID3D12PipelineState> pso;
+};
+
 struct Pipe {
+    std::unique_ptr<Look> look;
+    Tint tint[2][COLOURS];   // [with the mod's vertex shader][which colour]
     std::vector<Elem> in;
     std::vector<UINT> psReads;
     u64 vs = 0, ps = 0;
+    bool bones = false;
     const Fix *fix = nullptr;
     std::vector<UINT> needs;
     std::unique_ptr<Kept> kept;
@@ -644,6 +697,8 @@ struct Pipe {
 
 static Lock g_pl;
 static std::unordered_map<ID3D12PipelineState *, Pipe *> g_pipes;
+static std::atomic<UINT> g_made[4];   // how many pipelines were seen being made: described whole, as a stream, and both of those from the game's cache
+static std::unordered_map<ID3D12PipelineState *, std::string> g_lost;   // pipelines whose draws can't be followed, and why. Under g_pl
 static std::unordered_map<u64, Fix> g_fixes;
 
 static std::vector<UINT> reads(const void *p, size_t n) {   // which t numbers a DXIL shader reads, from its PSV0 part
@@ -718,8 +773,10 @@ static void loadFixes() {
     say("%zu replacement vertex shaders", g_fixes.size());
 }
 
+#include "tint.inl"
+
 static void notePipe(void **pp, const D3D12_SHADER_BYTECODE &vs, const D3D12_SHADER_BYTECODE &ps, const D3D12_INPUT_LAYOUT_DESC &il,
-                     const std::function<void(Kept &)> &keep) {
+                     const std::function<void(Kept &)> &keep, bool whole = true, const D3D12_GRAPHICS_PIPELINE_STATE_DESC *desc = nullptr) {
     if (!pp || !*pp || t_own)
         return;
     ComPtr<ID3D12PipelineState> s;
@@ -742,9 +799,10 @@ static void notePipe(void **pp, const D3D12_SHADER_BYTECODE &vs, const D3D12_SHA
         x.off = q.AlignedByteOffset;
         x.rate = q.InstanceDataStepRate;
         p->in.push_back(x);
+        p->bones |= !_stricmp(x.sem, "BLENDWEIGHT");
     }
     auto f = g_fixes.find(p->vs);
-    if (f != g_fixes.end()) {
+    if (whole && f != g_fixes.end()) {
         p->fix = &f->second;
         auto was = reads(vs.pShaderBytecode, vs.BytecodeLength);
         for (UINT t : f->second.reads)
@@ -753,7 +811,10 @@ static void notePipe(void **pp, const D3D12_SHADER_BYTECODE &vs, const D3D12_SHA
         p->kept = std::make_unique<Kept>();
         keep(*p->kept);
     }
+    if (desc)
+        keepLook(p, *desc);
     Wr w(g_pl);
+    g_lost.erase(s.Get());
     g_pipes[s.Get()] = p;   // an old one stays: a list may still point at it, and they are small
 }
 
@@ -779,63 +840,22 @@ static void keepDesc(Kept &k, const D3D12_GRAPHICS_PIPELINE_STATE_DESC &d) {
     k.d.CachedPSO = {};
 }
 
-struct Part {
-    UINT type;
-    size_t at;
-};
-
-static const struct {
-    UINT size, align;
-} PART[] = { { 8, 8 },
-             { 16, 8 },
-             { 16, 8 },
-             { 16, 8 },
-             { 16, 8 },
-             { 16, 8 },
-             { 16, 8 },
-             { sizeof(D3D12_STREAM_OUTPUT_DESC), 8 },
-             { sizeof(D3D12_BLEND_DESC), 4 },
-             { 4, 4 },
-             { sizeof(D3D12_RASTERIZER_DESC), 4 },
-             { sizeof(D3D12_DEPTH_STENCIL_DESC), 4 },
-             { 16, 8 },
-             { 4, 4 },
-             { 4, 4 },
-             { sizeof(D3D12_RT_FORMAT_ARRAY), 4 },
-             { 4, 4 },
-             { 8, 4 },
-             { 4, 4 },
-             { 16, 8 },
-             { 4, 4 },
-             { sizeof(D3D12_DEPTH_STENCIL_DESC1), 4 },
-             { sizeof(D3D12_VIEW_INSTANCING_DESC), 8 },
-             { 0, 0 },
-             { 16, 8 },
-             { 16, 8 },
-             { sizeof(D3D12_DEPTH_STENCIL_DESC2), 4 },
-             { sizeof(D3D12_RASTERIZER_DESC1), 4 },
-             { sizeof(D3D12_RASTERIZER_DESC2), 4 } };
-
-static std::vector<Part> parts(const void *p, size_t n) {
-    std::vector<Part> r;
-    auto *b = (const BYTE *)p;
-    for (size_t at = 0; at + 4 <= n;) {
-        UINT t = *(const UINT *)(b + at);
-        if (t >= _countof(PART) || !PART[t].size)
-            return {};
-        size_t q = (at + 4 + PART[t].align - 1) & ~(size_t)(PART[t].align - 1);
-        if (q + PART[t].size > n)
-            return {};
-        r.push_back({ t, q });
-        at = (q + PART[t].size + 7) & ~(size_t)7;
-    }
-    return r;
+static void lose(void **pp, const std::string &why) {   // also when an older pipeline had the same address: its shaders aren't in use there any more
+    ComPtr<ID3D12PipelineState> s;
+    if (!pp || !*pp || FAILED(((IUnknown *)*pp)->QueryInterface(IID_PPV_ARGS(&s))))
+        return;
+    warnOnce("lost" + why, "a pipeline that can't be followed: %s", why.c_str());
+    Wr w(g_pl);
+    g_pipes.erase(s.Get());
+    g_lost[s.Get()] = why;
 }
 
 static void noteStream(void **pp, const D3D12_PIPELINE_STATE_STREAM_DESC *d) {
     if (!d || !d->pPipelineStateSubobjectStream || t_own)
         return;
-    auto ps = parts(d->pPipelineStateSubobjectStream, d->SizeInBytes);
+    UINT odd = ~0u;
+    auto ps = parts(d->pPipelineStateSubobjectStream, d->SizeInBytes, &odd);
+    bool compute = false, mesh = false;
     auto *b = (const BYTE *)d->pPipelineStateSubobjectStream;
     D3D12_SHADER_BYTECODE v{}, p{};
     D3D12_INPUT_LAYOUT_DESC il{};
@@ -846,9 +866,17 @@ static void noteStream(void **pp, const D3D12_PIPELINE_STATE_STREAM_DESC *d) {
             v = *(const D3D12_SHADER_BYTECODE *)(b + x.at);
         if (x.type == 2)
             p = *(const D3D12_SHADER_BYTECODE *)(b + x.at);
+        compute |= x.type == 6;
+        mesh |= x.type == 25;
     }
-    if (!v.pShaderBytecode)
+    if (odd != ~0u)
+        sayOnce("odd" + std::to_string(odd), "a pipeline has a part of kind %u, which isn't known; read up to there: %zu parts, %s vertex shader", odd, ps.size(),
+                v.pShaderBytecode ? "with its" : "no");
+    if (!v.pShaderBytecode) {
+        if (!compute)
+            lose(pp, mesh ? "drawn with a mesh shader" : odd != ~0u ? "it has a part of kind " + std::to_string(odd) : ps.empty() ? "it couldn't be read" : "no vertex shader in it");
         return;
+    }
     notePipe(pp, v, p, il, [&](Kept &k) {
         k.stream.assign(b, b + d->SizeInBytes);
         for (auto &x : ps) {
@@ -866,7 +894,7 @@ static void noteStream(void **pp, const D3D12_PIPELINE_STATE_STREAM_DESC *d) {
             if (x.type == 22)
                 memset(q, 0, PART[22].size);
         }
-    });
+    }, odd == ~0u);
 }
 
 static void makeFixed(Pipe *p) {   // the game's pipeline with the mod's vertex shader
@@ -887,7 +915,7 @@ static void makeFixed(Pipe *p) {   // the game's pipeline with the mod's vertex 
             hr = d2->CreatePipelineState(&sd, IID_PPV_ARGS(&p->made));
     }
     if (FAILED(hr))
-        say("replacement shader for vs %016llx not accepted (%08lx)", p->vs, hr);
+        warn("replacement shader for vs %016llx not accepted (%s)", p->vs, errorText(hr).c_str());
     p->kept.reset();
     p->state = SUCCEEDED(hr) ? 2 : 3;
 }
@@ -927,10 +955,14 @@ struct St {
     };
 
     std::vector<ArgCopy> argCopies;
-    void *fn[60] = {}, *kept[60] = {};   // the list's own functions: in use now, and as last seen
+    UINT n[T_COUNT] = {};
+    void *fn[L_COUNT] = {}, *kept[L_COUNT] = {};   // the list's own functions: in use now, and as last seen
 
     void clear() {
-        void *a[60], *b[60];
+        void *a[L_COUNT], *b[L_COUNT];
+        for (int i = 0; i < T_COUNT; i++)
+            if (n[i])
+                g_tally[i] += n[i];
         memcpy(a, fn, sizeof a);
         memcpy(b, kept, sizeof b);
         *this = St();
@@ -1016,7 +1048,7 @@ static bool ready(Section *s) {   // the game's own mesh is drawn until every fi
     };
     look(s, 0);
     if (bad)
-        say("%s stays off: part of its mesh didn't load", s->name.c_str());
+        warn("%s stays off: part of its mesh didn't load", s->name.c_str());
     else
         say("%s is ready", s->name.c_str());
     s->ready = bad ? 3 : 2;
@@ -1065,6 +1097,7 @@ struct Run {
     St *s = nullptr;
     const Caller *c = nullptr;
     bool skip = false, bindsChanged = false, psoSet = false;
+    int tint = 0;   // a colour, counted from 1: what's drawn is drawn once more in that colour
     std::vector<Bind> binds;
     std::shared_ptr<GpuRes> ib, vb[8];
     UINT vbSet = 0;
@@ -1077,7 +1110,7 @@ struct Run {
     bool table(const ShaderBinds &b, Gpu *g) {
         Cpu c0;
         if (!g_mine.take(T_ALL, &c0, g)) {
-            sayOnce("mine", "too many custom shaders in flight");
+            warnOnce("mine", "too many custom shaders in flight");
             return false;
         }
         auto at = [&](UINT i) {
@@ -1096,7 +1129,7 @@ struct Run {
                 Rd r(g_bl);
                 Buf *f = bufAt(va);
                 if (!f) {
-                    sayOnce("cbv", "a shader's constants are in a buffer that wasn't seen being made");
+                    warnOnce("cbv", "a shader's constants are in a buffer that wasn't seen being made");
                     return false;
                 }
                 D3D12_CONSTANT_BUFFER_VIEW_DESC d = { va, (UINT)(std::min<u64>(65536, f->va + f->width - va) & ~255ull) };
@@ -1317,20 +1350,29 @@ struct Run {
                 psoSet = all;
             }
         }
+        same(k);
+        drawn++;
+        if (tint && p && p->ps && tintState(p, psoSet, tint - 1) == 2) {
+            o_SetPso(l, p->tint[psoSet][tint - 1].pso.Get());
+            same(k);
+            o_SetPso(l, psoSet ? p->made.Get() : s->pso);
+        }
+    }
+
+    void same(const Caller &k) {
         if (k.k == Caller::Indexed)
             o_DrawIx(l, k.count, k.inst, k.first, k.base, k.inst0);
         else if (k.k == Caller::Plain)
             o_Draw(l, k.count, k.inst, k.first, k.inst0);
         else
             o_Indirect(l, k.sig, k.max, k.args, k.argOff, k.counts, k.countOff);
-        drawn++;
     }
 
     bool tables() {
         bindsChanged = false;
         Root *r = s->root;
         if (!r) {
-            sayOnce("noroot", "a mesh is drawn with a root signature that wasn't seen being made");
+            warnOnce("noroot", "a mesh is drawn with a root signature that wasn't seen being made");
             return binds.empty();
         }
         u64 want = 0;
@@ -1360,14 +1402,14 @@ struct Run {
             u64 h = s->arg[p];
             UINT n = r->size[p];
             if (!g || h < g->gpu || h >= g->gend) {
-                sayOnce("nobig", "a mesh is drawn from a texture table that wasn't seen being made");
+                warnOnce("nobig", "a mesh is drawn from a texture table that wasn't seen being made");
                 return false;
             }
             n = (UINT)std::min<u64>(n, (g->gend - h) / g->inc);
             Cpu to;
             Gpu tg;
             if (!g->ring.take(n, &to, &tg)) {
-                sayOnce("full", "no room for more changed texture tables");
+                warnOnce("full", "no room for more changed texture tables: this wants %u places of %u", n, g->ring.count);
                 return false;
             }
             const auto T = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
@@ -1410,12 +1452,7 @@ static void barrier(List *l, ID3D12Resource *r, D3D12_RESOURCE_STATES a, D3D12_R
 
 #include "hunt.inl"
 
-static bool draw(List *l, const Caller &c) {   // true = the game's draw is taken care of
-    St &s = stOf(l);
-    if (!s.pipe)
-        return false;
-    if (hunting() && hunt(s, c))
-        return true;
+static bool drawMods(List *l, St &s, const Caller &c, int tint) {
     Rd k(g_ml);
     Mods *m = g_mods.get();
     if (!m)
@@ -1432,15 +1469,13 @@ static bool draw(List *l, const Caller &c) {   // true = the game's draw is take
         }
     }
     if (!m->byMesh.empty() && c.k != Caller::Plain && s.hasIb) {
-        if (!s.idKnown) {
-            s.id = meshId(s.ib.BufferLocation, s.ib.SizeInBytes, s.ib.Format);
-            s.idKnown = true;
-        }
+        know(s);
         if (s.id) {
             auto i = m->byMesh.find(s.id);
             if (i != m->byMesh.end())
                 by[2] = &i->second;
-        }
+        } else
+            s.n[T_NOID]++;
     }
     if (g_debug) {
         char q[24];
@@ -1454,12 +1489,14 @@ static bool draw(List *l, const Caller &c) {   // true = the game's draw is take
     static std::mutex one;
     std::lock_guard<std::mutex> turn(one);
     Own own;
+    Doing now("drawing with a mod", "mesh", s.id);
     Run r;
     std::vector<Section *> ran;
     r.l = l;
     r.s = &s;
     r.c = &c;
     r.jobs = &s.jobs;
+    r.tint = tint;
     bool any = false;
     for (auto *v : by)
         if (v)
@@ -1479,11 +1516,12 @@ static bool draw(List *l, const Caller &c) {   // true = the game's draw is take
                     int z = 0;
                     if (s.pipe->state.compare_exchange_strong(z, 1)) {
                         Pipe *p = s.pipe;
-                        inBackground([p] { makeFixed(p); }, [p] { p->state = 3; });
+                        inBackground([p] { makeFixed(p); }, [p] { p->state = 3; }, "a replacement vertex shader");
                     }
                     if (s.pipe->state < 2)
                         continue;
                 }
+                Doing part("section", x->name.c_str());
                 r.exec(x->cmds, 0);
                 if (!x->post.empty())
                     ran.push_back(x);
@@ -1497,6 +1535,8 @@ static bool draw(List *l, const Caller &c) {   // true = the game's draw is take
     for (Section *x : ran)
         r.exec(x->post, 0);
     r.back();
+    s.n[T_MOD] += r.drawn;
+    s.n[T_DROPPED] += r.dropped;
     if (s.id && by[2]) {
         char q[24];
         sprintf_s(q, "dr%08x%d", s.id, r.drawn > 0);
@@ -1505,6 +1545,34 @@ static bool draw(List *l, const Caller &c) {   // true = the game's draw is take
     }
     if (skip && !r.drawn && r.dropped)
         return false;   // better the game's mesh than none
+    return true;
+}
+
+static bool draw(List *l, const Caller &c) {   // true = the game's draw is taken care of
+    St &s = stOf(l);
+    s.n[T_DRAWS]++;
+    if (!s.pipe) {
+        s.n[T_NOPIPE]++;
+        if (askingWho())
+            noteBlind(s, c.k == Caller::Indirect ? "indirect" : c.k == Caller::Indexed ? "indexed" : "plain", c.k == Caller::Indirect ? 0 : c.count);
+        return false;
+    }
+    int tint = 0;
+    if (hunting() && hunt(s, c, tint))   // first, so that Windseal still lists what's hidden
+        return true;
+    if (isHidden(s, c))
+        return true;
+    if (!tint)
+        return drawMods(l, s, c, 0);
+    if (drawMods(l, s, c, tint))
+        return true;
+    Own own;   // no mod has a part in it: the game's own draw, and the colour
+    Run r;
+    r.l = l;
+    r.s = &s;
+    r.c = &c;
+    r.tint = tint;
+    r.go(c);
     return true;
 }
 
@@ -1531,6 +1599,7 @@ static void undoSafe(List *l) {
     __try {
         undo(l);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
+        warn("the game's own state couldn't be put back after that (%08lx): this picture may look wrong", GetExceptionCode());
     }
 }
 
@@ -1570,29 +1639,37 @@ static void runJobs(List *l, std::vector<Job> &jobs) {
 
 static HRESULT STDMETHODCALLTYPE h_CreateGPS(Dev *d, const D3D12_GRAPHICS_PIPELINE_STATE_DESC *p, REFIID i, void **o) {
     HRESULT h = o_CreateGPS(d, p, i, o);
-    if (SUCCEEDED(h) && p && !PASS)
-        notePipe(o, p->VS, p->PS, p->InputLayout, [&](Kept &k) { keepDesc(k, *p); });
+    if (SUCCEEDED(h) && p && !PASS) {
+        g_made[0]++;
+        notePipe(o, p->VS, p->PS, p->InputLayout, [&](Kept &k) { keepDesc(k, *p); }, true, p);
+    }
     return h;
 }
 
 static HRESULT STDMETHODCALLTYPE h_CreatePS(Dev *d, const D3D12_PIPELINE_STATE_STREAM_DESC *p, REFIID i, void **o) {
     HRESULT h = o_CreatePS(d, p, i, o);
-    if (SUCCEEDED(h) && !PASS)
+    if (SUCCEEDED(h) && !PASS) {
+        g_made[1]++;
         noteStream(o, p);
+    }
     return h;
 }
 
 static HRESULT STDMETHODCALLTYPE h_LibLoadG(void *l, LPCWSTR n, const D3D12_GRAPHICS_PIPELINE_STATE_DESC *p, REFIID i, void **o) {
     HRESULT h = o_LibLoadG(l, n, p, i, o);
-    if (SUCCEEDED(h) && p && !PASS)
-        notePipe(o, p->VS, p->PS, p->InputLayout, [&](Kept &k) { keepDesc(k, *p); });
+    if (SUCCEEDED(h) && p && !PASS) {
+        g_made[2]++;
+        notePipe(o, p->VS, p->PS, p->InputLayout, [&](Kept &k) { keepDesc(k, *p); }, true, p);
+    }
     return h;
 }
 
 static HRESULT STDMETHODCALLTYPE h_LibLoadS(void *l, LPCWSTR n, const D3D12_PIPELINE_STATE_STREAM_DESC *p, REFIID i, void **o) {
     HRESULT h = o_LibLoadS(l, n, p, i, o);
-    if (SUCCEEDED(h) && !PASS)
+    if (SUCCEEDED(h) && !PASS) {
+        g_made[3]++;
         noteStream(o, p);
+    }
     return h;
 }
 
@@ -1606,7 +1683,11 @@ static HRESULT STDMETHODCALLTYPE h_CreateLib(Dev *d, const void *b, SIZE_T n, RE
                 void **v = *(void ***)l.Get();
                 hookAt(v[9], (void *)h_LibLoadG, (void **)&o_LibLoadG, "LoadGraphicsPipeline");
                 hookAt(v[13], (void *)h_LibLoadS, (void **)&o_LibLoadS, "LoadPipeline");
-            }
+                // on right now: the game takes most of its pipelines from here, and one that's missed can't be drawn, listed or changed later
+                if (applyHooks("the game's cache of pipelines"))
+                    say("following the game's cache of pipelines");
+            } else
+                warn("the game's cache of pipelines can't be followed: mods miss what's drawn with those");
         });
     return h;
 }
@@ -1628,7 +1709,7 @@ static HRESULT STDMETHODCALLTYPE h_CreateHeap(Dev *d, const D3D12_DESCRIPTOR_HEA
     if (extra < LEAST) {
         D3D12_FEATURE_DATA_D3D12_OPTIONS q = {};
         if (FAILED(d->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &q, sizeof q)) || q.ResourceBindingTier < D3D12_RESOURCE_BINDING_TIER_3) {
-            say("texture table of %u entries: no room for mods, so their pictures can't be used", p->NumDescriptors);
+            warn("texture table of %u entries: no room for mods, so their pictures can't be used", p->NumDescriptors);
             return plain();
         }
         extra = EXTRA;
@@ -1637,7 +1718,8 @@ static HRESULT STDMETHODCALLTYPE h_CreateHeap(Dev *d, const D3D12_DESCRIPTOR_HEA
     e.NumDescriptors += extra;
     HRESULT h = o_CreateHeap(d, &e, i, o);
     if (FAILED(h) || !*o) {
-        say("texture table of %u entries: the graphics card doesn't take %u more, so pictures of mods can't be used (%08lx)", p->NumDescriptors, extra, h);
+        warn("texture table of %u entries: the graphics card doesn't take %u more, so pictures of mods can't be used (%s)", p->NumDescriptors, extra,
+             errorText(h).c_str());
         return plain();
     }
     auto *heap = (ID3D12DescriptorHeap *)*o;
@@ -1650,8 +1732,7 @@ static HRESULT STDMETHODCALLTYPE h_CreateHeap(Dev *d, const D3D12_DESCRIPTOR_HEA
     b->gpu = heap->GetGPUDescriptorHandleForHeapStart().ptr;
     b->gend = b->gpu + (u64)b->count * inc;
     D3D12_DESCRIPTOR_HEAP_DESC t = { p->Type, p->NumDescriptors, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, p->NodeMask };
-    if (FAILED(o_CreateHeap(d, &t, IID_PPV_ARGS(&b->twin)))) {
-        say("no memory to follow a texture table");
+    if (!works("following a texture table", o_CreateHeap(d, &t, IID_PPV_ARGS(&b->twin)))) {
         delete b;
         noteHeap(heap, p->NumDescriptors, inc, nullptr);
         return h;
@@ -1673,7 +1754,9 @@ static HRESULT STDMETHODCALLTYPE h_CreateHeap(Dev *d, const D3D12_DESCRIPTOR_HEA
             break;
         n += q != &g_noBig;
     }
-    say("texture table of %u entries, %u more added for mods (%d in use)%s", b->count, extra, n, at < 0 ? " - too many, this one isn't followed" : "");
+    say("texture table of %u entries, %u more added for mods (%d in use)", b->count, extra, n);
+    if (at < 0)
+        warn("too many texture tables: that one isn't followed, so mods can't change pictures drawn from it");
     return h;
 }
 
@@ -1796,11 +1879,11 @@ static void setPso(St &s, ID3D12PipelineState *p) {
 
 static struct {
     void *shared, *mine;
-} g_fn[60];
+} g_fn[L_COUNT];
 
 static void ownTable(List *l, St &s) {   // after a reset: get into the list's own table, if it has one
     void **v = *(void ***)l;
-    for (int i = 0; i < 60; i++)
+    for (int i = 0; i < L_COUNT; i++)
         if (g_fn[i].mine) {
             if (v[i] == g_fn[i].shared)
                 s.fn[i] = nullptr;
@@ -1808,7 +1891,7 @@ static void ownTable(List *l, St &s) {   // after a reset: get into the list's o
                 if (v[i] != g_fn[i].mine) {
                     MEMORY_BASIC_INFORMATION m;
                     if (!VirtualQuery(v + i, &m, sizeof m) || !(m.Protect & (PAGE_READWRITE | PAGE_WRITECOPY))) {
-                        sayOnce("ro", "a command list's functions can't be followed; mods may be missing");
+                        warnOnce("ro", "a command list's functions can't be followed; mods may be missing");
                         return;
                     }
                     s.kept[i] = v[i];
@@ -1997,6 +2080,18 @@ static void STDMETHODCALLTYPE h_Indirect(List *l, ID3D12CommandSignature *s, UIN
     o_Indirect(l, s, n, a, ao, c, co);
 }
 
+static void STDMETHODCALLTYPE h_Bundle(List *l, List *b) {   // these two only for the log
+    if (!PASS && askingWho())
+        noteBlind(stOf(l), "a bundle", 0);
+    o_Bundle(l, b);
+}
+
+static void STDMETHODCALLTYPE h_Mesh(List *l, UINT x, UINT y, UINT z) {
+    if (!PASS && askingWho())
+        noteBlind(stOf(l), "DispatchMesh", x * y * z);
+    o_Mesh(l, x, y, z);
+}
+
 // ==== once a frame ====
 struct Slot {
     ComPtr<ID3D12CommandAllocator> a;
@@ -2015,30 +2110,34 @@ static u64 g_t0;
 
 static bool startEngine(ID3D12CommandQueue *q) {
     ComPtr<ID3D12Device> d;
-    if (FAILED(q->GetDevice(IID_PPV_ARGS(&d))) || !gpuStart(d.Get()))
+    if (!works("start: the device of the game", q->GetDevice(IID_PPV_ARGS(&d))) || !gpuStart(d.Get()))
         return false;
-    if (FAILED(d->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&g_done))))
+    if (!works("start: a fence", d->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&g_done))))
         return false;
     D3D12_DESCRIPTOR_HEAP_DESC h = { D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 256 * 512, D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE },
                                rh = { D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 8 };
-    if (FAILED(d->CreateDescriptorHeap(&h, IID_PPV_ARGS(&g_mineHeap))) || FAILED(d->CreateDescriptorHeap(&rh, IID_PPV_ARGS(&g_rtv))))
+    if (!works("start: the table for custom shaders", d->CreateDescriptorHeap(&h, IID_PPV_ARGS(&g_mineHeap))) ||
+        !works("start: the table for the screen", d->CreateDescriptorHeap(&rh, IID_PPV_ARGS(&g_rtv))))
         return false;
     g_mine.init(g_mineHeap->GetCPUDescriptorHandleForHeapStart(), g_mineHeap->GetGPUDescriptorHandleForHeapStart(), g_inc, h.NumDescriptors);
     D3D12_HEAP_PROPERTIES hp = { D3D12_HEAP_TYPE_DEFAULT }, hu = { D3D12_HEAP_TYPE_UPLOAD };
     D3D12_RESOURCE_DESC t = { D3D12_RESOURCE_DIMENSION_TEXTURE1D, 0, _countof(g_ini), 1, 1, 1, DXGI_FORMAT_R32G32B32A32_FLOAT, { 1, 0 } },
                         b = { D3D12_RESOURCE_DIMENSION_BUFFER, 0, sizeof g_ini + 512, 1, 1, 1, DXGI_FORMAT_UNKNOWN, { 1, 0 }, D3D12_TEXTURE_LAYOUT_ROW_MAJOR };
     g_iniPitch = (sizeof g_ini + 255) & ~255u;
-    if (FAILED(d->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &t, D3D12_RESOURCE_STATE_COMMON, 0, IID_PPV_ARGS(&g_iniTex))))
+    if (!works("start: the picture with the mods' numbers",
+               d->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &t, D3D12_RESOURCE_STATE_COMMON, 0, IID_PPV_ARGS(&g_iniTex))))
         return false;
     g_iniSrv = cpuSlot();
     d->CreateShaderResourceView(g_iniTex.Get(), 0, g_iniSrv);
     for (auto &s : g_slot)
-        if (FAILED(d->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&s.a))) ||
-            FAILED(d->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, s.a.Get(), 0, IID_PPV_ARGS(&s.l))) || FAILED(s.l->Close()) ||
-            FAILED(d->CreateCommittedResource(&hu, D3D12_HEAP_FLAG_NONE, &b, D3D12_RESOURCE_STATE_GENERIC_READ, 0, IID_PPV_ARGS(&s.up))) ||
-            FAILED(s.up->Map(0, 0, (void **)&s.map)))
+        if (!works("start: a command allocator", d->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&s.a))) ||
+            !works("start: a command list", d->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, s.a.Get(), 0, IID_PPV_ARGS(&s.l))) ||
+            !works("start: closing a command list", s.l->Close()) ||
+            !works("start: upload memory", d->CreateCommittedResource(&hu, D3D12_HEAP_FLAG_NONE, &b, D3D12_RESOURCE_STATE_GENERIC_READ, 0, IID_PPV_ARGS(&s.up))) ||
+            !works("start: opening upload memory", s.up->Map(0, 0, (void **)&s.map)))
             return false;
     huntStart();
+    g_beat.up = true;
     say("ready");
     return true;
 }
@@ -2048,16 +2147,27 @@ static void frame(IDXGISwapChain *sc, ID3D12CommandQueue *q) {
     if (up < 0)
         return;
     if (!up) {
+        Stage now(g_beat.stage, "starting up");
         up = startEngine(q) ? 1 : -1;
         if (up < 0) {
-            say("the loader could not start: mods are off until the game restarts");
+            warn("the loader could not start: mods are off until the game restarts");
             g_off = true;
             return;
         }
     }
     DXGI_SWAP_CHAIN_DESC sd;
-    if (FAILED(sc->GetDesc(&sd)))
+    if (HRESULT h = sc->GetDesc(&sd); FAILED(h)) {
+        g_beat.skipped++;
+        warnOnce("desc" + std::to_string(h), "the size of the picture can't be read (%s)", errorText(h).c_str());
         return;
+    }
+    static UINT size[3];
+    if (size[0] != sd.BufferDesc.Width || size[1] != sd.BufferDesc.Height || size[2] != (UINT)sd.BufferDesc.Format) {
+        size[0] = sd.BufferDesc.Width;
+        size[1] = sd.BufferDesc.Height;
+        size[2] = sd.BufferDesc.Format;
+        say("picture of %u x %u, format %u, %u buffers, %s", size[0], size[1], size[2], sd.BufferCount, sd.Windowed ? "in a window" : "full screen");
+    }
     if (!g_t0)
         g_t0 = GetTickCount64();
     g_frame = { (GetTickCount64() - g_t0) / 1000.f, (float)sd.BufferDesc.Width, (float)sd.BufferDesc.Height };
@@ -2067,6 +2177,9 @@ static void frame(IDXGISwapChain *sc, ID3D12CommandQueue *q) {
     }   // for tests
     static u64 saveAt;
     if (g_reload.exchange(false)) {
+        Stage now(g_beat.stage, "reading the mods");
+        Doing doing("reading the mods");
+        u64 t = GetTickCount64();
         if (saveAt) {   // a key was pressed just now: that has to be in the file before it's read again
             Wr w(g_ml);
             saveUser(*g_mods);
@@ -2076,11 +2189,17 @@ static void frame(IDXGISwapChain *sc, ID3D12CommandQueue *q) {
         if (g_mods)
             g_old.push_back({ g_now + 8, g_mods });
         g_mods = m;
+        g_beat.modsAt = micros() / 1000000;
+        t = GetTickCount64() - t;
+        say("reading the mods took %llu ms%s", t, t > 500 ? "; the game stood still for that long" : "");
     }
+    overlayKeys();
     static std::shared_ptr<Mods> seen;
     std::vector<Overlay> over;
     std::vector<Job> jobs;
     {
+        Stage now(g_beat.stage, "running the keys and [Present] of mods");
+        Doing doing("running the keys and [Present] of mods");
         Wr w(g_ml);
         Mods &m = *g_mods;
         std::vector<float> was;
@@ -2128,11 +2247,18 @@ static void frame(IDXGISwapChain *sc, ID3D12CommandQueue *q) {
     }
     static UINT n;
     Slot &s = g_slot[n++ % _countof(g_slot)];
-    if (s.frame && doneFrame() < s.frame)
+    if (s.frame && doneFrame() < s.frame) {   // the graphics card is that far behind
+        g_beat.skipped++;
         return;
+    }
     s.frame = g_now;
-    if (FAILED(s.a->Reset()) || FAILED(s.l->Reset(s.a.Get(), 0)))
+    if (HRESULT h = s.a->Reset(); FAILED(h) || FAILED(h = s.l->Reset(s.a.Get(), 0))) {
+        g_beat.skipped++;
+        warnOnce("reset" + std::to_string(h), "the loader's own drawing can't start (%s)", errorText(h).c_str());
         return;
+    }
+    Stage now(g_beat.stage, "drawing labels, custom shaders or the still picture");
+    Doing doing("drawing labels, custom shaders or the still picture");
     List *l = s.l.Get();
     memcpy(s.map, g_ini, sizeof g_ini);
     D3D12_TEXTURE_COPY_LOCATION to = { g_iniTex.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX },
@@ -2167,8 +2293,13 @@ static void frame(IDXGISwapChain *sc, ID3D12CommandQueue *q) {
             }
         barrier(l, bb.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
     }
-    if (FAILED(l->Close()))
+    freezeFrame(l, sc);
+    if (HRESULT h = l->Close(); FAILED(h)) {   // something in it wasn't allowed: a mod's custom shader, most likely
+        g_beat.skipped++;
+        warnOnce("close" + std::to_string(h), "the loader's own drawing was refused (%s); it had %zu custom shaders and %zu labels", errorText(h).c_str(), jobs.size(),
+                 over.size());
         return;
+    }
     ID3D12CommandList *x = l;
     q->ExecuteCommandLists(1, &x);
 }
@@ -2180,9 +2311,26 @@ static void frameSafe(IDXGISwapChain *sc, ID3D12CommandQueue *q) {
     }
 }
 
+// ---- the hooks themselves ----
+struct Hooked {
+    std::string name;
+    BYTE *at, is[5];   // how the start of the function looks with our jump in it
+};
+
+static std::mutex g_hm;
+static std::vector<Hooked> g_hooked;
+static std::vector<std::pair<std::string, void *>> g_wanted;   // asked for with hookAt, not on yet. Both under g_hm
+
+#include "health.inl"
+
 template <class F> static HRESULT present(IDXGISwapChain *sc, UINT flags, F go) {
-    if (PASS || (flags & DXGI_PRESENT_TEST))
+    if (t_own || (flags & DXGI_PRESENT_TEST))
         return go();
+    if (g_off) {
+        HRESULT h = go();
+        shown(h);
+        return h;
+    }
     ComPtr<ID3D12CommandQueue> q;
     {
         Rd r(g_cl);
@@ -2193,8 +2341,13 @@ template <class F> static HRESULT present(IDXGISwapChain *sc, UINT flags, F go) 
     if (!q)
         return go();
     Own own;
+    u64 t = micros();
     frameSafe(sc, q.Get());
+    t = micros() - t;
+    g_beat.own += t;
+    most(g_beat.ownMost, t);
     HRESULT h = go();
+    shown(h);
     if (g_done && !g_off)
         q->Signal(g_done.Get(), g_now++);
     return h;
@@ -2219,8 +2372,9 @@ static void noteChain(IUnknown *dev, IDXGISwapChain *sc) {
         hookAt(v[8], (void *)h_Present, (void **)&o_Present, "Present");
         if (SUCCEEDED(sc->QueryInterface(IID_PPV_ARGS(&s1))))
             hookAt((*(void ***)s1.Get())[22], (void *)h_Present1, (void **)&o_Present1, "Present1");
-        MH_ApplyQueued();
+        applyHooks("the game's window");
     });
+    g_beat.chain = true;
     Wr w(g_cl);
     g_chains[sc] = q;
     say("swap chain %p", sc);
@@ -2253,7 +2407,29 @@ bool hookAt(void *t, void *mine, void **orig, const char *name) {
     if (s == MH_OK)
         s = MH_QueueEnableHook(t);
     if (s != MH_OK)
-        say("couldn't follow %s (%s)", name, MH_StatusToString(s));
+        warn("couldn't follow %s (%s)", name, MH_StatusToString(s));
+    else {
+        std::lock_guard<std::mutex> l(g_hm);
+        g_wanted.push_back({ name, t });
+    }
+    return s == MH_OK;
+}
+
+// what was asked for is only on after this. Looked at one by one: up to 0.11 some were asked for and never switched on, and nothing said so
+bool applyHooks(const char *of) {
+    MH_STATUS s = MH_ApplyQueued();
+    if (s != MH_OK)
+        warn("couldn't switch on what follows %s (%s)", of, MH_StatusToString(s));
+    std::lock_guard<std::mutex> l(g_hm);
+    for (auto &x : g_wanted) {
+        Hooked h = { x.first, (BYTE *)x.second };
+        memcpy(h.is, h.at, sizeof h.is);
+        if (h.is[0] != 0xE9 && h.is[0] != 0xEB)   // the two jumps MinHook puts there
+            warn("%s isn't followed, though it was asked for", x.first.c_str());
+        else
+            g_hooked.push_back(h);
+    }
+    g_wanted.clear();
     return s == MH_OK;
 }
 
@@ -2261,14 +2437,14 @@ void installFactory() {
     auto mk = (HRESULT(WINAPI *)(UINT, REFIID, void **))GetProcAddress(systemDll(L"dxgi.dll"), "CreateDXGIFactory2");
     ComPtr<IDXGIFactory2> f;
     if (!mk || FAILED(mk(0, IID_PPV_ARGS(&f)))) {
-        say("no DXGI factory");
+        warn("no DXGI factory: the game's window can't be followed, so mods won't work");
         return;
     }
     void **v = *(void ***)f.Get();
     hookAt(v[10], (void *)h_Chain, (void **)&o_Chain, "CreateSwapChain");
     hookAt(v[15], (void *)h_ChainHwnd, (void **)&o_ChainHwnd, "CreateSwapChainForHwnd");
     hookAt(v[24], (void *)h_ChainComp, (void **)&o_ChainComp, "CreateSwapChainForComposition");
-    MH_ApplyQueued();
+    applyHooks("the making of windows");
 }
 
 void installDevice(ID3D12Device *d) {
@@ -2278,14 +2454,17 @@ void installDevice(ID3D12Device *d) {
     void **v = *(void ***)d;
     if (known) {
         if (known != (void *)v)
-            sayOnce("dev2", "another kind of DirectX 12 device: not followed");
+            warnOnce("dev2", "another kind of DirectX 12 device: not followed");
         return;
     }
     known = v;
+    g_beat.device = true;
     Own own;
     loadFixes();
     g_deser =
         (PFN_D3D12_CREATE_VERSIONED_ROOT_SIGNATURE_DESERIALIZER)GetProcAddress(GetModuleHandleW(L"d3d12.dll"), "D3D12CreateVersionedRootSignatureDeserializer");
+    if (!g_deser)
+        warn("root signatures can't be read: mods can't change pictures");
     int n = 0;
 #define HK(tab, i, name) n += hookAt(tab[i], (void *)h_##name, (void **)&o_##name, #name)
     ComPtr<ID3D12Device2> d2;
@@ -2330,7 +2509,7 @@ void installDevice(ID3D12Device *d) {
     ComPtr<ID3D12GraphicsCommandList> l;
     if (FAILED(d->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&a))) ||
         FAILED(d->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, a.Get(), 0, IID_PPV_ARGS(&l)))) {
-        say("no command list");
+        warn("no command list to learn from: mods won't work");
         return;
     }
     void **t = *(void ***)l.Get();   // the shared one
@@ -2356,9 +2535,13 @@ void installDevice(ID3D12Device *d) {
     HK(t, L_IASetIndexBuffer, SetIb);
     HK(t, L_IASetVertexBuffers, SetVb);
     HK(t, L_ExecuteIndirect, Indirect);
+    HK(t, L_ExecuteBundle, Bundle);
+    ComPtr<ID3D12GraphicsCommandList6> l6;
+    if (SUCCEEDED(l->QueryInterface(IID_PPV_ARGS(&l6))) && *(void ***)l6.Get() == t)
+        HK(t, L_DispatchMesh, Mesh);
     l->Close();
-    MH_STATUS s = MH_ApplyQueued();
-    say("following DirectX 12: %d functions (%s)", n, MH_StatusToString(s));
-    if (s != MH_OK)
+    bool on = applyHooks("DirectX 12");
+    say("following DirectX 12: %d functions", n);
+    if (!on)
         g_off = true;
 }

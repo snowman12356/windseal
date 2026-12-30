@@ -12,6 +12,8 @@ public class Settings {
     public string BackupsDir { get; set; } = "";
     public string RemovedDir { get; set; } = "";
     public string LibraryDir { get; set; } = "";
+    public string LogsDir { get; set; } = "";
+    public int KeepLogs { get; set; } = LogFolder.Usual;   // this many games, and this many crashes
     public string Paint { get; set; } = "";
     public string Blender { get; set; } = "";
     public string RunBefore { get; set; } = "";
@@ -19,6 +21,20 @@ public class Settings {
     public List<string> Removals { get; set; } = new();
     public List<string> Order { get; set; } = new();
     public bool Warned { get; set; }
+    public List<int> Columns { get; set; } = new();   // My mods: the columns from left to right, once the person has moved one
+
+    // Preferences
+    public enum Backgrounds { Everywhere, OnlyPlay, Off }
+    public string DateForm { get; set; } = "";   // one of When.Dates
+    public bool TwelveHours { get; set; }
+    public string FirstPage { get; set; } = "";
+    public Backgrounds Pictures { get; set; }
+    public bool Blinking { get; set; }   // what's picked blinks instead of getting a colour
+    // the overlay: one key opens it, the other is held to use the mouse on it. "" for none
+    public string OverlayKey { get; set; } = "VK_INSERT";
+    public string MouseKey { get; set; } = "VK_CAPITAL";
+    public Keys Key(string raw) => KeyNames.Code(raw);
+    public bool Minimise { get; set; }   // once the game that Windseal started is running
 
     string Or(string v, string d) => v == "" ? Path.Combine(Home, d) : v;
     public string Textures => Or(TexturesDir, "Textures");
@@ -26,6 +42,8 @@ public class Settings {
     public string Backup => Or(BackupsDir, "Backups");
 
     public string Removed => Or(RemovedDir, "Removed mods");
+
+    public string Logs => Or(LogsDir, "Logs");
 
     public string Library => Or(LibraryDir, "Library");
 
@@ -65,12 +83,17 @@ public class Settings {
         s.Names ??= new();
         s.Removals ??= new();
         s.Order ??= new();
+        s.Columns ??= new();
         s.Order.RemoveAll(x => x == null);
+        if (!Enum.IsDefined(s.Pictures))
+            s.Pictures = Backgrounds.Everywhere;
         if (!Directory.Exists(s.Win64r))
             s.Win64r = Game.Find() ?? "";
         var m = LoaderIni.ModsDir(s.Win64r);
         if (m != null)
             s.ModsDir = m;
+        Private.Now = s;
+        LogFolder.Set(s);
         return s;
     }
 

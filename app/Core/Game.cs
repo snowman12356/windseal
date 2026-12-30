@@ -62,7 +62,8 @@ public static class Game {
 
     static bool FailedToLoad(string w, string dll) {
         try {
-            return File.Exists(LoaderLog(w)) && ReadLog(w).Contains("couldn't load " + dll + " (", StringComparison.OrdinalIgnoreCase);
+            // by its name: the loader leaves out the folders
+            return File.Exists(LoaderLog(w)) && Regex.IsMatch(ReadLog(w), @"couldn't load ([^\r\n]*\\)?" + Regex.Escape(Path.GetFileName(dll)) + @" \(", RegexOptions.IgnoreCase);
         } catch (IOException) { return false; }
     }
 
@@ -171,7 +172,7 @@ public static class Game {
                 var t = ReadLog(w);
                 bool bad = t.Contains("mods are off until the game restarts");
                 A(!bad, t.Contains("ready for finding") ? "Last DirectX 12 start: mods and finding both loaded"
-                    : "Mod loader has started before", "Last start: the mod loader ran into a problem and switched mods off. The loader log says more");
+                    : "Mod loader has started before", "Last start: the mod loader ran into a problem and switched mods off. Tools, Logs and report, says more");
             }
         } catch (IOException) { }   // the game is writing it right now; the next look gets it
         return r;

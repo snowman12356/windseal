@@ -55,7 +55,7 @@ public sealed class LibraryPage : Page {
                 TryAsync(() => SwapPicture(One(), f));
             });
         inBlender = Ui.InkBtn("Edit in Blender", (_, _) => TryAsync(async () => { if (await UseAssets()) Change.OpenBlender(); }));
-        showIt = Ui.InkBtn("Blink it in the game", (_, _) => TryAsync(ShowInGame));
+        showIt = Ui.InkBtn("Show it in the game", (_, _) => TryAsync(ShowInGame));
         libName = Ui.InkBtn("Name it…", (_, _) => Try(() => { if (NameThing(One().Ib.ToString("x8"))) ShowAssets(); }));
         libDelete = Ui.InkBtn("Delete…",
             (_, _) => TryAsync(async () => {

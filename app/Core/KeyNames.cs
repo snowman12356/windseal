@@ -38,6 +38,11 @@ public static class KeyNames {
             Names[k] = ((char)k).ToString();
     }
 
+    // what it's called on the keyboard; "" for none
+    public static string Say(string raw) => raw == "" ? "" : Mods.Nice(raw);
+
+    public static Keys Code(string raw) => Names.FirstOrDefault(x => x.Value.Equals(raw, StringComparison.OrdinalIgnoreCase)).Key;
+
     // null when the loader has no name for it. loose = the old one didn't care about Ctrl, Alt and Shift, so a plain new one doesn't either
     public static string Raw(Keys pressed, bool loose = false) {
         if (!Names.TryGetValue(pressed & Keys.KeyCode, out var n))

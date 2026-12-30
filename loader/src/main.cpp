@@ -72,7 +72,7 @@ static std::vector<std::wstring> g_extra;
 static void loadExtra() {
     for (auto &p : g_extra) {
         if (p.size() < 3 || p[1] != L':') {
-            say("%s wasn't loaded: it needs its whole path", narrow(p).c_str());
+            warn("%s wasn't loaded: it needs its whole path", narrow(p).c_str());
             continue;
         }
         HMODULE m = LoadLibraryExW(p.c_str(), 0, LOAD_WITH_ALTERED_SEARCH_PATH);
@@ -80,31 +80,61 @@ static void loadExtra() {
         if (m)
             say("loaded %s", narrow(p).c_str());
         else
-            say("couldn't load %s (Windows error %lu)", narrow(p).c_str(), e);
+            warn("couldn't load %s (Windows error %lu)", narrow(p).c_str(), e);
     }
 }
 
+static DWORD build() {   // the same number as in the dxgi.dll and dxgi.pdb it was made with
+    HMODULE m = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)&build, &m);
+    return m ? ((IMAGE_NT_HEADERS *)((BYTE *)m + ((IMAGE_DOS_HEADER *)m)->e_lfanew))->FileHeader.TimeDateStamp : 0;
+}
+
+static void sayWhere() {   // the lines have only the time, so the day comes first. The game's command line stays out: it can hold a login
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    RTL_OSVERSIONINFOW v = { sizeof v };
+    if (auto f = (LONG(WINAPI *)(RTL_OSVERSIONINFOW *))GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"))
+        f(&v);
+    say("%04d-%02d-%02d, Windows %lu.%lu.%lu, process %lu, debug %s, %zu DLLs to load", t.wYear, t.wMonth, t.wDay, v.dwMajorVersion, v.dwMinorVersion,
+        v.dwBuildNumber, GetCurrentProcessId(), g_debug ? "on" : "off", g_extra.size());
+    // where the mods are stays out of the log, but what can go wrong with such a place doesn't
+    bool plain = true;
+    for (wchar_t c : g_modsDir)
+        plain &= c < 128;
+    UINT kind = g_modsDir.size() > 2 && g_modsDir[1] == L':' ? GetDriveTypeW(g_modsDir.substr(0, 2).append(L"\\").c_str()) : DRIVE_REMOTE;
+    say("the mods folder is on a %s drive; its path has %zu characters%s", kind == DRIVE_FIXED ? "fixed" : kind == DRIVE_REMOTE ? "network" : kind == DRIVE_REMOVABLE ? "removable" : "odd",
+        g_modsDir.size(), plain ? "" : ", not all of them English");
+    if (GetFileAttributesW((g_modsDir + L"\\Mods").c_str()) == INVALID_FILE_ATTRIBUTES)
+        warn("there's no Mods folder in %s (Windows error %lu)", narrow(g_modsDir).c_str(), GetLastError());
+}
+
 static DWORD WINAPI start(void *) {
+    u64 t = GetTickCount64();
     say("session: DirectX 12");
-    say("Windseal loader " LOADER_VERSION ", mods in %s", narrow(g_modsDir).c_str());
+    say("Windseal loader " LOADER_VERSION ", build %08lx", build());
+    sayWhere();
     HMODULE m = systemDll(L"d3d12.dll");
     void *f = m ? (void *)GetProcAddress(m, "D3D12CreateDevice") : nullptr;
     if (!f || MH_Initialize() != MH_OK || !hookAt(f, (void *)h_Dev, (void **)&o_Dev, "D3D12CreateDevice")) {
-        say("DirectX 12 not found: mods are off until the game restarts");
+        warn("DirectX 12 not found: mods are off until the game restarts");
         g_off = true;
     } else {
-        MH_ApplyQueued();
+        applyHooks("D3D12CreateDevice");
         Own own;
         installFactory();
+        watch();
     }
+    u64 hooked = GetTickCount64() - t;
     loadExtra();
     SetEvent(g_ready);
+    say("started in %llu ms, %llu of them for DirectX", GetTickCount64() - t, hooked);
     return 0;
 }
 
 static void waitReady() {
-    if (g_on)
-        WaitForSingleObject(g_ready, g_extra.empty() ? 3000 : 15000);
+    if (g_on && WaitForSingleObject(g_ready, g_extra.empty() ? 3000 : 15000) != WAIT_OBJECT_0)
+        warnOnce("late", "the game went on before the loader was ready: it may have missed the game's device or window, and mods with it");
 }
 
 extern "C" HRESULT WINAPI my_CreateDXGIFactory(REFIID i, void **o) {
@@ -123,6 +153,8 @@ extern "C" HRESULT WINAPI my_CreateDXGIFactory2(UINT f, REFIID i, void **o) {
 }
 
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, void *) {
+    if (why == DLL_PROCESS_DETACH && g_on)
+        sayLast("the game closed normally");   // missing when it crashed, or was ended from outside
     if (why != DLL_PROCESS_ATTACH)
         return TRUE;
     DisableThreadLibraryCalls(h);
@@ -139,8 +171,10 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, void *) {
     }
     g_debug = _wtoi(setting("debug", L"0").c_str()) != 0;
     g_modsDir = modsDir();
-    if (g_modsDir.empty() || _wtoi(setting("mods_on", L"1").c_str()) == 0)
+    if (g_modsDir.empty() || _wtoi(setting("mods_on", L"1").c_str()) == 0) {
+        warn(g_modsDir.empty() ? "wwm_dx12.ini has no mods_dir, or can't be read: the game runs without mods" : "mods_on is 0 in wwm_dx12.ini: the game runs without mods");
         return TRUE;
+    }
     for (auto &p : settings("load_dll"))
         if (!p.empty())
             g_extra.push_back(p);

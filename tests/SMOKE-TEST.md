@@ -28,10 +28,35 @@ blinking, and the labels some mods show.
 
 ## 3. Finding things (1 minute)
 
-- [ ] Make a mod, **Start**, **Show the full list**, click a line. One thing blinks in the game, steadily.
-- [ ] Click another line: the first stops, the second blinks.
-- [ ] **Cancel**: nothing blinks any more, and nothing stays invisible.
-- [ ] Open the character screen, press **Get my character**. Every piece is there and in its place. Click one, then **Get it**.
+- [ ] Make a mod, **Start**, **All meshes**, click a line. One thing turns yellow in the game, steadily; pink if a mod changes it. If it only looks odd, or nothing
+      happens, note the "colouring what's picked" lines in the loader's log and pick Blinks in Preferences.
+- [ ] Click another line: the first stops, the second has the colour.
+- [ ] **Grab mesh**: a window with a list, the nearest things first, and the clicked one in 3D and in colour in the game. **Refresh** after walking: the list and the shapes start over.
+      The whole mesh is in colour, also its glowing and see-through parts, and its shadow doesn't flicker.
+- [ ] **Cancel**: nothing is coloured any more, and nothing stays invisible.
+- [ ] Pick a line, **Hide for now**: it's gone and doesn't come back by itself, also after **Cancel**. **Show all hidden** brings it back.
+- [ ] Hide it again and restart the game: it's back.
+- [ ] With the list open, look at one thing close up, then from afar. Pick its line, **Add same picture**: the far one is picked too. Make a
+      mod with a changed colour picture: it's there from both distances.
+- [ ] **Start**, **Freeze frame**: the picture stands still, without flicker. **Unfreeze**: it goes on. Freeze it again and close Windseal:
+      within a few seconds it goes on by itself.
+- [ ] **Freeze frame**, then click a line of something on screen: a new still picture, and it's yellow in it. Click another: that one is.
+- [ ] Stand next to someone and press **Grab NPC**: they come first, not you, with everything they wear, also the top.
+- [ ] **Start**, walk up to someone from afar, **Grab NPC**, click a piece: the box for the same picture is there if the game has a far-away
+      version. Get it, change the colour, make the mod: it stays when you walk away.
+- [ ] With such a piece in step 2: walk away. The line about far away turns green by itself. Change the shape, make the mod: it looks the same
+      close up and from afar, moves with the body, and doesn't flicker where one changes to the other.
+- [ ] **Grab NPC**, **Grab all**: step 2 opens with everything they wear. A hat sits on the head. Right-click a piece first: it's red and
+      isn't in step 2. **Someone else** never shows a tree or an animal.
+- [ ] **Grab my outfit**, take it off and on as it says: the same view opens with only the outfit.
+- [ ] Open the character screen, press **Get my character**. Every piece is there and in its place. Click one:
+      it also gets a colour in the game. Click it again: it's gone. Click one, then **Get it**.
+
+- [ ] In the game, press **Insert**: the overlay is on the game, with the mouse. Click the game: you can play, the overlay stays and clicks go
+      through it. Hold **Caps Lock**: the mouse is on it; let go: the camera turns again and no key hangs. **Insert** twice: it's gone.
+- [ ] In the overlay: **Grab NPC**, **Grab all**: step 2 opens in the big window. **My mods**: click a mod, what it changes turns pink; its switch works at once;
+      **Refresh mods** loads them again.
+- [ ] Alt+Tab to another program: the overlay is gone, and Insert and Caps Lock do there what they always do.
 
 ## 4. Blender (1.5 minutes)
 
@@ -51,10 +76,8 @@ blinking, and the labels some mods show.
 
 ## If something fails
 
-Write down the line, then keep these two files from before the next start, because the game writes the first one again:
-
-- `windseal_loader.log` in the game folder (Tools, **Loader log**)
-- `windseal.log` next to `Windseal.exe`
+Write down the line, then Tools, **Logs and report…**, **Save to a folder…**. That one file holds Windseal's log, the loader's logs of the last starts and
+what Windows noted about crashes. `loader\tests\where.py <that file>` turns places such as `dxgi.dll+0x1234` into lines of the loader's source.
 
 To get everything back: Play, **Restore a backup…**
 
