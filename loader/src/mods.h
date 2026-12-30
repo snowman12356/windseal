@@ -147,7 +147,7 @@ struct Mods {
 };
 
 std::unique_ptr<Mods> loadMods();
-void saveUser(Mods &m);
+bool saveUser(Mods &m);   // false: not now, try again in a moment
 extern bool (*g_keyDown)(int vk);   // whether a key is down now; only asked while the game is in front
 void pollKeys(Mods &m, bool inFront, const std::function<void(Section *, bool post)> &run);   // reload keys call reloadMods
 void reloadMods();

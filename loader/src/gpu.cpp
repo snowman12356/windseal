@@ -543,6 +543,9 @@ void wantResource(Resource *r, std::shared_ptr<Mods> keep) {
 }
 
 // ---- custom shaders (.hlsl), with 3DMigoto's .bin files next to them as a cache ----
+// its own size is in it, so one that was cut off, such as on a full drive, shows
+bool wholeShader(const std::vector<BYTE> &b) { return b.size() > 32 && !memcmp(b.data(), "DXBC", 4) && *(const UINT *)&b[24] == b.size(); }
+
 static bool compile(const std::wstring &file, const char *model, const char *macro, std::vector<BYTE> &out) {
     size_t dot = file.find_last_of(L'.');
     std::wstring bin = file.substr(0, dot) + L"." + widen(model) + L".8000.bin";
@@ -551,7 +554,7 @@ static bool compile(const std::wstring &file, const char *model, const char *mac
         warn("shader file missing: %s", narrow(file).c_str());
         return false;
     }
-    if (fileTime(bin) == t && readFile(bin, out) && out.size() > 32 && !memcmp(out.data(), "DXBC", 4))
+    if (fileTime(bin) == t && readFile(bin, out) && wholeShader(out))
         return true;
     static auto fn = (pD3DCompile)GetProcAddress(systemDll(L"d3dcompiler_47.dll"), "D3DCompile");
     std::vector<BYTE> src;
@@ -568,13 +571,15 @@ static bool compile(const std::wstring &file, const char *model, const char *mac
         return false;
     }
     out.assign((BYTE *)b->GetBufferPointer(), (BYTE *)b->GetBufferPointer() + b->GetBufferSize());
-    HANDLE h = CreateFileW(bin.c_str(), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
+    std::wstring part = bin + L".part";
+    HANDLE h = CreateFileW(part.c_str(), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
     if (h != INVALID_HANDLE_VALUE) {
-        DWORD w;
-        WriteFile(h, out.data(), (DWORD)out.size(), &w, 0);
+        DWORD w = 0;
         FILETIME ft = { (DWORD)t, (DWORD)(t >> 32) };
-        SetFileTime(h, 0, 0, &ft);
+        bool ok = WriteFile(h, out.data(), (DWORD)out.size(), &w, 0) && w == out.size() && SetFileTime(h, 0, 0, &ft);
         CloseHandle(h);
+        if (!ok || !MoveFileExW(part.c_str(), bin.c_str(), MOVEFILE_REPLACE_EXISTING))
+            DeleteFileW(part.c_str());   // it's only there to save time: next start it's made again
     }
     return true;
 }

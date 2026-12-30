@@ -2236,8 +2236,7 @@ static void frame(IDXGISwapChain *sc, ID3D12CommandQueue *q) {
         if (ch)
             saveAt = GetTickCount64() + 1000;
         if (saveAt && GetTickCount64() > saveAt) {
-            saveAt = 0;
-            saveUser(m);
+            saveAt = saveUser(m) ? 0 : GetTickCount64() + 1000;
         }
         while (!g_old.empty() && doneFrame() > g_old.front().first) {
             auto k = g_old.front().second;

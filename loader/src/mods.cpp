@@ -1130,12 +1130,14 @@ static void runPlain(Section *s, int depth = 0, int half = 0) {   // variables o
 
 static std::wstring userFile() { return g_modsDir + L"\\d3dx_user.ini"; }
 
-// the saved settings: full name in small letters -> value
-static std::map<std::string, std::string> readUser() {
-    std::map<std::string, std::string> r;
+// the saved settings: full name in small letters -> value. False when there is a file but it can't be read now, such as while a virus
+// scanner has it: that isn't the same as nothing saved
+static bool readUser(std::map<std::string, std::string> &r) {
     std::vector<BYTE> b;
-    if (!readFile(userFile(), b))
-        return r;
+    if (!readFile(userFile(), b)) {
+        DWORD e = GetLastError();
+        return e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND;
+    }
     std::string t = textOf(b), l;
     for (size_t at = 0; nextLine(t, at, l);) {
         size_t q = l.rfind('=');
@@ -1144,7 +1146,13 @@ static std::map<std::string, std::string> readUser() {
         size_t from = l[1] == '\\' ? 2 : 1;
         r[lower(trim(l.substr(from, q - from)))] = trim(l.substr(q + 1));
     }
-    return r;
+    return true;
+}
+
+static std::string number(float v) {
+    char b[64];
+    sprintf_s(b, "%.9g", v);
+    return b;
 }
 
 std::unique_ptr<Mods> loadMods() {
@@ -1156,7 +1164,18 @@ std::unique_ptr<Mods> loadMods() {
     for (auto *s : m->constants)
         runPlain(s);
     // saved presets win over what the mod starts with
-    m->onDisk = readUser();
+    bool known = readUser(m->onDisk);
+    for (int i = 0; !known && i < 5; i++) {
+        Sleep(10);
+        known = readUser(m->onDisk);
+    }
+    if (!known) {
+        warn("the saved settings in d3dx_user.ini can't be read now (Windows error %lu): mods start with their own", GetLastError());
+        // as if those were saved, so that only what is changed from here on goes into the file
+        for (auto &v : m->vars)
+            if (v.second->persist)
+                m->onDisk[v.first] = number(v.second->v);
+    }
     for (auto &x : m->onDisk) {
         auto i = m->vars.find(x.first);
         if (i != m->vars.end() && i->second->persist)
@@ -1174,17 +1193,19 @@ std::unique_ptr<Mods> loadMods() {
 }
 
 // Windseal writes this file too. So only what changed in the game goes in, and the rest stays as it is in the file now
-void saveUser(Mods &m) {
-    auto all = readUser();
-    char b[64];
+bool saveUser(Mods &m) {
+    std::map<std::string, std::string> all;
+    if (!readUser(all)) {   // written now, it would lose what's in it for mods that are off
+        warnOnce("user file", "d3dx_user.ini can't be read now (Windows error %lu): settings are saved a little later", GetLastError());
+        return false;
+    }
     for (auto &v : m.vars)
         if (v.second->persist) {
             auto was = m.onDisk.find(v.first);
             bool same = was != m.onDisk.end() && strtof(was->second.c_str(), 0) == v.second->v;
             if (same && all.count(v.first))
                 continue;
-            sprintf_s(b, "%.9g", v.second->v);
-            all[v.first] = b;
+            all[v.first] = number(v.second->v);
         }
     std::string t = "; AUTOMATICALLY GENERATED FILE - DO NOT EDIT\r\n;\r\n; The mod loader writes this file when a setting that is kept (persist)\r\n; changes "
                     "in the game.\r\n;\r\n[Constants]\r\n";
@@ -1200,9 +1221,10 @@ void saveUser(Mods &m) {
         CloseHandle(h);
     if (!ok || !MoveFileExW(n.c_str(), f.c_str(), MOVEFILE_REPLACE_EXISTING)) {
         warn("couldn't save the settings in d3dx_user.ini (Windows error %lu)", ok ? GetLastError() : why);
-        return;
+        return true;   // said, and with the next change it's tried again
     }
     m.onDisk = std::move(all);
+    return true;
 }
 
 bool (*g_keyDown)(int) = [](int k) {
