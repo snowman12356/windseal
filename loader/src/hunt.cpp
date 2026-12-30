@@ -4,6 +4,20 @@
 #include <sddl.h>
 #pragma comment(lib, "advapi32")
 
+static const UINT STALE = 600;   // pictures. What wasn't drawn for that long gives its line to something else, once there's no free one
+
+static void fill(HuntRow &r, UINT ib, UINT count, u64 vs, u64 ps) {
+    r.ib = ib;
+    r.known = 1;
+    r.count = count;
+    r.vs = vs;
+    r.ps = ps;
+    r.draws = r.last = 0;
+    r.frame = (UINT)g_now;   // or it would look like an old one
+    r.flag = 0;
+    InterlockedExchange(&r.used, 2);
+}
+
 static HuntRow *rowOf(UINT ib, UINT count, u64 vs, u64 ps) {
     u64 k = (ib * 0x9E3779B97F4A7C15ull) ^ (vs * 0xBF58476D1CE4E5B9ull) ^ (ps * 0x94D049BB133111EBull) ^ (count * 0xD6E8FEB86659FD93ull);
     UINT i = (UINT)(k >> 40) % HN;
@@ -17,22 +31,31 @@ static HuntRow *rowOf(UINT ib, UINT count, u64 vs, u64 ps) {
                 break;
             }
             if (u == 0 && InterlockedCompareExchange(&r.used, 1, 0) == 0) {
-                r.ib = ib;
-                r.known = 1;
-                r.count = count;
-                r.vs = vs;
-                r.ps = ps;
-                r.draws = r.last = 0;
-                r.frame = 0;
-                r.flag = 0;
-                InterlockedExchange(&r.used, 2);
+                fill(r, ib, count, vs, ps);
                 InterlockedIncrement(&g_h->rows);
                 return &r;
             }
             YieldProcessor();
         }
     }
-    InterlockedIncrement(&g_h->full);
+    // no free line. A long walk through a town fills the list, and what's drawn now matters more than what's long gone
+    HuntRow *old = nullptr;
+    UINT most = STALE, now = (UINT)g_now;
+    i = (UINT)(k >> 40) % HN;
+    for (UINT n = 0; n < 64; n++, i = (i + 1) % HN) {
+        HuntRow &r = g_h->row[i];
+        UINT age = now - r.frame;
+        if (r.used == 2 && !r.flag && age > most && age < 0x80000000u) {
+            most = age;
+            old = &r;
+        }
+    }
+    if (old && InterlockedCompareExchange(&old->used, 1, 2) == 2) {
+        fill(*old, ib, count, vs, ps);
+        return old;
+    }
+    if (!old)   // otherwise another thread was faster: this one gets its line the next time it's drawn
+        InterlockedIncrement(&g_h->full);
     return nullptr;
 }
 
@@ -64,21 +87,22 @@ bool hunt(St &s, const Caller &c, int &tint) {
         return false;
     }
     UINT count = c.k == Caller::Indexed ? c.count : 0;
-    HuntRow *r = rowOf(s.id, count, s.pipe->vs, s.pipe->ps);
-    if (!r)
-        return false;
-    UINT f = (UINT)g_now, was = r->frame;
+    HuntRow *r = rowOf(s.id, count, s.pipe->vs, s.pipe->ps);   // null: the list is full. What Windseal asks for by name is still read
+    UINT f = (UINT)g_now;
     g_h->frame = f;
-    if (was != f && InterlockedCompareExchange((volatile LONG *)&r->frame, f, was) == (LONG)was)
-        InterlockedExchange(&r->last, InterlockedExchange(&r->draws, 0));
-    InterlockedIncrement(&r->draws);
+    if (r) {
+        UINT was = r->frame;
+        if (was != f && InterlockedCompareExchange((volatile LONG *)&r->frame, f, was) == (LONG)was)
+            InterlockedExchange(&r->last, InterlockedExchange(&r->draws, 0));
+        InterlockedIncrement(&r->draws);
+    }
     if (g_until && GetTickCount64() < g_until) {
         UINT ask = g_h->expIb;
         if (ask == ASK_WHO) {
             if (s.pipe->ps)
                 noteWorn(s);
         } else if (ask == ASK_MANY) {
-            if (r->flag & 4)
+            if (r && r->flag & 4)
                 grabMany(s, c);
         } else if (s.id == ask) {
             if (s.pipe->ps)
@@ -86,6 +110,8 @@ bool hunt(St &s, const Caller &c, int &tint) {
             grabMesh(s, c, g_mesh);
         }
     }
+    if (!r)
+        return false;
     if ((r->flag & 2) && s.pipe->ps)
         grabPreview(s, r);
     if (!(r->flag & 1))

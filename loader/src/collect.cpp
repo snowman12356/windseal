@@ -20,8 +20,10 @@ static void askId(const D3D12_INDEX_BUFFER_VIEW &v) {
     {
         Wr w(g_bl);
         Buf *b = bufAt(v.BufferLocation);
-        if (!b || known(b) || b->read.size() > 20000)
+        if (!b || known(b))
             return;
+        if (b->read.size() > 20000)   // what's still drawn is asked for again
+            b->read.clear();
         if (!hold(a.res, b->res))
             return;
         a.off = v.BufferLocation - b->va;

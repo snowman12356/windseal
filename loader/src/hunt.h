@@ -127,7 +127,7 @@ static const UINT READMOST = 16u << 20;
 inline ComPtr<ID3D12Resource> g_argBuf;
 inline BYTE *g_argMap;
 inline std::atomic<UINT> g_argN;
-static const UINT ARGS = 512;
+static const UINT ARGS = 4096;   // a whole outfit takes many for one picture
 inline UINT g_argOf[ARGS];
 inline std::atomic<const char *> g_noMesh{ "" };   // why the last shape that was asked for couldn't be taken
 
