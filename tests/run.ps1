@@ -13,7 +13,7 @@ param([string[]]$Suites, [string]$Game, [string]$Mods, [string]$Work = (Join-Pat
 $ErrorActionPreference = 'Stop'
 
 $live = 'live', 'loadorder', 'letters', 'library', 'oddlive', 'character', 'hide', 'monkey 1 live', 'hunttest', 'shapetest'
-$quiet = 'ask', 'backup', 'biglib', 'drop', 'extra', 'find', 'install', 'jobs', 'keys', 'legal', 'make', 'menu', 'meshids', 'mine', 'mesh', 'mods', 'name', 'oddfolders', 'oddfuzz', 'oddgui', 'oddini', 'oddnames', 'oddold',
+$quiet = 'ask', 'backup', 'biglib', 'drop', 'extra', 'find', 'hover', 'install', 'jobs', 'keys', 'legal', 'make', 'menu', 'meshids', 'mine', 'mesh', 'mods', 'name', 'oddfolders', 'oddfuzz', 'oddgui', 'oddini', 'oddnames', 'oddold',
     'order', 'pages', 'people', 'picture', 'pictures', 'rename', 'safe', 'selftest', 'shared', 'sizes', 'tools', 'uninst', 'uninstui', 'versions', 'whenplay', 'windows', 'monkey 1'
 
 if (!$Game) {
@@ -30,7 +30,7 @@ New-Item -ItemType Directory $Work -Force | Out-Null; $Work = (Resolve-Path $Wor
 $log = dotnet build "$Drive\drive.csproj" -c Release "-p:AppSrc=$((Resolve-Path $App).Path)" "-p:BaseIntermediateOutputPath=$Work\obj\" -o $bin 2>&1
 if ($LASTEXITCODE) { $log | Select-Object -Last 20; exit 1 }
 
-# every suite has a folder, a stand-in game and shared memory of its own, so they can't get in each other's way
+# every suite has a folder, a desktop, a stand-in game and shared memory of its own, so they can't get in each other's way
 function New-Place($suite) {
     $dir = "$Work\run\" + ($suite -replace ' ', '_'); if (Test-Path $dir) { Get-ChildItem $dir -Recurse -File -Force | ForEach-Object { $_.IsReadOnly = $false }; Remove-Item $dir -Recurse -Force -Confirm:$false }
     New-Item -ItemType Directory "$dir\out", "$dir\hr\mods\Mods", "$dir\pub\Backgrounds" -Force | Out-Null
@@ -42,7 +42,7 @@ function New-Place($suite) {
     $dir
 }
 
-$keep = @{}; foreach ($n in 'WWMTOOL_TEST_CLOSED', 'WWMTOOL_TEST_MEMORY', 'SIMFRAMES', 'SIMCROWD', 'DRIVE_SECONDS', 'TEST_MODS', 'HIDE_SET') { $keep[$n] = [Environment]::GetEnvironmentVariable($n) }
+$keep = @{}; foreach ($n in 'WWMTOOL_TEST_CLOSED', 'WWMTOOL_TEST_MEMORY', 'SIMFRAMES', 'SIMCROWD', 'DRIVE_SECONDS', 'DRIVE_DESK', 'TEST_MODS', 'HIDE_SET') { $keep[$n] = [Environment]::GetEnvironmentVariable($n) }
 $waiting = New-Object System.Collections.ArrayList; foreach ($x in $Suites) { [void]$waiting.Add($x) }; $running = @(); $bad = @(); $clock = [Diagnostics.Stopwatch]::StartNew()
 try {
     $env:WWMTOOL_TEST_CLOSED = '1'; $env:SIMFRAMES = '100000000'; $env:DRIVE_SECONDS = "$Seconds"; $env:TEST_MODS = $Mods
@@ -56,7 +56,7 @@ try {
         $lives = @($running | Where-Object { $live -contains $_.suite }).Count
         $next = $waiting | Where-Object { $live -notcontains $_ -or $lives -lt 5 } | Select-Object -First 1
         if ($next -and $running.Count -lt [Math]::Max(2, [Environment]::ProcessorCount / 2)) {
-            $waiting.Remove($next); $dir = New-Place $next; $env:WWMTOOL_TEST_MEMORY = 'Local\WwmHuntT-' + ($next -replace ' ', '_'); $env:SIMCROWD = if ($next -eq 'character') { '1' } else { $null }
+            $waiting.Remove($next); $dir = New-Place $next; $env:WWMTOOL_TEST_MEMORY = 'Local\WwmHuntT-' + ($next -replace ' ', '_'); $env:DRIVE_DESK = 'test-' + ($next -replace ' ', '_'); $env:SIMCROWD = if ($next -eq 'character') { '1' } else { $null }
             $running += @{ suite = $next; dir = $dir; at = $clock.Elapsed.TotalSeconds; p = Start-Process "$bin\drive.exe" "--desk `"$dir\out`" `"$next`"" -PassThru -WindowStyle Hidden }
         } else { Start-Sleep -Milliseconds 150 }
     }
