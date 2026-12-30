@@ -38,6 +38,7 @@ void inBackground(std::function<void()> f, std::function<void()> failed = {}, co
 std::string busyWith(size_t *queued, u64 *since);   // for the log: what's being loaded, since when (0 = nothing), and how much waits
 void wantResource(Resource *r, std::shared_ptr<Mods> keep);
 void wantShader(Shader *s, std::shared_ptr<Mods> keep);
+D3D_PRIMITIVE_TOPOLOGY topologyOf(const Shader &s);   // what it draws: triangles, unless it says otherwise
 ID3D12PipelineState *drawPipeline(Shader *s, GpuShader *g, DXGI_FORMAT target);
 extern thread_local int t_own;   // above 0: the loader's own DirectX calls, which the hooks let through
 

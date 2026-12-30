@@ -34,7 +34,7 @@ struct Bind {
 
 struct ShaderBinds {
     std::vector<std::pair<UINT, Cpu>> d;
-    std::vector<std::shared_ptr<GpuRes>> uav, srv;
+    std::vector<std::shared_ptr<GpuRes>> uav;
 
     struct Cb {
         int to, from, stage;
@@ -80,6 +80,9 @@ struct Run {
     void go(const Caller &k);
     UINT indices() const;
     UINT points = 0;
+    int callers = 0;   // how often the game's own draw was asked for
+    u64 repeated = 0;   // and how many points that came to, but for the first
+    bool again();
     void sane(UINT &count, UINT &inst);   // no more than a graphics card can do in a moment
     void same(const Caller &k);
     bool tables();

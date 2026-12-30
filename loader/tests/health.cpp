@@ -1,13 +1,14 @@
 // What the log says when things go wrong: a fault while a mod draws, a hang, a lost graphics card, broken mod files, and that folders stay out of it.
 // No game needed, no wwm.exe and no dxgi.dll: the loader's source is built into this program
 // cl /EHa /O2 /Z7 /MT /std:c++17 /utf-8 health.cpp, every .cpp of ..\src but main.cpp, ..\minhook\src\*.c ..\minhook\src\hde\hde64.c d3dcompiler.lib d3d12.lib,
-// then: health <an empty folder> fine | fault | hang | lost | picked | wild | export. For picked and export, set WWMTOOL_TEST_MEMORY to a name of its own, starting with Local\Wwm
+// then: health <an empty folder> fine | fault | hang | lost | picked | wild | export | lines. For picked and export, set WWMTOOL_TEST_MEMORY to a name of its own, starting with Local\Wwm
 #include "../src/engine.h"
 #include "../src/pulse.h"
 #include "../src/hunt.h"
 #include "../minhook/include/MinHook.h"
 #include "check_gpu.h"
 
+static HWND shownIn;
 static std::string logText(const wchar_t *n = L"\\windseal_loader.log") { return text(g_gameDir + n); }
 
 static ComPtr<IDXGISwapChain3> sc;
@@ -24,6 +25,7 @@ static void make() {
     CK(CreateDXGIFactory2(0, IID_PPV_ARGS(&fa)));
     makeQueue();
     HWND w = CreateWindowW(L"STATIC", L"health", WS_OVERLAPPEDWINDOW, 0, 0, 320, 200, 0, 0, 0, 0);
+    shownIn = w;
     DXGI_SWAP_CHAIN_DESC1 s = { 320, 200, DXGI_FORMAT_R8G8B8A8_UNORM, FALSE, { 1, 0 }, DXGI_USAGE_RENDER_TARGET_OUTPUT, 2, DXGI_SCALING_STRETCH, DXGI_SWAP_EFFECT_FLIP_DISCARD };
     ComPtr<IDXGISwapChain1> c;
     CK(fa->CreateSwapChainForHwnd(q.Get(), w, &s, 0, 0, &c));
@@ -127,13 +129,30 @@ int wmain(int c, wchar_t **v) {
     put(g_modsDir + L"\\d3dx.ini", "[Include]\ninclude_recursive = Mods\n");
     put(g_modsDir + L"\\Mods\\a.ini", std::string("[TextureOverrideCoat]\nhash = ") + h + "\nps-t0 = ResourceGone\n$nothing = 1\ndrawindexed = auto\nhandling = skip\n"
                                           "[TextureOverrideFar]\nhash = 12345678\nhandling = skip\n[ResourceGone]\nfilename = gone.dds\n[ResourceBad]\nfilename = a.ini\n");
+    if (how == L"export") {
+        wchar_t n[128];
+        if (GetEnvironmentVariableW(L"WWMTOOL_TEST_MEMORY", n, 100))
+            CreateEventW(0, 0, 0, (std::wstring(n) + L"-hidden").c_str());
+    }
     if (how == L"wild") {   // numbers no graphics card can do anything with
         put(g_modsDir + L"\\Mods\\c.hlsl", "[numthreads(1, 1, 1)] void main() {}");
         put(g_modsDir + L"\\Mods\\wild.ini", std::string("[Constants]\nglobal $big = 0\nglobal $none = 0\n[TextureOverrideWild]\nhash = ") + h +
                                                 "\n$big = 1 / 0\n$none = $big - $big\ndrawindexed = 4000000000, 0, 0\ndrawindexed = $big, $big, $big\ndrawindexed = $none, $none, $none\n"
-                                                "drawindexed = -5, -5, -5\ndrawindexedinstanced = 300, 4000000000, 0, -900000000000, $big\ndraw = $big, 0\ndrawinstanced = 3, $big, $none, -1\n"
+                                                "drawindexed = -5, -5, -5\ndrawindexedinstanced = 300, 4000000000, 0, -900000000000, $big\ndraw = $big, 0\ndrawinstanced = 3, $big, $none, -1\npost run = CommandListOn\n[KeyLoop]\nkey = F6\nrun = CommandListOn\n"
                                                 "[PresentA]\nrun = CustomShaderC\n[PresentB]\nrun = CommandListOn\n[CustomShaderC]\ncs = c.hlsl\ndispatch = 1000000000, 1, 1\ndispatch = 4, 1, 1\ndispatch = $big, $none, -1\n"
                                                 "[CommandListOn]\nrun = CommandListOn\nrun = CommandListOn\nrun = CommandListOn\nrun = CommandListOn\n");
+    }
+    if (how == L"wild") {
+        CreateDirectoryW((g_modsDir + L"\\ShaderFixes_DX12").c_str(), 0);
+        put(g_modsDir + L"\\ShaderFixes_DX12\\0123456789abcdef-vs.dxil", "this isn't a shader, though it's more than 32 bytes long");
+        put(g_modsDir + L"\\ShaderFixes_DX12\\hello-vs.dxil", "x");
+    }
+    if (how == L"lines") {   // all yellow, and then a line across it that takes the green away
+        put(g_modsDir + L"\\Mods\\all.hlsl", "#ifdef VERTEX_SHADER\nfloat4 main(uint i : SV_VertexID) : SV_Position { return float4(i == 1 ? 3 : -1, i == 2 ? 3 : -1, 0, 1); }\n#else\nfloat4 main() : SV_Target { return float4(1, 1, 0, 1); }\n#endif\n");
+        put(g_modsDir + L"\\Mods\\line.hlsl", "#ifdef VERTEX_SHADER\nfloat4 main(uint i : SV_VertexID) : SV_Position { return float4(i ? 1 : -1, 0.195, 0, 1); }\n#else\nfloat4 main() : SV_Target { return float4(0, 1, 0, 1); }\n#endif\n");
+        put(g_modsDir + L"\\Mods\\lines.ini", "[PresentL]\nrun = CustomShaderAll\nrun = CustomShaderLine\n[CustomShaderAll]\nvs = all.hlsl\nps = all.hlsl\ndraw = 3, 0\n"
+                                             "[CustomShaderLine]\nvs = line.hlsl\nps = line.hlsl\ntopology = line_list\nblend = REV_SUBTRACT ONE ONE\ndraw = 2, 0\n"
+                                             "[PresentO]\nrun = CustomShaderOdd\n[CustomShaderOdd]\nvs = all.hlsl\nps = all.hlsl\ntopology = circles\nblend = MIX ONE ONE\ndraw = 0, 0\n");
     }
     put(g_gameDir + L"\\windseal_loader.log", "the one before\n");
     MH_Initialize();
@@ -237,6 +256,14 @@ int wmain(int c, wchar_t **v) {
             }
             return GetTickCount64() - t;
         };
+        // another program holds the name of the list of hidden things as something else
+        check("without that list, only hiding is off", g_h->noHide == 1 && !g_hidden);
+        // a reload counts as done once the mods were read, and that takes a picture
+        UINT q = ++g_h->reloadSeq;
+        Sleep(600);
+        bool early = g_h->reloadDone == q;
+        pictures(300);
+        check("a reload is answered after it, not before", !early && g_h->reloadDone == q);
         check("the loader says where it saves", g_h->version >= 11 && own == (const wchar_t *)g_h->expDir);
         g_h->appTick = GetTickCount();
         g_h->on = 1;
@@ -255,6 +282,19 @@ int wmain(int c, wchar_t **v) {
         ask(ASK_WHO);
         check("a folder that leads elsewhere isn't written in", there(own + L"\\who.bin") && text(else_ + L"\\who.bin") == "precious");
         g_h->on = 0;
+    } else if (how == L"lines") {
+        UINT p = 0;
+        for (int i = 0; i < 100 && p != 0x0000FF; i++) {   // the shaders are made in the background
+            pictures(50);
+            picture(&p);
+        }
+        char q[20];
+        sprintf_s(q, "%06x", p);
+        check("a line is drawn as a line, and its blend takes away instead of adding", p == 0x0000FF, q);
+    } else if (how == L"wild") {
+        g_keyDown = [](int k) { return k == VK_F6; };
+        g_inFront = [] { return shownIn; };
+        pictures(12000);
     } else if (how == L"hang") {
         pictures(1500);
         Sleep(12500);
@@ -283,6 +323,12 @@ int wmain(int c, wchar_t **v) {
         check("the graphics card is fine", d->GetDeviceRemovedReason() == S_OK && SUCCEEDED(picture()));
         check("a shader that wants too much is named", has("[CustomShaderC] wants 1000000000 x 1 x 1 groups"));
         check("a list that never ends is named, and off", has("! [PresentB] never ends"));
+        check("also one that a key runs", has("! [CommandListOn] never ends") && t.find("[CommandListOn] never ends") == t.rfind("[CommandListOn] never ends"));
+        check("and one after the draw", has("[TextureOverrideWild] never ends after the draw"));
+        check("a replacement shader that can't be used is named", has("0123456789abcdef-vs.dxil isn't used: it isn't a finished") && has("hello-vs.dxil isn't used: its name"));
+        check("nothing went wrong in the loader", !has("made a mistake") && !g_off);
+    } else if (how == L"lines") {
+        check("a kind of line or blend that isn't known is named", has("topology = circles isn't known") && has("blend = mix one one isn't known"));
         check("nothing went wrong in the loader", !has("made a mistake") && !g_off);
     } else if (how == L"export") {
         check("nothing went wrong in the loader", !has("made a mistake") && !g_off);

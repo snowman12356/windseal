@@ -3,6 +3,8 @@
 #include <condition_variable>
 #include <d3dcompiler.h>
 #include <deque>
+#include <DirectXPackedVector.h>
+#include <math.h>
 #include <thread>
 
 ID3D12Device *g_dev;
@@ -309,6 +311,8 @@ static bool readDds(const std::vector<BYTE> &b, Dds &o) {
         else
             return false;
     }
+    if (o.volume && (o.layers > 1 || o.d > 2048))   // there's no such thing, and what DirectX says about its size can't be used
+        return false;
     bool bl;
     return o.w && o.h && o.w <= 16384 && o.h <= 16384 && o.mips <= 15 && o.layers <= 2048 && bits(o.fmt, &bl);
 }
@@ -345,6 +349,10 @@ static std::shared_ptr<GpuRes> picture(const std::vector<BYTE> &b, std::string &
     std::vector<UINT64> rb(n);
     UINT64 total = 0;
     g_dev->GetCopyableFootprints(&rd, 0, n, 0, fp.data(), rows.data(), rb.data(), &total);
+    if (!total || total > 4ull << 30) {   // all ones when DirectX can't say
+        why = "its size makes no sense";
+        return nullptr;
+    }
     auto up = make(bufDesc(total), D3D12_HEAP_TYPE_UPLOAD);
     BYTE *z = 0;
     if (!up || FAILED(up->Map(0, 0, (void **)&z)) || !begin()) {
@@ -357,7 +365,7 @@ static std::shared_ptr<GpuRes> picture(const std::vector<BYTE> &b, std::string &
         size_t row = (size_t)rb[i];
         for (UINT k = 0; k < fp[i].Footprint.Depth && ok; k++)
             for (UINT y = 0; y < rows[i]; y++) {
-                if (at + row > b.size()) {
+                if (at > b.size() || row > b.size() - at) {
                     ok = false;
                     break;
                 }
@@ -442,6 +450,73 @@ static DXGI_FORMAT formatOf(std::string f) {
     return i == M.end() ? DXGI_FORMAT_UNKNOWN : i->second;
 }
 
+// "data = 1.0 2.0 3.0": numbers written in the .ini itself, or "letters", as the format says. false: they can't be read, and why
+bool dataOf(const Resource &r, std::vector<BYTE> &b, std::string &why) {
+    DXGI_FORMAT f = formatOf(r.format);
+    bool bl;
+    const UINT el = f ? bits(f, &bl) / 8 : 0;
+    if (!el) {
+        why = r.format.empty() ? "its data needs a format" : "its format isn't known here: " + r.format;
+        return false;
+    }
+    const std::string n = lower(r.format);
+    const char kind = n.find("float") != n.npos ? 'f' : n.find("unorm") != n.npos ? 'u' : n.find("snorm") != n.npos ? 's' : 'i';   // i: whole numbers
+    const UINT one = n.find("32") != n.npos ? 4 : n.find("16") != n.npos ? 2 : 1;
+    const std::string &t = r.data;
+    if (t[0] == '"') {
+        size_t e = t.rfind('"');
+        if (!e || el != 1) {
+            why = !e ? "its data has no closing \"" : "letters as data need a format of one byte, such as R8_UINT";
+            return false;
+        }
+        b.assign(t.begin() + 1, t.begin() + e);
+    } else
+        for (const char *p = t.c_str(); *p;) {
+            if (isspace((unsigned char)*p) || *p == ',') {
+                p++;
+                continue;
+            }
+            char *e, *e2;
+            const double x = strtod(p, &e);
+            const long long w = strtoll(p, &e2, p[0] == '0' && (p[1] | 32) == 'x' ? 16 : 10);
+            if (e == p || (*e && !isspace((unsigned char)*e) && *e != ',')) {
+                why = "its data isn't all numbers: " + std::string(p).substr(0, 40);
+                return false;
+            }
+            const double most = one == 4 ? 4294967295. : one == 2 ? 65535 : 255, half = one == 2 ? 32767 : 127;
+            UINT v = 0;
+            if (kind == 'f' && one == 4) {
+                float y = (float)x;
+                memcpy(&v, &y, 4);
+            } else if (kind == 'f')
+                v = DirectX::PackedVector::XMConvertFloatToHalf((float)x);
+            else if (kind == 'u')
+                v = (UINT)(std::min(1., std::max(0., x)) * most + .5);
+            else if (kind == 's')
+                v = (UINT)(int)floor(std::min(1., std::max(-1., x)) * half + .5);
+            else if (e2 == e)
+                v = (UINT)w;
+            else {
+                why = "its format takes whole numbers: " + std::string(p, (const char *)e);
+                return false;
+            }
+            b.insert(b.end(), (BYTE *)&v, (BYTE *)&v + one);
+            p = e;
+        }
+    // what's not given is 0, as many as the array has
+    const u64 all = (u64)r.arraySize * (r.stride ? r.stride : el), step = r.stride ? r.stride : el;
+    if (all > 1ull << 30) {
+        why = "it's bigger than 1 GB";
+        return false;
+    }
+    if (b.empty()) {
+        why = "its data is empty";
+        return false;
+    }
+    b.resize((size_t)std::max<u64>(all, (b.size() + step - 1) / step * step));
+    return true;
+}
+
 static std::shared_ptr<GpuRes> buffer(const Resource &r, const std::vector<BYTE> &b, std::string &why) {
     auto g = std::make_shared<GpuRes>();
     g->buffer = true;
@@ -503,8 +578,11 @@ static std::shared_ptr<GpuRes> buffer(const Resource &r, const std::vector<BYTE>
         v.Format = g->fmt;
     if (v.Buffer.NumElements && step <= 2048) {
         g->srv = cpuSlot();
-        if (g->srv.ptr)
-            g_dev->CreateShaderResourceView(g->res.Get(), &v, g->srv);
+        if (!g->srv.ptr) {
+            why = "too many files at once";
+            return nullptr;
+        }
+        g_dev->CreateShaderResourceView(g->res.Get(), &v, g->srv);
     }
     if (r.rw) {
         D3D12_UNORDERED_ACCESS_VIEW_DESC u = {};
@@ -515,8 +593,11 @@ static std::shared_ptr<GpuRes> buffer(const Resource &r, const std::vector<BYTE>
         if (raw)
             u.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_RAW;
         g->uav = cpuSlot();
-        if (g->uav.ptr)
-            g_dev->CreateUnorderedAccessView(g->res.Get(), 0, &u, g->uav);
+        if (!g->uav.ptr) {
+            why = "too many files at once";
+            return nullptr;
+        }
+        g_dev->CreateUnorderedAccessView(g->res.Get(), 0, &u, g->uav);
     }
     return g;
 }
@@ -545,6 +626,8 @@ void wantResource(Resource *r, std::shared_ptr<Mods> keep) {
             why = "it has no file";
         else if (!r->file.empty() && !readFile(r->file, b))
             why = "its file can't be read (Windows error " + std::to_string(GetLastError()) + "): " + narrow(r->file);
+        else if (r->file.empty() && !r->data.empty() && !dataOf(*r, b, why))
+            ;   // why says it
         else
             g = pic && r->format.empty() && !r->stride ? picture(b, why) : buffer(*r, b, why);
         if (!g) {
@@ -679,7 +762,32 @@ void wantShader(Shader *s, std::shared_ptr<Mods> keep) {
     }, [s] { s->state = 3; }, "[" + s->name + "]");
 }
 
-static D3D12_BLEND blendOf(const std::string &w) {
+static D3D12_BLEND_OP blendOpOf(const std::string &w, bool *known) {
+    static const std::map<std::string, D3D12_BLEND_OP> M = { { "add", D3D12_BLEND_OP_ADD },
+                                                             { "subtract", D3D12_BLEND_OP_SUBTRACT },
+                                                             { "rev_subtract", D3D12_BLEND_OP_REV_SUBTRACT },
+                                                             { "min", D3D12_BLEND_OP_MIN },
+                                                             { "max", D3D12_BLEND_OP_MAX } };
+    auto i = M.find(w);
+    *known &= i != M.end();
+    return i == M.end() ? D3D12_BLEND_OP_ADD : i->second;
+}
+
+D3D_PRIMITIVE_TOPOLOGY topologyOf(const Shader &s) {
+    static const std::map<std::string, D3D_PRIMITIVE_TOPOLOGY> M = { { "", D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST },
+                                                                     { "triangle_list", D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST },
+                                                                     { "triangle_strip", D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP },
+                                                                     { "line_list", D3D_PRIMITIVE_TOPOLOGY_LINELIST },
+                                                                     { "line_strip", D3D_PRIMITIVE_TOPOLOGY_LINESTRIP },
+                                                                     { "point_list", D3D_PRIMITIVE_TOPOLOGY_POINTLIST } };
+    auto i = M.find(s.topology);
+    if (i != M.end())
+        return i->second;
+    warnOnce("topology" + s.name, "[%s] topology = %s isn't known here, so it draws triangles", s.name.c_str(), s.topology.c_str());
+    return D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+}
+
+static D3D12_BLEND blendOf(const std::string &w, bool *known) {
     static const std::map<std::string, D3D12_BLEND> M = { { "zero", D3D12_BLEND_ZERO },
                                                           { "one", D3D12_BLEND_ONE },
                                                           { "src_color", D3D12_BLEND_SRC_COLOR },
@@ -691,6 +799,7 @@ static D3D12_BLEND blendOf(const std::string &w) {
                                                           { "dest_color", D3D12_BLEND_DEST_COLOR },
                                                           { "inv_dest_color", D3D12_BLEND_INV_DEST_COLOR } };
     auto i = M.find(w);
+    *known &= i != M.end();
     return i == M.end() ? D3D12_BLEND_ONE : i->second;
 }
 
@@ -709,17 +818,24 @@ ID3D12PipelineState *drawPipeline(Shader *s, GpuShader *g, DXGI_FORMAT target) {
     auto &b = d.BlendState.RenderTarget[0];
     b.RenderTargetWriteMask = 15;
     char o[32] = {}, x[32] = {}, y[32] = {};
+    bool known = true;
     if (sscanf_s(s->blend.c_str(), "%31s %31s %31s", o, 32, x, 32, y, 32) == 3) {
         b.BlendEnable = TRUE;
-        b.SrcBlend = blendOf(x);
-        b.DestBlend = blendOf(y);
-        b.BlendOp = b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+        b.SrcBlend = blendOf(x, &known);
+        b.DestBlend = blendOf(y, &known);
+        b.BlendOp = blendOpOf(o, &known);
+        b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
         b.SrcBlendAlpha = D3D12_BLEND_ONE;
         b.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
     }
-    d.PrimitiveTopologyType = s->topology.find("line") == 0    ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE
-                              : s->topology.find("point") == 0 ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT
-                                                               : D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    else
+        known = s->blend.empty() || s->blend == "disable";
+    if (!known)
+        warnOnce("blend" + s->name, "[%s] blend = %s isn't known here, so it may look different", s->name.c_str(), s->blend.c_str());
+    const auto t = topologyOf(*s);
+    d.PrimitiveTopologyType = t == D3D_PRIMITIVE_TOPOLOGY_LINELIST || t == D3D_PRIMITIVE_TOPOLOGY_LINESTRIP ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE
+                              : t == D3D_PRIMITIVE_TOPOLOGY_POINTLIST                                         ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT
+                                                                                                             : D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
     d.NumRenderTargets = 1;
     d.RTVFormats[0] = target;
     d.SampleDesc.Count = 1;

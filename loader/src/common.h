@@ -50,6 +50,7 @@ bool readFile(const std::wstring &path, std::vector<BYTE> &out, u64 most = 1ull 
 std::wstring fullPath(const std::wstring &path);   // whole and tidy, without .. or the wrong kind of slash
 // a file that a mod names, as a whole path. Empty when it isn't in the mods folder: a mod has no business anywhere else on this PC
 std::wstring modFile(const std::wstring &dir, const std::wstring &name);
+bool leadsAway(const std::wstring &path);   // a link somewhere in it goes to another computer. That one isn't asked anything
 // The game may run with more rights than the program that can write in these folders. So a file is only written, or deleted, when it really is
 // where it seems to be: not a link, and not in a folder that leads somewhere else. rel: the file, seen from root
 HANDLE makeOwn(const std::wstring &root, const std::wstring &rel, DWORD share = 0);   // empty, to write in; when it fails, GetLastError says why

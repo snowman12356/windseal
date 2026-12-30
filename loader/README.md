@@ -32,8 +32,8 @@ The game runs as administrator, and mods come from anyone. So:
 - A mod names files only inside `mods_dir` (`modFile` in `common.cpp`), also in `#include`. `..\Other mod\a.dds` is fine, anything outside is left out and logged.
 - `.bin` shaders that come with a mod aren't used: the loader makes its own from the `.hlsl`.
 - One draw or picture runs at most 100,000 commands, and draws at most 16 million points in place of a mesh; an expression has at most 1,000 parts, an `.ini` 16 MB,
-  a stride 2,048 bytes. A section that never ends is switched off and named in the log.
-- The loader writes only in `wwm_dx12` in the game folder, its log, and `d3dx_user.ini`, and never through a link (`makeOwn`).
+  a stride 2,048 bytes. A section that never ends is switched off and named in the log, also one that a key runs, or that runs after the draw.
+- The loader writes only in `wwm_dx12` in the game folder, its log, and `d3dx_user.ini`, and never through a link (`makeOwn`). Links the player put in the mods folder are followed, but never to another computer (`leadsAway`).
 - The shared memory is only for the person who is signed in and who the game runs as. Since version 11 of its layout `expDir` is where the loader says it saves,
   not where it's told to; `ASK_WHO` answers every 2 seconds at most; only keys nobody types with are watched, and only for a `Windseal.exe`.
 
@@ -80,9 +80,18 @@ Folders of the PC are left out: `<mods>`, `<game>` and `<elsewhere>` stand in fo
 Put `<the game's shader ID, 16 characters>-vs.dxil` in a folder called `ShaderFixes_DX12`, inside the mod or next to `Mods`.
 They have to be compiled for DirectX 12 (DXIL) and take the same inputs as the game's. One is used only where a mod draws a
 mesh with that shader; the rest of the game keeps its own. If two have the same ID, the one next to `Mods` wins. They are read
-when the game starts, not on F10.
+when the game starts, not on F10. One that can't be used is named in the log, with the reason.
+
+`data = 1.0 2.0 3.0` in a `[Resource]` without a file gives a buffer its numbers, as its `format` says; with a format of one byte also `"letters"`.
+What `array` has room for beyond them is 0. `blend` takes ADD, SUBTRACT, REV_SUBTRACT, MIN and MAX; `topology` lists and strips of triangles and lines, and points.
 
 ## Not yet
+What a mod asks for and isn't done is named in the log ("can't be done yet"), and Windseal's check of a mod names it too.
+- in `[TextureOverride]` and `[ShaderOverride]`: `match_first_vertex`, `match_vertex_count`, `filter_index`, `checktextureoverride` other than `ib`, `iteration`, `override_byte_stride`,
+  `override_vertex_count`, `uav_byte_stride`, `max_executions_per_frame`, `depth_filter`, `partner`, `model`. The section then counts for every draw of its mesh or shader
+- in `[CustomShader]`: `hs`, `ds`, `gs`, `sampler`, `depth_...`, `fill` other than solid, and `o0` other than the finished picture
+- custom shaders that draw while the game draws a mesh: they draw from `[Present]` and keys only
+- `delay` and `transition` in `[Key]`, and `[Preset]` sections
 - replacement pixel shaders, and `.hlsl` or `.txt` files in `ShaderFixes_DX12`
 - mods in DirectX 11: the game runs there without mods
 - `ResourceX = copy ...` / `ref ...`, matching by picture or vertex buffer ID, `[ShaderRegex]`

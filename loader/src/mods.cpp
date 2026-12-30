@@ -170,13 +170,17 @@ struct Reader {
     std::vector<std::pair<std::wstring, std::pair<std::wstring, std::string>>> found;   // by whole path in capitals: the order mods load in
 
     void readFolder(const std::wstring &dir, const std::string &rel, const std::vector<std::string> &skip, int depth) {
-        if (depth > 32)
+        if (depth > 32) {
+            ::warn("%s isn't read: it's more than 32 folders deep", rel.c_str());
             return;
+        }
         std::vector<std::pair<std::string, std::wstring>> ini, sub;
         WIN32_FIND_DATAW d;
         HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &d);
-        if (h == INVALID_HANDLE_VALUE)
+        if (h == INVALID_HANDLE_VALUE) {
+            ::warn("the folder %s can't be read, so no mods come from there (Windows error %lu)", rel.c_str(), GetLastError());
             return;
+        }
         do {
             std::wstring n = d.cFileName;
             if (n == L"." || n == L"..")
@@ -188,6 +192,10 @@ struct Reader {
                     no = true;
             if (no)
                 continue;
+            if ((d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && leadsAway(dir + L"\\" + n)) {
+                ::warn("%s\\%s isn't read: it leads to another computer", rel.c_str(), narrow(n).c_str());
+                continue;
+            }
             if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
                 sub.push_back({ k, n });
             else if (k.size() > 4 && k.compare(k.size() - 4, 4, ".ini") == 0)
@@ -451,6 +459,7 @@ struct Reader {
         return r;
     }
 
+    static constexpr const char *LEFTOUT = "this can't be done yet, so the line is left out";
     static constexpr const char *OUTSIDE = "a mod can only use files in the mods folder, so this one is left out";
 
     // ---- commands ----
@@ -486,24 +495,16 @@ struct Reader {
             s.indexCount = atoi(v.c_str());
             return true;
         }
-        static const std::set<std::string> quiet = { "match_first_vertex",
-                                                     "match_vertex_count",
-                                                     "filter_index",
-                                                     "allow_duplicate_hash",
-                                                     "checktextureoverride",
-                                                     "analyse_options",
-                                                     "iteration",
-                                                     "override_byte_stride",
-                                                     "override_vertex_count",
-                                                     "uav_byte_stride",
-                                                     "stereomode",
-                                                     "deny_cpu_read",
-                                                     "expand_region_copy",
-                                                     "max_executions_per_frame",
-                                                     "depth_filter",
-                                                     "partner",
-                                                     "model" };
-        return quiet.count(k) > 0;
+        // known, but not done. The first ones change what a mod does, the others make no difference here
+        static const std::set<std::string> missing = { "match_first_vertex", "match_vertex_count",    "filter_index",    "checktextureoverride", "iteration",
+                                                       "override_byte_stride", "override_vertex_count", "uav_byte_stride", "max_executions_per_frame", "depth_filter",
+                                                       "partner", "model" },
+                                           quiet = { "allow_duplicate_hash", "analyse_options", "stereomode", "deny_cpu_read", "expand_region_copy" };
+        if (missing.count(k) && !(k == "checktextureoverride" && lower(v) == "ib")) {   // meshes are always looked up by their index buffer
+            warn(LEFTOUT, k + " = " + v);
+            return true;
+        }
+        return quiet.count(k) || missing.count(k);
     }
 
     // the number of a register, such as the 12 in ps-t12
@@ -785,6 +786,12 @@ struct Reader {
             s.topology = lower(v);
         else if (k == "o0" || k == "hs" || k == "ds" || k == "gs" || k == "od" || k == "sampler" || k == "flags" || k == "max_executions_per_frame" ||
                  starts(k, "depth_") || k == "fill") {
+            // fine when it asks for what's done anyway: these shaders draw onto the finished picture, filled, without a depth
+            std::string l = lower(v);
+            bool same = l == "null" || k == "flags" || (k == "o0" && l.size() >= 2 && l.compare(l.size() - 2, 2, "bb") == 0) || (k == "fill" && l == "solid") ||
+                        (k == "depth_enable" && (l == "false" || l == "0")) || (k == "depth_write_mask" && l == "zero");
+            if (!same)
+                warn(LEFTOUT, k + " = " + v);
         } else
             return false;
         return true;
@@ -902,8 +909,10 @@ struct Reader {
                         f.push_back(strtof(p_.c_str(), 0));
                     k->vars.push_back({ x_, f });
                 }
-            } else if (n != "delay" && n != "transition" && n != "release_transition" && n != "transition_type" && n != "release_transition_type" &&
-                       n != "smart")
+            } else if (n == "delay" || n == "transition" || n == "release_transition") {
+                if (atoi(v.c_str()))
+                    warn(LEFTOUT, l.text);
+            } else if (n != "transition_type" && n != "release_transition_type" && n != "smart")
                 warn("not supported", l.text);
         }
         if (!k->keys.empty())
@@ -1118,6 +1127,8 @@ struct Reader {
                 }
             } else if (r.kind == "shaderregex")
                 warn("can't be done in DirectX 12", r.name);
+            else if (r.kind == "preset")
+                warn("a section of this kind can't be done yet, so it's left out", r.name);
         }
         if (m.reload.keys.empty())
             m.reload.keys.push_back({ { VK_F10 }, { 16, 17, 18 } });   // as in 3DMigoto

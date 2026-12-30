@@ -150,10 +150,9 @@ static void huntLoop() {
         if (g_off)
             continue;
         g_h->addTick = GetTickCount();
-        if (g_h->reloadSeq != g_h->reloadDone) {
-            UINT q = g_h->reloadSeq;
+        if (UINT q = g_h->reloadSeq; q != g_reloadAsked) {
+            g_reloadAsked = q;   // before the reload itself: readMods answers with the number it finds when it begins
             reloadMods();
-            g_h->reloadDone = q;
             say("reload asked for by Windseal");
         }
         {
@@ -299,14 +298,15 @@ void huntStart() {
     else
         warn("hiding for now won't work (Windows error %lu)", GetLastError());
     g_seq = h->expSeq;
-    h->reloadDone = h->reloadSeq;
+    g_reloadAsked = h->reloadDone = h->reloadSeq;
     h->freeze = 0;
     h->look = 0;
     h->app = 0;
     h->pressed[0] = h->pressed[1] = h->front = 0;
     h->down = 0;
     wcsncpy_s(h->expDir, (g_gameDir + L"\\" + EXPORTS).c_str(), _TRUNCATE);
-    h->version = g_hidden ? 11 : 6;   // 8: what's marked also blinks in a frozen picture. 9: or turns yellow or pink. 10: the overlay's keys. 11: saves in a folder of its own
+    h->noHide = g_hidden ? 0 : 1;
+    h->version = 11;   // 8: what's marked also blinks in a frozen picture. 9: or turns yellow or pink. 10: the overlay's keys. 11: saves in a folder of its own
     h->magic = 0x544E5548;
     g_h = h;
     CloseHandle(CreateThread(0, 0, huntThread, 0, 0, 0));

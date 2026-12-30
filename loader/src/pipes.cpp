@@ -42,8 +42,17 @@ static void fixesIn(const std::wstring &dir) {
         return;
     do {
         u64 id = wcstoull(d.cFileName, 0, 16);
+        const std::wstring at = dir + L"\\" + d.cFileName;
         Fix f;
-        if (id && !g_fixes.count(id) && readFile(dir + L"\\" + d.cFileName, f.code) && f.code.size() > 32 && !memcmp(f.code.data(), "DXBC", 4)) {
+        if (g_fixes.count(id))
+            say("%s isn't used: there's another one for that shader", narrow(at).c_str());
+        else if (!id)
+            warn("%s isn't used: its name has to start with the 16 characters of the game's shader ID", narrow(at).c_str());
+        else if (!readFile(at, f.code))
+            warn("%s isn't used: it can't be read (Windows error %lu)", narrow(at).c_str(), GetLastError());
+        else if (f.code.size() <= 32 || memcmp(f.code.data(), "DXBC", 4))
+            warn("%s isn't used: it isn't a finished shader", narrow(at).c_str());
+        else {
             f.reads = reads(f.code.data(), f.code.size());
             g_fixes[id] = std::move(f);
         }

@@ -4,6 +4,7 @@
 #include <psapi.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <winioctl.h>
 
 std::wstring g_gameDir, g_modsDir;
 bool g_debug;
@@ -367,7 +368,68 @@ std::wstring modFile(const std::wstring &dir, const std::wstring &name) {
         return L"";
     std::wstring f = fullPath(dir + L"\\" + name), in = fullPath(g_modsDir) + L"\\";
     bool under = f.size() > in.size() && CompareStringOrdinal(f.c_str(), (int)in.size(), in.c_str(), (int)in.size(), TRUE) == CSTR_EQUAL;
-    return under && f.find(L"\\..") == f.npos ? f : L"";
+    return under && f.find(L"\\..") == f.npos && !leadsAway(f) ? f : L"";
+}
+
+// where a link goes, read from the link itself, so that nothing is opened there. Empty when it's no link
+static std::wstring linkTo(const std::wstring &p) {
+    DWORD at = GetFileAttributesW(p.c_str());
+    if (at == INVALID_FILE_ATTRIBUTES || !(at & FILE_ATTRIBUTE_REPARSE_POINT))
+        return L"";
+    HANDLE h = CreateFileW(p.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, 0);
+    if (h == INVALID_HANDLE_VALUE)
+        return L"";
+    std::vector<BYTE> b(MAXIMUM_REPARSE_DATA_BUFFER_SIZE);
+    DWORD n = 0;
+    bool ok = DeviceIoControl(h, FSCTL_GET_REPARSE_POINT, 0, 0, b.data(), (DWORD)b.size(), &n, 0) != 0;
+    CloseHandle(h);
+    if (!ok || n < 16)
+        return L"";
+    const UINT tag = *(const UINT *)b.data();
+    if (tag != IO_REPARSE_TAG_SYMLINK && tag != IO_REPARSE_TAG_MOUNT_POINT)   // OneDrive's files and the like
+        return L"";
+    const size_t text = tag == IO_REPARSE_TAG_SYMLINK ? 20 : 16, off = *(const USHORT *)&b[8], len = *(const USHORT *)&b[10];
+    return text + off + len <= n ? std::wstring((const wchar_t *)&b[text + off], len / 2) : L"";
+}
+
+static bool elsewhere(const std::wstring &p) {   // a whole path on another computer
+    if (p.size() > 1 && p[0] == L'\\' && p[1] == L'\\')
+        return true;
+    return p.size() > 1 && p[1] == L':' && GetDriveTypeW((p.substr(0, 2) + L"\\").c_str()) == DRIVE_REMOTE;
+}
+
+bool leadsAway(const std::wstring &path) {
+    std::wstring p = path;
+    for (int links = 0; links < 32; links++) {
+        const std::wstring home = fullPath(g_modsDir) + L"\\";   // the mods folder itself may be anywhere
+        const bool in = p.size() > home.size() && CompareStringOrdinal(p.c_str(), (int)home.size(), home.c_str(), (int)home.size(), TRUE) == CSTR_EQUAL;
+        if (!in && elsewhere(p))
+            return true;
+        bool found = false;
+        for (size_t i = in ? home.size() : 3; i < p.size() && !found; i++) {
+            i = std::min(p.find(L'\\', i), p.size());
+            std::wstring to = linkTo(p.substr(0, i));
+            if (to.empty())
+                continue;
+            if (!_wcsnicmp(to.c_str(), L"\\??\\UNC\\", 8))
+                return true;
+            if (to.compare(0, 4, L"\\??\\") == 0)
+                to = to.substr(4);
+            else if (to.size() > 1 && to[0] == L'\\' && to[1] == L'\\')
+                return true;
+            else if (to[0] == L'\\')
+                to = p.substr(0, 2) + to;
+            else
+                to = p.substr(0, p.find_last_of(L'\\', i - 1)) + L"\\" + to;
+            if (to.compare(0, 7, L"Volume{") == 0)   // a drive of this PC without a letter
+                return false;
+            p = fullPath(to + p.substr(i));
+            found = true;
+        }
+        if (!found)
+            return false;
+    }
+    return true;   // links in a circle
 }
 
 // where an open file or folder really is, after all links

@@ -32,12 +32,13 @@ struct Hunt {
     volatile LONG pressed[2];   // how often each was pressed, with the game or Windseal in front
     volatile UINT down;         // which are held now: 1, 2
     volatile LONG front;        // a window of Windseal's that wants to be in front. Only the program that is there can hand that over
-    UINT pad[5];
+    volatile UINT noHide;   // 1 = the list of hidden meshes couldn't be made, so hiding for now doesn't work
+    UINT pad[4];
     HuntRow row[8192];
 };
 
 #pragma pack(pop)
-static_assert(sizeof(HuntRow) == 48 && offsetof(Hunt, freeze) == 576 && offsetof(Hunt, look) == 580 && offsetof(Hunt, front) == 608 && offsetof(Hunt, row) == 632, "Windseal reads this layout");
+static_assert(sizeof(HuntRow) == 48 && offsetof(Hunt, freeze) == 576 && offsetof(Hunt, look) == 580 && offsetof(Hunt, front) == 608 && offsetof(Hunt, noHide) == 612 && offsetof(Hunt, row) == 632, "Windseal reads this layout");
 inline Hunt *g_h;
 
 struct Hidden {
@@ -53,6 +54,7 @@ static const UINT HN = 8192;
 static const wchar_t EXPORTS[] = L"wwm_dx12\\export";   // in the game folder. The only place exports go, whoever asks
 inline ULONGLONG g_until;
 inline UINT g_seq;
+inline std::atomic<UINT> g_reloadAsked;   // the newest reload Windseal asked for. It's told that it's done once the mods were read again
 
 struct Grab {
     ComPtr<ID3D12Resource> res;

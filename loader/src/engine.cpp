@@ -72,6 +72,7 @@ static void readMods() {
     Stage now(g_beat.stage, "reading the mods");
     Doing doing("reading the mods");
     u64 t = GetTickCount64();
+    const UINT asked = g_reloadAsked;   // one that's asked for from here on gets a reading of its own
     if (s_saveAt) {   // a key was pressed just now: that has to be in the file before it's read again
         Wr w(g_ml);
         saveUser(*g_mods);
@@ -84,6 +85,8 @@ static void readMods() {
     g_beat.modsAt = micros() / 1000000;
     t = GetTickCount64() - t;
     say("reading the mods took %llu ms%s", t, t > 500 ? "; the game stood still for that long" : "");
+    if (g_h)
+        g_h->reloadDone = asked;
 }
 
 // the mods' keys and [Present] sections. over: labels to draw on the picture, jobs: compute shaders to run
@@ -104,11 +107,20 @@ static void runMods(std::vector<Overlay> &over, std::vector<Job> &jobs) {
     Run r;
     r.over = &over;
     r.jobs = &jobs;
-    HWND fw = GetForegroundWindow();
+    HWND fw = g_inFront();
     DWORD fp = 0;
     if (fw)
         GetWindowThreadProcessId(fw, &fp);
-    pollKeys(m, fp == GetCurrentProcessId(), [&](Section *s, bool post) { r.exec(post ? s->post : s->cmds, 0); });
+    pollKeys(m, fp == GetCurrentProcessId(), [&](Section *s, bool post) {
+        if (s->ready == 3)
+            return;
+        r.steps = 0;
+        r.exec(post ? s->post : s->cmds, 0);
+        if (r.endless()) {
+            warn("[%s] never ends: its lists run each other over and over. Keys don't run it any more", s->name.c_str());
+            s->ready = 3;
+        }
+    });
     r.steps = 0;
     for (auto *s : m.present) {
         if (s->ready == 3)
@@ -189,7 +201,7 @@ static void paint(IDXGISwapChain *sc, ID3D12CommandQueue *q, std::vector<Overlay
             if (auto *p = drawPipeline(o.s, o.g.get(), bd.Format)) {
                 l->SetPipelineState(p);
                 l->SetGraphicsRootDescriptorTable(0, o.table);
-                l->IASetPrimitiveTopology(o.s->topology == "triangle_strip" ? D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                l->IASetPrimitiveTopology(topologyOf(*o.s));
                 l->DrawInstanced(o.count, 1, o.first, 0);
             }
         barrier(l, bb.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);

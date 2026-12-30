@@ -131,6 +131,23 @@ void Run::sane(UINT &count, UINT &inst) {
         warnOnce("points" + (curShader ? curShader->name : std::to_string(s ? s->id : 0)), "a mod wants to draw %u points %u times in place of mesh %08x: only a part of that is drawn", c0, i0, s ? s->id : 0);
 }
 
+// The game's own draw, once more. The first time is what the game asked for anyway, however big it is. After that there's an end to it, but a far one:
+// body mods draw a mesh in dozens of small pieces this way, each with an index buffer of its own
+static const u64 MOSTAGAIN = 1u << 26;
+
+bool Run::again() {
+    if (!callers++)
+        return true;
+    // no more than the index buffer in use has. For an indirect one that's all that's known: the rest only the card knows
+    u64 n = (c->k == Caller::Plain ? c->count : c->k == Caller::Indexed ? std::min(c->count, indices()) : indices()) * (u64)insts();
+    if (repeated + n <= MOSTAGAIN) {
+        repeated += n;
+        return true;
+    }
+    warnOnce("again" + std::to_string(s ? s->id : 0), "a mod wants to draw mesh %08x too many times: the rest is left out", s ? s->id : 0);
+    return false;
+}
+
 void Run::exec(std::vector<Cmd> &v, int depth) {
     if (depth > 16)
         return;
@@ -214,7 +231,7 @@ void Run::exec(std::vector<Cmd> &v, int depth) {
             }
             break;
         case Cmd::DrawCaller:
-            if (c_ok())
+            if (c_ok() && again())
                 go(*this->c);
             break;
         case Cmd::Draw:
@@ -261,6 +278,7 @@ void Run::exec(std::vector<Cmd> &v, int depth) {
                 k.inst = insts();
                 k.inst0 = this->c->inst0;
                 k.count = indices();
+                sane(k.count, k.inst);
                 go(k);
             }
             break;
@@ -490,8 +508,8 @@ static bool drawMods(List *l, St &s, const Caller &c, int tint) {
     for (Section *x : ran) {
         r.steps = 0;
         r.exec(x->post, 0);
-        if (r.endless())
-            x->ready = 3;
+        if (r.endless() && x->ready.exchange(3) != 3)
+            warn("%s never ends after the draw: its lists run each other over and over. It stays off", x->name.c_str());
     }
     r.back();
     s.n[T_MOD] += r.drawn;
