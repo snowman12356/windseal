@@ -8,18 +8,18 @@ public static partial class Mods {
     public static void AddKey(Settings s, Mod m, string key) {
         Ready();
         if (!Regex.IsMatch(key, "^(F([1-9]|1[0-2])|[A-Z0-9])$"))
-            throw new Exception("Use F1 to F12, a letter or a number.");
+            throw new UserError("Use F1 to F12, a letter or a number.");
         if (m.Inis.Length != 1 || m.Keys.Count > 0)
-            throw new Exception("This mod already has its own keys or is more complex, so change it in its .ini file.");
+            throw new UserError("This mod already has its own keys or is more complex, so change it in its .ini file.");
         var f = m.Inis[0];
         var src = IniText.Read(f);
         bool crlf = src.Contains("\r\n");
         src = src.Replace("\r\n", "\n");
         if (Regex.IsMatch(src, @"(?im)^\s*(\[Constants\]|if |\$)"))
-            throw new Exception("This mod already has its own on/off logic, so change it in its .ini file.");
+            throw new UserError("This mod already has its own on/off logic, so change it in its .ini file.");
         var other = List(s).FirstOrDefault(o => o.On && o.Dir != m.Dir && o.RawKeys.Contains(key));
         if (other != null)
-            throw new Exception("\"" + other.Name + "\" already uses " + key + ".");
+            throw new UserError("\"" + other.Name + "\" already uses " + key + ".");
         var o1 = new StringBuilder("[Constants]\nglobal persist $on = 1\n\n[Key_OnOff]\nkey = no_modifiers " + (key.Length > 1 ? "VK_" + key : key)
             + "\ntype = cycle\n$on = 0, 1\n\n");
         int gated = 0;
@@ -52,7 +52,7 @@ public static partial class Mods {
             gated++;
         }
         if (gated == 0)
-            throw new Exception("There's nothing in this mod that a key could switch.");
+            throw new UserError("There's nothing in this mod that a key could switch.");
         var all = o1.ToString().TrimEnd('\n') + "\n";
         File.Copy(f, IniText.NewCopy(m, f), true);
         IniText.Write(f, crlf ? all.Replace("\n", "\r\n") : all);
@@ -68,7 +68,7 @@ public static partial class Mods {
     public static int SwapId(Mod m, uint a, uint b, Dictionary<uint, uint> ids = null) {
         Ready();
         if (ids != null && ids.Now(b) != b)
-            throw new Exception(b.ToString("x8") + " is an old ID: it was changed to " + ids.Now(b).ToString("x8") + " for all mods. Undo that first, in More, Changed mesh IDs.");
+            throw new UserError(b.ToString("x8") + " is an old ID: it was changed to " + ids.Now(b).ToString("x8") + " for all mods. Undo that first, in More, Changed mesh IDs.");
         int n = 0;
         var todo = new List<(string file, byte[] was, byte[] now)>();
         foreach (var f in m.Inis) {

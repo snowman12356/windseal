@@ -18,15 +18,15 @@ public partial class GameMesh {
     public static List<Edited> ReadGlb(string file) {
         try {
             return Parse(file);
-        } catch (Exception e) when (e is not IOException && e.GetType() != typeof(Exception)) {
-            throw new Exception("That .glb file is damaged or incomplete. Export it from Blender again.");
+        } catch (Exception e) when (e is not (IOException or UnauthorizedAccessException or UserError)) {
+            throw new UserError("That .glb file can't be read. It may be damaged or incomplete, so export it from Blender again. If that doesn't help, Tools, Logs and report, says why.", e);
         }
     }
 
     static List<Edited> Parse(string file) {
         var b = File.ReadAllBytes(file);
         if (b.Length < 20 || BitConverter.ToUInt32(b) != 0x46546C67)
-            throw new Exception("That isn't a .glb file. In Blender, use File > Export > glTF 2.0 and pick glTF Binary (.glb).");
+            throw new UserError("That isn't a .glb file. In Blender, use File > Export > glTF 2.0 and pick glTF Binary (.glb).");
         int jl = BitConverter.ToInt32(b, 12);
         using var d = JsonDocument.Parse(b.AsMemory(20, jl));
         var g = d.RootElement;
@@ -34,7 +34,7 @@ public partial class GameMesh {
         JsonElement A(string k) => g.TryGetProperty(k, out var x) ? x : default;
         int I(JsonElement e, string k, int def = -1) => e.TryGetProperty(k, out var x) ? x.GetInt32() : def;
         if (g.TryGetProperty("extensionsRequired", out var xr) && xr.GetArrayLength() > 0)
-            throw new Exception("The file uses " + xr[0].GetString() + ". Export again with compression turned off.");
+            throw new UserError("The file uses " + xr[0].GetString() + ". Export again with compression turned off.");
         float[] Read(int a, int k) {
             var q = A("accessors")[a];
             int ct = I(q, "componentType"), n = I(q, "count");
@@ -123,7 +123,7 @@ public partial class GameMesh {
                 if (id == "" && nm.TrimStart().StartsWith("Icosphere"))
                     continue;
                 if (id == "")
-                    throw new Exception("\"" + nm.Trim()
+                    throw new UserError("\"" + nm.Trim()
                         + "\" has lost its mesh ID. Keep the 8-character ID at the start of the object's name, or keep one of the original materials on it.");
                 int part = h.Success ? int.Parse(h.Groups[2].Value) : 0;
                 if (!by.TryGetValue(id, out var ed))
@@ -158,9 +158,9 @@ public partial class GameMesh {
                         var bn = j < joints.Length ? joints[j] : "";
                         var z = Regex.Match(bn, @"([0-9a-f]{8})_bone_([0-9]{3})");
                         if (!z.Success)
-                            throw new Exception("The bone \"" + bn + "\" isn't one of the original bones. Paint weights only on bones named " + id + "_bone_…");
+                            throw new UserError("The bone \"" + bn + "\" isn't one of the original bones. Paint weights only on bones named " + id + "_bone_…");
                         if (z.Groups[1].Value != id)
-                            throw new Exception("Part of " + id + " is weighted to a bone of " + z.Groups[1].Value + ". Each mesh has to use its own bones.");
+                            throw new UserError("Part of " + id + " is weighted to a bone of " + z.Groups[1].Value + ". Each mesh has to use its own bones.");
                         int bi = int.Parse(z.Groups[2].Value);
                         l.Add((bi, w));
                     }
@@ -175,7 +175,7 @@ public partial class GameMesh {
             }
         }
         if (by.Count == 0)
-            throw new Exception("There's no mesh in that file.");
+            throw new UserError("There's no mesh in that file.");
         return by.Values.ToList();
     }
 }

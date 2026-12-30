@@ -48,11 +48,11 @@ public static class MeshIds {
     public static void Change(Settings s, uint a, uint b) {
         Mods.Ready();
         if (a == 0 || b == 0 || a == b)
-            throw new Exception("Those two IDs can't be used: they have to be different, and not 00000000.");
+            throw new UserError("Those two IDs can't be used: they have to be different, and not 00000000.");
         if (s.ModsDir == "" || !Directory.Exists(s.ModsDir))
-            throw new Exception("The mods folder is missing.");
+            throw new UserError("The mods folder is missing.");
         if (Version.TryParse(Game.LoaderVersion(s.Win64r), out var v) && v < Since)
-            throw new Exception("The mod loader in the game folder is " + v + ", and this needs " + Since + " or newer. Update it, or pick \"" + OneMod + "\".");
+            throw new UserError("The mod loader in the game folder is " + v + ", and this needs " + Since + " or newer. Update it, or pick \"" + OneMod + "\".");
         var l = Load(s);
         foreach (var k in l.Where(x => x.Value == a).Select(x => x.Key).ToList())
             l[k] = b;

@@ -1,6 +1,11 @@
 using System.Text.RegularExpressions;
 namespace WwmTool;
 
+// Something the person has to know or do, in words meant for them. Anything else that's thrown is a fault, and goes to the log whole
+public sealed class UserError : Exception {
+    public UserError(string words, Exception because = null) : base(words, because) { }
+}
+
 // What a person gets to read when something fails. Windseal's own messages stay as they are; Windows' and .NET's about files are said
 // in plain words, with the name of the file. The whole error goes to windseal.log
 public static class Plain {
@@ -22,7 +27,8 @@ public static class Plain {
                 DriveFull or HandleDriveFull => "The drive is full. Make some room, then try again.",
                 _ => e.Message
             },
-            _ => e.Message
+            UserError or OperationCanceledException or System.ComponentModel.Win32Exception => e.Message,
+            _ => "Something went wrong inside Windseal. Tools, Logs and report, has the details."
         };
     }
 

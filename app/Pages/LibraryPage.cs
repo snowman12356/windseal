@@ -79,7 +79,7 @@ public sealed class LibraryPage : Page {
 
     Asset One() {
         var l = wall.Selected;
-        return l.Count == 1 ? l[0] : throw new Exception("Pick one thing in the library first.");
+        return l.Count == 1 ? l[0] : throw new UserError("Pick one thing in the library first.");
     }
 
     public async Task LoadLibrary() {
@@ -134,7 +134,7 @@ public sealed class LibraryPage : Page {
             return;
         }
         if (!Library.Room(s))
-            throw new Exception("There's less than 5 GB free on that drive. Make some room, or pick another place for the library in Tools.");
+            throw new UserError("There's less than 5 GB free on that drive. Make some room, or pick another place for the library in Tools.");
         if (!Live.GoLive())
             return;
         collecting = true;
@@ -216,9 +216,9 @@ public sealed class LibraryPage : Page {
     async Task<bool> UseAssets() {
         var l = wall.Selected;
         if (l.Count == 0)
-            throw new Exception("Pick something in the library first.");
+            throw new UserError("Pick something in the library first.");
         if (l.Count > 12)
-            throw new Exception("That's a lot at once. Pick up to 12 things.");
+            throw new UserError("That's a lot at once. Pick up to 12 things.");
         string d = null;
         await Work(() => d = Library.Use(s, l, Find.SetDir(l.Select(a => a.Ib).ToList())));
         Change.OpenSet(d);
@@ -229,7 +229,7 @@ public sealed class LibraryPage : Page {
         var l = wall.Selected.Select(a => a.Ib).ToHashSet();
         var seen = hunter.Meshes(true).Select(m => m.Ib).ToHashSet();
         if (!l.Overlaps(seen))
-            throw new Exception("The game isn't drawing it right now.");
+            throw new UserError("The game isn't drawing it right now.");
         Live.Blink = l;
         hunter.Blink(Live.Blink.Contains);
         await Task.Delay(5000);

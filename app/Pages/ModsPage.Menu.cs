@@ -56,7 +56,7 @@ public sealed partial class ModsPage {
     async Task FixId() {
         var m = Sel();
         if (m.Meshes.Count == 0)
-            throw new Exception("This mod doesn't change any mesh.");
+            throw new UserError("This mod doesn't change any mesh.");
         if (Live.Active)
             Live.Found(Find.Chosen());
         var seen = Live.Active ? hunter.Meshes(false).Select(x => x.Ib).ToHashSet() : null;
@@ -72,7 +72,7 @@ public sealed partial class ModsPage {
         if (a == null)
             return;
         if (Id(a[0]) is not { } o || Id(a[1]) is not { } to)
-            throw new Exception("An ID is 8 characters, 0-9 and a-f.");
+            throw new UserError("An ID is 8 characters, 0-9 and a-f.");
         if (a[2] == MeshIds.AllMods && o != 0) {
             if (Drawn(o) && !Ask("The game still draws " + s.Label(o) + ", so its ID hasn't changed. Change it in all mods anyway?"))
                 return;

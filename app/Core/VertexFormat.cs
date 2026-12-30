@@ -10,7 +10,7 @@ public static class Fmt {
             24 or 25 or 28 or 30 or 31 or 32 or 34 or 35 or 36 or 37 or 41 or 42 or 87 => 4,
             49 or 50 or 51 or 54 or 56 or 57 => 2,
             61 or 62 => 1,
-            _ => throw new Exception("Vertex format " + f + " isn't supported yet.")
+            _ => throw new UserError("Vertex format " + f + " isn't supported yet.")
         };
 
     public static int Parts(int f) =>
@@ -46,7 +46,7 @@ public static class Fmt {
             34 => new(H(b, o), H(b, o + 2), 0, 0),
             35 => new(U(0) / 65535f, U(1) / 65535f, 0, 0),
             37 => new(S(I(0), 32767), S(I(1), 32767), 0, 0),
-            _ => throw new Exception("Vertex format " + f + " isn't supported yet.")
+            _ => throw new UserError("Vertex format " + f + " isn't supported yet.")
         };
     }
 
@@ -125,7 +125,7 @@ public static class Fmt {
                 I(1, v.Y);
                 break;
             default:
-                throw new Exception("Vertex format " + f + " isn't supported yet.");
+                throw new UserError("Vertex format " + f + " isn't supported yet.");
         }
     }
 }

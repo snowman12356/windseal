@@ -10,7 +10,7 @@ public partial class GameMesh {
         int n = e.P.Count;
         var notes = new List<string>();
         if (n > 1_000_000)
-            throw new Exception(Id + " has " + n.ToString("N0") + " points, which is far too many for the game.");
+            throw new UserError(Id + " has " + n.ToString("N0") + " points, which is far too many for the game.");
         var OP = new Vector3[Count];
         for (int i = 0; i < Count; i++)
             OP[i] = Pos(i);
@@ -107,7 +107,7 @@ public partial class GameMesh {
                     continue;
                 }
                 if (j.Max() > maxBone)
-                    throw new Exception(Id + " uses bone " + j.Max() + ", but the game only has bones 0 to " + maxBone + " for it.");
+                    throw new UserError(Id + " uses bone " + j.Max() + ", but the game only has bones 0 to " + maxBone + " for it.");
                 var q = w.Select(x => (int)MathF.Round(x * 255)).ToArray();
                 q[0] += 255 - q.Sum();
                 Put(El("BLENDINDICES"), new(j[0], j.Length > 1 ? j[1] : j[0], j.Length > 2 ? j[2] : j[0], j.Length > 3 ? j[3] : j[0]));
@@ -134,7 +134,7 @@ public partial class GameMesh {
         }
         int chunks = Enumerable.Range(0, tris.Length).Max(k => Math.Max(1, (tris[k].Count + Ranges[k].Count / 3 * 3 - 1) / Math.Max(3, Ranges[k].Count / 3 * 3)));
         if (chunks > 400)
-            throw new Exception(Id + " has far more triangles than the original, so the game would have to draw it " + chunks + " times. Simplify it first.");
+            throw new UserError(Id + " has far more triangles than the original, so the game would have to draw it " + chunks + " times. Simplify it first.");
         var ov = new StringBuilder("handling = skip\n");
         var rs = new StringBuilder();
         for (int s = 0; s < Slots.Count; s++) {
@@ -209,7 +209,7 @@ sealed class Tree {
         u = uv;
         ix = Enumerable.Range(0, pts.Length).Where(i => float.IsFinite(pts[i].LengthSquared())).ToArray();
         if (ix.Length == 0)
-            throw new Exception("The original mesh has no usable points.");
+            throw new UserError("The original mesh has no usable points.");
         Split(0, ix.Length, 0);
     }
 

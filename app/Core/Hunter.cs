@@ -2,6 +2,17 @@ using System.IO.MemoryMappedFiles;
 using System.Text;
 namespace WwmTool;
 
+// Where things are in the memory shared with the loader, by the names they have in its hunt.inl (Hunt and HuntRow). A test compares the two
+public static class Wire {
+    public const uint Hello = 0x544E5548;
+    public const int Magic = 0, Version = 4, On = 8, AppTick = 12, AddTick = 16, Frame = 20, Rows = 24, Full = 28, ExpSeq = 32, ExpIb = 36, ExpDone = 40, ExpFiles = 44, ExpDir = 48,
+        ReloadSeq = 568, ReloadDone = 572, Freeze = 576, Look = 580, App = 584, Key = 588, Pressed = 596, Down = 604, Front = 608, Row = 632;
+    public const int RowUsed = 0, RowIb = 4, RowKnown = 8, RowCount = 12, RowPs = 24, RowFrame = 40, RowFlag = 44, RowSize = 48, MostRows = 8192;
+    // the bits of a row's flag. Above them is the colour
+    public const uint Marked = 1, Picture = 2, Together = 4;
+    public const int ColourAt = 3;
+}
+
 public class Row {
     public int I;
     public uint Ib, Known, Count, Frame, Flag;
@@ -17,7 +28,7 @@ public class Mesh {
 }
 
 public sealed class Hunter : IDisposable {
-    const int H = 632, R = 48, N = 8192;
+    const int H = Wire.Row, R = Wire.RowSize, N = Wire.MostRows;
     readonly MemoryMappedFile f;
     readonly MemoryMappedViewAccessor v;
     readonly System.Threading.Timer beat;
@@ -31,56 +42,56 @@ public sealed class Hunter : IDisposable {
         this.name = name;
         f = MemoryMappedFile.CreateOrOpen(name, H + R * N);
         v = f.CreateViewAccessor();
-        beat = new(_ => { if (on) v.Write(12, (uint)Environment.TickCount); }, null, 0, 250);
+        beat = new(_ => { if (on) v.Write(Wire.AppTick, (uint)Environment.TickCount); }, null, 0, 250);
     }
 
     uint G(int o) => v.ReadUInt32(o);
-    public bool Connected => G(0) == 0x544E5548 && unchecked((uint)Environment.TickCount - G(16)) < 3000;
+    public bool Connected => G(Wire.Magic) == Wire.Hello && unchecked((uint)Environment.TickCount - G(Wire.AddTick)) < 3000;
 
-    public bool Full => G(28) > 0;
-    public uint Speaks => G(4);   // which version of this shared memory the loader knows
+    public bool Full => G(Wire.Full) > 0;
+    public uint Speaks => G(Wire.Version);   // which version of this shared memory the loader knows
 
-    public bool CanReload => Connected && G(4) >= 2;
-    public bool CanPreview => Connected && G(4) >= 4;
+    public bool CanReload => Connected && Speaks >= 2;
+    public bool CanPreview => Connected && Speaks >= 4;
 
     public void Want(HashSet<uint> ids) {
         if (!CanPreview)
             return;
-        SetFlags(r => (r.Flag & 61) | (ids.Contains(r.Ib) && r.Ps != 0 ? 2u : 0u));
+        SetFlags(r => (r.Flag & ~Wire.Picture) | (ids.Contains(r.Ib) && r.Ps != 0 ? Wire.Picture : 0u));
     }
 
     public async Task<bool> Reload() {
         if (!CanReload)
             return false;
-        uint q = G(568) + 1;
-        v.Write(568, q);
+        uint q = G(Wire.ReloadSeq) + 1;
+        v.Write(Wire.ReloadSeq, q);
         for (int i = 0; i < 40; i++) {
             await Task.Delay(50);
-            if (unchecked((int)(G(572) - q)) >= 0)   // several requests at once are answered together, with the newest number
+            if (unchecked((int)(G(Wire.ReloadDone) - q)) >= 0)   // several requests at once are answered together, with the newest number
                 return true;
         }
-        Log.Problem("The game didn't answer a reload within 2 s (asked for " + q + ", done " + G(572) + ", " + (Connected ? "still connected" : "not connected any more") + ")");
+        Log.Problem("The game didn't answer a reload within 2 s (asked for " + q + ", done " + G(Wire.ReloadDone) + ", " + (Connected ? "still connected" : "not connected any more") + ")");
         return false;
     }
 
     public void Start() {
-        v.Write(8, 0u);
+        v.Write(Wire.On, 0u);
         Thread.Sleep(120);
         var z = new byte[R * N];
         v.WriteArray(H, z, 0, z.Length);
-        v.Write(24, 0u);
-        v.Write(28, 0u);
-        v.Write(576, 0u);
-        v.Write(12, (uint)Environment.TickCount);
+        v.Write(Wire.Rows, 0u);
+        v.Write(Wire.Full, 0u);
+        v.Write(Wire.Freeze, 0u);
+        v.Write(Wire.AppTick, (uint)Environment.TickCount);
         on = true;
-        v.Write(8, 1u);
+        v.Write(Wire.On, 1u);
     }
 
     public void Stop() {
         Blink(_ => false);
         Frozen = false;
         on = false;
-        v.Write(8, 0u);
+        v.Write(Wire.On, 0u);
     }
 
     public List<Row> Rows() {
@@ -92,14 +103,14 @@ public sealed class Hunter : IDisposable {
             if (BitConverter.ToInt32(s) != 2)
                 continue;
             l.Add(new Row {
-                I = i, Ib = BitConverter.ToUInt32(s[4..]), Known = BitConverter.ToUInt32(s[8..]), Count = BitConverter.ToUInt32(s[12..]),
-                Ps = BitConverter.ToUInt64(s[24..]), Frame = BitConverter.ToUInt32(s[40..]), Flag = BitConverter.ToUInt32(s[44..])
+                I = i, Ib = BitConverter.ToUInt32(s[Wire.RowIb..]), Known = BitConverter.ToUInt32(s[Wire.RowKnown..]), Count = BitConverter.ToUInt32(s[Wire.RowCount..]),
+                Ps = BitConverter.ToUInt64(s[Wire.RowPs..]), Frame = BitConverter.ToUInt32(s[Wire.RowFrame..]), Flag = BitConverter.ToUInt32(s[Wire.RowFlag..])
             });
         }
         return l;
     }
 
-    public uint Frame => G(20);
+    public uint Frame => G(Wire.Frame);
 
     public List<Mesh> Meshes(bool nowOnly) {
         uint fr = Frame;
@@ -112,7 +123,7 @@ public sealed class Hunter : IDisposable {
         foreach (var r in Rows()) {
             uint w = flag(r);
             if (w != r.Flag)
-                v.Write(H + R * r.I + 44, w);
+                v.Write(H + R * r.I + Wire.RowFlag, w);
         }
     }
 
@@ -120,45 +131,45 @@ public sealed class Hunter : IDisposable {
     public enum Colour { Yellow, Pink, Green, Orange, Blue, Purple }   // the loader's numbers
     public Func<uint, Colour> Paint = _ => Colour.Yellow;
     public Func<bool> Plain = () => false;   // true = blink all the same
-    public bool CanColour => Connected && G(4) >= 9;
+    public bool CanColour => Connected && Speaks >= 9;
     public bool InColour => CanColour && !Plain();
 
     // the overlay's keys: the loader sees them in the game, where Windows keeps them from Windseal
-    public bool CanKeys => Connected && G(4) >= 10;
+    public bool CanKeys => Connected && Speaks >= 10;
     public void Watch(Keys open, Keys mouse) {
-        foreach (var (o, x) in new[] { (584, (uint)Environment.ProcessId), (588, (uint)open), (592, (uint)mouse) })
+        foreach (var (o, x) in new[] { (Wire.App, (uint)Environment.ProcessId), (Wire.Key, (uint)open), (Wire.Key + 4, (uint)mouse) })
             if (G(o) != x)
                 v.Write(o, x);
     }
-    public int Presses(int key) => v.ReadInt32(596 + 4 * key);
-    public bool Held(int key) => (G(604) >> key & 1) != 0;
-    public void ToFront(nint window) => v.Write(608, (int)window);
+    public int Presses(int key) => v.ReadInt32(Wire.Pressed + 4 * key);
+    public bool Held(int key) => (G(Wire.Down) >> key & 1) != 0;
+    public void ToFront(nint window) => v.Write(Wire.Front, (int)window);
 
     public void Blink(Func<uint, bool> pick) {
         uint look = InColour ? 1u : 0u;
-        if (G(580) != look && G(4) >= 9)
-            v.Write(580, look);
-        SetFlags(r => (pick(r.Ib) ? 1u | (uint)Paint(r.Ib) << 3 : 0u) | (r.Flag & 6));
+        if (G(Wire.Look) != look && Speaks >= 9)
+            v.Write(Wire.Look, look);
+        SetFlags(r => (pick(r.Ib) ? Wire.Marked | (uint)Paint(r.Ib) << Wire.ColourAt : 0u) | (r.Flag & (Wire.Picture | Wire.Together)));
     }
 
     // two things to ask for instead of one mesh: who wears what, and all the meshes marked with Together
     public const uint Who = 1, Many = 2;
-    public bool CanPeople => Connected && G(4) >= 6;
-    public void Together(HashSet<uint> ids) => SetFlags(r => (r.Flag & 59) | (ids.Contains(r.Ib) ? 4u : 0u));
+    public bool CanPeople => Connected && Speaks >= 6;
+    public void Together(HashSet<uint> ids) => SetFlags(r => (r.Flag & ~Wire.Together) | (ids.Contains(r.Ib) ? Wire.Together : 0u));
 
     // holds the picture still; the game itself goes on. The loader lets go by itself when Windseal is gone
-    public bool CanFreeze => Connected && G(4) >= 7;
+    public bool CanFreeze => Connected && Speaks >= 7;
     // what's marked blinks in the frozen picture too
-    public bool BlinksFrozen => Connected && G(4) >= 8;
+    public bool BlinksFrozen => Connected && Speaks >= 8;
     public bool OnScreen(HashSet<uint> ids) => Meshes(true).Any(m => ids.Contains(m.Ib));
     public bool Frozen {
-        get => CanFreeze && on && G(576) != 0;
-        set => v.Write(576, value ? 1u : 0u);
+        get => CanFreeze && on && G(Wire.Freeze) != 0;
+        set => v.Write(Wire.Freeze, value ? 1u : 0u);
     }
 
     // hidden for now: the loader keeps this list, so it outlives Windseal, and empties it when the game starts
     public const int MaxHidden = 256;
-    public bool CanHide => Connected && G(4) >= 7 && HiddenList();
+    public bool CanHide => Connected && Speaks >= 7 && HiddenList();
 
     bool HiddenList() {
         if (hv != null)
@@ -201,19 +212,19 @@ public sealed class Hunter : IDisposable {
         Directory.CreateDirectory(dir);
         var b = new byte[520];
         if (dir.Length > 259)
-            throw new Exception("The path of the Textures or Library folder is too long for the game. Pick a shorter one in Tools.");
+            throw new UserError("The path of the Textures or Library folder is too long for the game. Pick a shorter one in Tools.");
         Encoding.Unicode.GetBytes(dir).CopyTo(b, 0);
-        v.WriteArray(48, b, 0, b.Length);
-        v.Write(36, ib);
-        uint s = G(32) + 1;
-        v.Write(32, s);
+        v.WriteArray(Wire.ExpDir, b, 0, b.Length);
+        v.Write(Wire.ExpIb, ib);
+        uint s = G(Wire.ExpSeq) + 1;
+        v.Write(Wire.ExpSeq, s);
         var what = ib == Who ? "who wears what" : ib == Many ? "several shapes" : ib.ToString("x8");
         var time = System.Diagnostics.Stopwatch.StartNew();
         for (int i = 0; i < 600; i++) {
             await Task.Delay(100);
-            if (G(40) == s) {
-                Log.Write("read " + what + ": " + G(44) + " in " + time.ElapsedMilliseconds + " ms");
-                return (int)G(44);
+            if (G(Wire.ExpDone) == s) {
+                Log.Write("read " + what + ": " + G(Wire.ExpFiles) + " in " + time.ElapsedMilliseconds + " ms");
+                return (int)G(Wire.ExpFiles);
             }
             if (!Connected || !on) {
                 Log.Problem("Reading " + what + " stopped after " + time.ElapsedMilliseconds + " ms: " + (on ? "the connection to the game was lost" : "finding was switched off"));

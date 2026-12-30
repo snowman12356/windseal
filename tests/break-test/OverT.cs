@@ -149,7 +149,7 @@ public static partial class Drive {
             await Press(o, "My mods", 100);
             await Press(o, "Make a mod", 200);
             T("back in step 1 nothing of the mod is shown", Lit().Length == 0 && grab.Parent.Visible);
-            f.Bad(new Exception("Something to say."));
+            f.Bad(new UserError("Something to say."));
             T("messages are a line in it, not a box over the game", Bot.Boxes.Count == boxes && Tree(o).OfType<Label>().Any(x => x.Text == "Something to say."));
 
             // one mesh: a list with what's clicked in 3D

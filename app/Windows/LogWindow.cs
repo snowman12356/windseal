@@ -102,8 +102,7 @@ public class LogWindow : FramedWindow {
         try {
             a();
         } catch (Exception e) {
-            Log.Error("In the log window", e);
-            MessageBox.Show(this, Plain.Words(e), Text);
+            Bad(e);
         }
     }
 
@@ -135,8 +134,7 @@ public class LogWindow : FramedWindow {
             MessageBox.Show(this, "Saved:\n" + to + "\n\nLook it over, then send that one file.", Text);
             Shell.Open(d.SelectedPath);
         } catch (Exception e) {
-            Log.Error("Couldn't save a report", e);
-            MessageBox.Show(this, Plain.Words(e), Text);
+            Bad(e);
         } finally { save.Enabled = true; }
     }
 }

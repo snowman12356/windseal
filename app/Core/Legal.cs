@@ -8,7 +8,7 @@ public static class Legal {
         ("GPL 3.0 (mod loader, Blender script)", "GPL-3.0.txt"), ("SIL Open Font 1.1 (XiaoWei)", "OFL.txt") };
 
     public static string Text(string file) {
-        using var s = typeof(Legal).Assembly.GetManifestResourceStream(file) ?? throw new Exception(file + " is missing from this copy of Windseal.");
+        using var s = typeof(Legal).Assembly.GetManifestResourceStream(file) ?? throw new UserError(file + " is missing from this copy of Windseal.");
         using var r = new StreamReader(s, Encoding.UTF8);
         return r.ReadToEnd().Replace("\r\n", "\n").Replace("\n", "\r\n");
     }

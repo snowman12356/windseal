@@ -60,7 +60,7 @@ public static unsafe class Dds {
 
     static void Ok(int hr, string what) {
         if (hr < 0)
-            throw new Exception("The graphics card couldn't read this picture (" + what + ").");
+            throw new UserError("The graphics card couldn't read this picture (" + what + ").");
     }
 
     static void Rel(nint o) {
@@ -71,11 +71,11 @@ public static unsafe class Dds {
     public static byte[] Read(string f, out int w, out int h, out bool srgb) {
         var b = File.ReadAllBytes(f);
         if (b.Length < 128 || BitConverter.ToUInt32(b) != 0x20534444)
-            throw new Exception(Path.GetFileName(f) + " isn't a DDS picture.");
+            throw new UserError(Path.GetFileName(f) + " isn't a DDS picture.");
         h = BitConverter.ToInt32(b, 12);
         w = BitConverter.ToInt32(b, 16);
         if (w < 1 || h < 1 || w > 16384 || h > 16384)
-            throw new Exception(Path.GetFileName(f) + " has an odd size.");
+            throw new UserError(Path.GetFileName(f) + " has an odd size.");
         int o = 128, fmt;
         uint pf = BitConverter.ToUInt32(b, 80);
         var cc = Encoding.ASCII.GetString(b, 84, 4);
@@ -90,18 +90,18 @@ public static unsafe class Dds {
                     "DXT4" or "DXT5" => 77,
                     "ATI1" or "BC4U" => 80,
                     "ATI2" or "BC5U" => 83,
-                    _ => throw new Exception("This DDS type (" + cc + ") isn't supported.")
+                    _ => throw new UserError("This DDS type (" + cc + ") isn't supported.")
                 };
         } else if (BitConverter.ToInt32(b, 88) == 32)
             fmt = BitConverter.ToUInt32(b, 92) == 0xff ? 28 : 87;
         else
-            throw new Exception("This DDS type isn't supported.");
+            throw new UserError("This DDS type isn't supported.");
         bool bc = fmt is >= 70 and <= 84 or >= 94 and <= 99;
         int bs = fmt is >= 70 and <= 72 or >= 79 and <= 81 ? 8 : 16;
         int row = bc ? Math.Max(1, (w + 3) / 4) * bs : w * (fmt is 10 or 11 or 13 ? 8 : fmt is 61 or 63 ? 1 : fmt is 49 or 51 ? 2 : 4);
         long need = (long)row * (bc ? Math.Max(1, (h + 3) / 4) : h);
         if (b.Length < o + need)
-            throw new Exception(Path.GetFileName(f) + " is cut short.");
+            throw new UserError(Path.GetFileName(f) + " is cut short.");
         srgb = fmt is 29 or 72 or 75 or 78 or 91 or 93 or 99;
         int rf = srgb ? 29 : 28;
         nint dev = 0, ctx = 0, t = 0, srv = 0, rt = 0, rtv = 0, st = 0, vs = 0, ps = 0;

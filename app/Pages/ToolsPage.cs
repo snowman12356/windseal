@@ -161,7 +161,7 @@ public sealed class ToolsPage : Page {
                     return;
                 w = l.FirstOrDefault(p => Versions.Label(p) == a[0])?.Folder;
                 if (w == null && a[0] != hand)
-                    throw new Exception("Pick one from the list.");
+                    throw new UserError("Pick one from the list.");
             }
             w ??= Exe("Find wwm.exe in Engine\\Binaries\\Win64r", "wwm.exe") is { } f ? Path.GetDirectoryName(f) : null;
             if (w != null && !w.Equals(s.Win64r, StringComparison.OrdinalIgnoreCase))
@@ -183,7 +183,7 @@ public sealed class ToolsPage : Page {
             if (d == null)
                 return;
             if (d.StartsWith(s.ModsDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) || d.Equals(s.ModsDir, StringComparison.OrdinalIgnoreCase))
-                throw new Exception("Pick a folder outside the mods folder, or the game would try to load what's in it.");
+                throw new UserError("Pick a folder outside the mods folder, or the game would try to load what's in it.");
             put(d);
             s.Save();
         });
@@ -216,7 +216,7 @@ public sealed class ToolsPage : Page {
         if (a == null)
             return;
         if (a[2] != "" && !Regex.IsMatch(a[2], "^[0-9a-fA-F]{8}$"))
-            throw new Exception("A mesh ID is 8 characters, 0-9 and a-f.");
+            throw new UserError("A mesh ID is 8 characters, 0-9 and a-f.");
         var d = Mods.Blank(s, a[0], a[1], a[2].ToLowerInvariant());
         Go("My mods");
         ModList.LoadMods(d);
@@ -230,13 +230,13 @@ public sealed class ToolsPage : Page {
             return;
         await Work(() => {
             if (d.FileNames.All(f => f.EndsWith("_alpha.png")))
-                throw new Exception("An _alpha picture is the see-through part of another one. Pick the main picture, and this is used with it.");
+                throw new UserError("An _alpha picture is the see-through part of another one. Pick the main picture, and this is used with it.");
             foreach (var f in d.FileNames) {
                 if (f.EndsWith("_alpha.png"))
                     continue;
                 var o = Path.ChangeExtension(f, ".dds");
                 if (File.Exists(o))
-                    throw new Exception(Path.GetFileName(o) + " already exists. Move it away first.");
+                    throw new UserError(Path.GetFileName(o) + " already exists. Move it away first.");
                 var al = Path.ChangeExtension(f, null) + "_alpha.png";
                 TextureFile.ToDds(f, File.Exists(al) ? al : null, false, o, true);
             }
@@ -252,7 +252,7 @@ public sealed class ToolsPage : Page {
             foreach (var f in d.FileNames) {
                 var o = Path.ChangeExtension(f, ".png");
                 if (File.Exists(o))
-                    throw new Exception(Path.GetFileName(o) + " already exists. Move it away first.");
+                    throw new UserError(Path.GetFileName(o) + " already exists. Move it away first.");
                 TextureFile.DdsToPng(f, o, null);
             }
         });
@@ -280,7 +280,7 @@ public sealed class ToolsPage : Page {
     async Task RemoveWindseal() {
         Game.NeedClosed();
         if (Lib.collecting || Live.Busy)
-            throw new Exception("Windseal is still reading from the game. Wait a moment, then try again.");
+            throw new UserError("Windseal is still reading from the game. Wait a moment, then try again.");
         bool mods, own;
         using (var w = new UninstallWindow()) {
             if (w.ShowDialog(main) != DialogResult.OK)
@@ -312,7 +312,13 @@ public sealed class ToolsPage : Page {
         } catch (Exception e) { Log.Error("Couldn't stop finding", e); }
         Log.Off = true;
         List<string> left = null;
-        await Work(() => left = Uninstall.Run(plan));
+        try {
+            await Work(() => left = Uninstall.Run(plan));
+        } catch {   // Windseal stays, so it goes on as before
+            Log.Off = false;
+            main.tick.Start();
+            throw;
+        }
         var home = Settings.Home.TrimEnd('\\');
         var exe = Environment.ProcessPath;
         var rest = Directory.EnumerateFileSystemEntries(home).Where(x => !x.Equals(exe, StringComparison.OrdinalIgnoreCase)).Select(Path.GetFileName).ToList();

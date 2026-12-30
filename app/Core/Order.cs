@@ -25,7 +25,7 @@ public static class Order {
         var l = Mods.List(s);
         int from = l.FindIndex(x => x.Dir.Equals(m.Dir, StringComparison.OrdinalIgnoreCase));
         if (from < 0)
-            throw new Exception("That mod isn't there any more.");
+            throw new UserError("That mod isn't there any more.");
         to = Math.Clamp(to, 0, l.Count - 1);
         if (to == from)
             return;

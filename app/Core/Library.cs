@@ -155,7 +155,7 @@ public static class Library {
 
     // a picture file from the person, put on a thing: a one-picture mod, or the picture inside the mod that already does it
     public static string Swap(Settings s, Asset a, string picture, Mod into) {
-        var old = Colour(a.Dir, a.Id) ?? throw new Exception("This has no colour picture to swap. Press Use it to see what it has.");
+        var old = Colour(a.Dir, a.Id) ?? throw new UserError("This has no colour picture to swap. Press Use it to see what it has.");
         var (w, h) = Size(old);
         var tmp = Directory.CreateTempSubdirectory("wwmswap").FullName;
         try {

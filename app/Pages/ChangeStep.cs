@@ -52,14 +52,14 @@ public sealed partial class ChangeStep : Part {
 
     // the whole picture set goes to the Recycle Bin, so a wrong click can be undone
     async Task RemoveSet() {
-        var dir = setDir ?? throw new Exception("There's no picture set to remove.");
+        var dir = setDir ?? throw new UserError("There's no picture set to remove.");
         if (!Directory.Exists(dir)) {
             LoadGallery(null);
             LoadSets(null);
             return;
         }
         if (!Path.GetFullPath(dir).StartsWith(Path.GetFullPath(s.Textures).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
-            throw new Exception("These pictures aren't in your pictures folder, so they're left alone.");
+            throw new UserError("These pictures aren't in your pictures folder, so they're left alone.");
         if (!Ask("Remove the pictures \"" + Path.GetFileName(dir) + "\"?\n\nThey go to the Recycle Bin."))
             return;
         LoadGallery(null);
@@ -70,7 +70,7 @@ public sealed partial class ChangeStep : Part {
 
     public void OpenBlender() {
         if (setDir == null || !File.Exists(Shapes.Out(setDir)))
-            throw new Exception("There's no shape in this set. Get the thing again in step 1.");
+            throw new UserError("There's no shape in this set. Get the thing again in step 1.");
         var b = Shapes.FindBlender(s);
         if (b == null) {
             using var d = new OpenFileDialog { Filter = "blender.exe|blender.exe", Title = "Find blender.exe" };
@@ -89,7 +89,7 @@ public sealed partial class ChangeStep : Part {
 
     public void TakeShape(string f) {
         if (setDir == null || !Directory.Exists(Path.Combine(setDir, "shape")))
-            throw new Exception("Pick the set this shape belongs to in step 2 first.");
+            throw new UserError("Pick the set this shape belongs to in step 2 first.");
         Shapes.Take(setDir, f);
         Make.stepNow = 2;
         Go("Make a mod");
@@ -133,7 +133,14 @@ public sealed partial class ChangeStep : Part {
                 shapeInfo.Text = r.changed == 0 ? "Shape not changed yet"
             : "Shape ready: " + r.changed + (r.changed == 1 ? " part" : " parts") + " changed."
             + (r.notes.Count > 0 ? " " + string.Join(" ", r.notes.Take(3)) : "");
-            } catch (Exception e) { if (d != setDir) return; shapeOk = useShape.Checked = false; shapeInfo.ForeColor = Ui.Bad; shapeInfo.Text = Plain.Words(e); }
+            } catch (Exception e) {
+                Log.Told(e);
+                if (d != setDir)
+                    return;
+                shapeOk = useShape.Checked = false;
+                shapeInfo.ForeColor = Ui.Bad;
+                shapeInfo.Text = Plain.Words(e);
+            }
         });
     }
 

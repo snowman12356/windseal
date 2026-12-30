@@ -71,24 +71,24 @@ public static class Game {
         NeedClosed();
         string a = Path.Combine(w, "dxgi.dll"), b = a + ".off";
         if (on && File.Exists(a) && !IsLoader(a))
-            throw new Exception("The dxgi.dll in the game folder isn't Windseal's mod loader. Move it somewhere else and put Windseal's there.");
+            throw new UserError("The dxgi.dll in the game folder isn't Windseal's mod loader. Move it somewhere else and put Windseal's there.");
         if (on && !File.Exists(a)) {
             if (!File.Exists(b))
-                throw new Exception("The mod loader (dxgi.dll) isn't in the game folder.");
+                throw new UserError("The mod loader (dxgi.dll) isn't in the game folder.");
             File.Move(b, a);
         }
         if (!on && File.Exists(a)) {
             if (File.Exists(b))
-                throw new Exception("Both dxgi.dll and dxgi.dll.off exist. Remove one of them first.");
+                throw new UserError("Both dxgi.dll and dxgi.dll.off exist. Remove one of them first.");
             if (!IsLoader(a))
-                throw new Exception("dxgi.dll isn't Windseal's mod loader, so it was left alone.");
+                throw new UserError("dxgi.dll isn't Windseal's mod loader, so it was left alone.");
             File.Move(a, b);
         }
     }
 
     public static void NeedClosed() {
         if (Running)
-            throw new Exception("Close the game first, then try again.");
+            throw new UserError("Close the game first, then try again.");
     }
 
     // a test run never starts anything through Steam
@@ -96,7 +96,7 @@ public static class Game {
         if (pretendClosed)
             return;
         if (!File.Exists(Path.Combine(w, "wwm.exe")))
-            throw new Exception("The game wasn't found. In Tools, click Game to pick it.");
+            throw new UserError("The game wasn't found. In Tools, click Game to pick it.");
         var (file, args) = Versions.Start(w);
         Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true, WorkingDirectory = file.Contains("://") ? "" : w });
     }

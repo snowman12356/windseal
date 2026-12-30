@@ -8,7 +8,7 @@ public class HideWindow : InkWindow {
         MinimizeBox = ShowIcon = false;
         var l = Shapes.Near(set);
         if (l.Count == 0)
-            throw new Exception("There's no shape in this set. Get the thing again in step 1.");
+            throw new UserError("There's no shape in this set. Get the thing again in step 1.");
         View = new PartView(l.Select(m => (Hiding.Split(m), Path.Combine(set, m.Id + "_t00.png") is var p && File.Exists(p) ? p : null)).ToList(),
             Hiding.Load(set)) { Dock = DockStyle.Fill };
         AntdUI.Checkbox Tick(string t, Action<bool> go) {

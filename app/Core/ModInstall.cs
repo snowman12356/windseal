@@ -13,9 +13,9 @@ public static partial class Mods {
         group = CleanGroup(group);
         if (!Directory.Exists(arc)) {
             if (!File.Exists(arc))
-                throw new Exception(Path.GetFileName(arc) + " isn't there any more.");
+                throw new UserError(Path.GetFileName(arc) + " isn't there any more.");
             if (!Regex.IsMatch(arc, @"\.(zip|rar|7z)$", RegexOptions.IgnoreCase))
-                throw new Exception(Path.GetFileName(arc) + " isn't a mod. Add a .zip, .rar or .7z, or drop the mod's folder here.");
+                throw new UserError(Path.GetFileName(arc) + " isn't a mod. Add a .zip, .rar or .7z, or drop the mod's folder here.");
         }
         var tmp = Directory.CreateTempSubdirectory("wwmmod").FullName;
         var skipped = new List<string>();
@@ -24,14 +24,14 @@ public static partial class Mods {
             if (Directory.Exists(arc))
                 CopyDir(arc, Path.Combine(tmp, Path.GetFileName(arc.TrimEnd('\\'))));
             else if (!Unzip(arc, tmp)) {
-                var z = SevenZip() ?? throw new Exception("Opening this archive needs 7-Zip. Install it, or extract the mod and drop its folder here.");
+                var z = SevenZip() ?? throw new UserError("Opening this archive needs 7-Zip. Install it, or extract the mod and drop its folder here.");
                 var p = new ProcessStartInfo(z) { CreateNoWindow = true, UseShellExecute = false };
                 foreach (var a in new[] { "x", arc, "-o" + tmp, "-y", "-pnone" })
                     p.ArgumentList.Add(a);
                 using var q = Process.Start(p);
                 q.WaitForExit();
                 if (q.ExitCode != 0)
-                    throw new Exception(Path.GetFileName(arc)
+                    throw new UserError(Path.GetFileName(arc)
                         + " couldn't be opened. It's damaged or needs a password. If you can extract it yourself, drop its folder here.");
             }
             var inis = Directory.GetFiles(tmp, "*.ini", SearchOption.AllDirectories)
@@ -44,7 +44,7 @@ public static partial class Mods {
                 if (!roots.Any(r => d == r || d.StartsWith(r + Path.DirectorySeparatorChar)))
                     roots.Add(d);
             if (roots.Count == 0)
-                throw new Exception("No mod was found in there (a mod needs an .ini file).");
+                throw new UserError("No mod was found in there (a mod needs an .ini file).");
             var plan = roots.Select(r => (r, n: Clean(IniText.Whole(Bare(r == tmp ? Path.GetFileNameWithoutExtension(arc) : Path.GetFileName(r)))))).ToList();
             var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             // two mods with one name get the folder they were in added: Dress (Red), Dress (Blue)
@@ -112,7 +112,7 @@ public static partial class Mods {
             foreach (var e in z.Entries) {
                 var p = e.FullName.Split('/', '\\').Where(x => x != "" && x != ".").ToArray();
                 if (p.Contains(".."))
-                    throw new Exception(Path.GetFileName(arc) + " tries to put files outside its own folder, so it wasn't added.");
+                    throw new UserError(Path.GetFileName(arc) + " tries to put files outside its own folder, so it wasn't added.");
                 if (p.Length == 0)
                     continue;
                 var f = Path.Combine(p.Select(Fit).Prepend(to).ToArray());

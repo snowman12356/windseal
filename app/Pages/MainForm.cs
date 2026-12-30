@@ -227,10 +227,7 @@ public sealed class MainForm : Form {
     }
 
     public void Bad(Exception e) {
-        if (e.GetType() != typeof(Exception))   // those are Windseal's own messages, not faults
-            Log.Error("Told to the person", e);
-        else
-            Log.Write("told: " + e.Message.Replace("\n", " / ") + (e.InnerException is { } i ? "  because of " + i : ""));
+        Log.Told(e);
         if (Over.Open)
             Over.Say(Plain.Words(e), true);
         else

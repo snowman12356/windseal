@@ -8,14 +8,14 @@ public static class Folders {
         if (d.Equals(s.ModsDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
             return;
         if (d.StartsWith(s.ModsDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
-            throw new Exception("Pick a folder outside the current mods folder.");
+            throw new UserError("Pick a folder outside the current mods folder.");
         if (!LoaderIni.HasDir(s.Win64r))
-            throw new Exception("wwm_dx12.ini has no mods_dir line.");
+            throw new UserError("wwm_dx12.ini has no mods_dir line.");
         if (!File.Exists(Path.Combine(d, "d3dx.ini"))) {
             if (Directory.Exists(d) && Directory.EnumerateFileSystemEntries(d).Any())
-                throw new Exception("That folder isn't empty and isn't a mods folder. Pick an empty one.");
+                throw new UserError("That folder isn't empty and isn't a mods folder. Pick an empty one.");
             if (!Directory.Exists(s.ModsDir))
-                throw new Exception("Your current mods folder is missing, so there's nothing to copy. Restore a backup first, or pick a folder that already has your mods.");
+                throw new UserError("Your current mods folder is missing, so there's nothing to copy. Restore a backup first, or pick a folder that already has your mods.");
             Fill(s.ModsDir, d);
         }
         LoaderIni.SetModsDir(s.Win64r, d);
@@ -56,9 +56,9 @@ public static class Backups {
     public static string Make(Settings s, string why) {
         var to = Mods.Unique(Path.Combine(s.Backup, DateTime.Now.ToString("yyyy-MM-dd HH.mm") + " " + why));
         if ((s.Backup.TrimEnd('\\') + "\\").StartsWith(s.ModsDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
-            throw new Exception("The backups folder can't be inside the mods folder.");
+            throw new UserError("The backups folder can't be inside the mods folder.");
         if (!Directory.Exists(s.ModsDir))
-            throw new Exception("The mods folder is missing, so there's nothing to back up.");
+            throw new UserError("The mods folder is missing, so there's nothing to back up.");
         var part = Mods.Unique(to + ".part");
         try {
             Mods.CopyDir(s.ModsDir, Path.Combine(part, "mods"));
@@ -85,9 +85,9 @@ public static class Backups {
     public static void Restore(Settings s, string b) {
         Game.NeedClosed();
         if (!File.Exists(Path.Combine(b, "mods", "d3dx.ini")))
-            throw new Exception("That backup is incomplete, so nothing was changed.");
+            throw new UserError("That backup is incomplete, so nothing was changed.");
         if (s.ModsDir == "")
-            throw new Exception("The game folder isn't set, so there's nowhere to restore to. In Tools, click Game to pick it.");
+            throw new UserError("The game folder isn't set, so there's nowhere to restore to. In Tools, click Game to pick it.");
         bool had = Directory.Exists(s.ModsDir);
         if (had)
             Make(s, "before restore");
@@ -114,7 +114,7 @@ public static class Backups {
             Directory.Move(next, at);
         } catch (Exception e) {
             if (had && !SafeFile.Quietly("put back " + at, () => Directory.Move(old, at)))
-                throw new Exception("The restore stopped halfway. Your mods are safe, in this folder:\n" + old + "\n\nRename it back to \"" + Path.GetFileName(at.TrimEnd('\\')) + "\".", e);
+                throw new UserError("The restore stopped halfway. Your mods are safe, in this folder:\n" + old + "\n\nRename it back to \"" + Path.GetFileName(at.TrimEnd('\\')) + "\".", e);
             throw;
         }
     }

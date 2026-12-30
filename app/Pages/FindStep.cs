@@ -79,12 +79,12 @@ public sealed partial class FindStep : Part {
         onlyNew = Ui.InkBtn("", (_, _) => { baseline = baseline == null ? hunter.Meshes(false).Select(m => m.Ib).ToHashSet() : null; order.Clear(); Tick(); });
         bl = Ui.InkBtn("Sort again", (_, _) => { var k = Chosen(); order.Clear(); Fill(); Mark(k); });
         name = Ui.InkBtn("Name it…",
-            (_, _) => Try(() => { var l = Chosen(); if (l.Count != 1) throw new Exception("Pick one thing to name."); if (!NameThing(l[0].ToString("x8"))) return; Tick(); Side(); }));
+            (_, _) => Try(() => { var l = Chosen(); if (l.Count != 1) throw new UserError("Pick one thing to name."); if (!NameThing(l[0].ToString("x8"))) return; Tick(); Side(); }));
         copy = Ui.InkBtn("Copy ID",
             (_, _) => Try(() => {
                 var l = Chosen();
                 if (l.Count == 0)
-                    throw new Exception("Pick something in the list first.");
+                    throw new UserError("Pick something in the list first.");
                 Clipboard.SetText(string.Join(" ", l.Select(x => x.ToString("x8"))));
                 Live.Found(l);
             }));
@@ -135,7 +135,7 @@ public sealed partial class FindStep : Part {
         if (finder == null) {
             var c = Cands().Where(m => m.Known).Select(m => m.Ib).Except(hunter.Hidden).ToList();
             if (c.Count == 0)
-                throw new Exception("Nothing to search yet. Load your character and look at the object.");
+                throw new UserError("Nothing to search yet. Load your character and look at the object.");
             finder = new Finder(c);
             StepOn();
             return;

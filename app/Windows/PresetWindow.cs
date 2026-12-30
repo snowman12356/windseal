@@ -5,7 +5,7 @@ public class PresetWindow : InkWindow {
     public PresetWindow(Settings s, Mod m, Func<Task<bool>> reload) : base("Presets of " + m.Name, sized: false) {
         var choices = Presets.Read(s, m);
         if (choices.Count == 0)
-            throw new Exception(m.Name + " has no presets.");
+            throw new UserError(m.Name + " has no presets.");
         var rows = new FlowLayoutPanel {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true,
             Padding = new(16, 12, 16, 8)
@@ -32,7 +32,7 @@ public class PresetWindow : InkWindow {
                         Mark();
                         bool live = await reload();
                         info.Text = live ? "Switched in the game" : Game.Running ? "Saved. Restart the game to see it." : "Saved";
-                    } catch (Exception e) { MessageBox.Show(this, Plain.Words(e), Text); }
+                    } catch (Exception e) { Bad(e); }
                 });
                 buttons.Add((b, value));
                 bar.Controls.Add(b);

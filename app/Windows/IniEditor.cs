@@ -36,7 +36,7 @@ public class IniEditor : InkWindow {
         reload = reloadInGame;
         paths = m.AllInis.Order(StringComparer.OrdinalIgnoreCase).ToArray();
         if (paths.Length == 0)
-            throw new Exception("This mod has no .ini file.");
+            throw new UserError("This mod has no .ini file.");
         ClientSize = new(LogicalToDeviceUnits(900), Math.Min(LogicalToDeviceUnits(660), Screen.PrimaryScreen.WorkingArea.Height - 80));
         files.Width = LogicalToDeviceUnits(240);
         find.Width = LogicalToDeviceUnits(150);
@@ -106,7 +106,7 @@ public class IniEditor : InkWindow {
     void Guard(Action a) {
         try {
             a();
-        } catch (Exception e) { MessageBox.Show(this, Plain.Words(e), Text); }
+        } catch (Exception e) { Bad(e); }
     }
 
     static string Lines(string t) => t.Replace("\0", "").Replace("\r\n", "\n").Replace("\n", "\r\n");
@@ -170,7 +170,7 @@ public class IniEditor : InkWindow {
             bool live = await reload();
             info.Text = "Saved" + (live ? ", live in the game. " : ". ")
                 + (problems.Count == 0 ? "" : problems.Count + " to look at: " + string.Join("   |   ", problems.Take(3)));
-        } catch (Exception e) { MessageBox.Show(this, Plain.Words(e), Text); }
+        } catch (Exception e) { Bad(e); }
     }
 
     void FindNext() {

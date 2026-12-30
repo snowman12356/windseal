@@ -151,8 +151,7 @@ public class SetupWindow : FramedWindow {
             go.Text = "Done";
             Place();
         } catch (Exception e) {
-            if (e.GetType() != typeof(Exception) || e.InnerException != null)
-                Log.Error("Set up", e);
+            Log.Told(e);
             Say("Set up didn't finish", Plain.Words(e), "OK", null);
         } finally {
             busy = false;

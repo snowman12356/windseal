@@ -39,7 +39,7 @@ public sealed class Previews : Part {
                             continue;
                         using var b = TextureFile.Open(f);
                         r.Add((i, TextureFile.Look(b)));
-                    } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.ExternalException) { Log.Once("Couldn't open " + f, e); }
+                    } catch (Exception e) when (OwnPictures.Unreadable(e)) { Log.Once("Couldn't open " + f, e); }
             return r;
         });
         foreach (var (i, x) in l)
@@ -57,12 +57,14 @@ public sealed class Previews : Part {
                 foreach (var f in Directory.GetFiles(PrevIn(s), "*.wwmtex")) {
                     if (uint.TryParse(Path.GetFileNameWithoutExtension(f), System.Globalization.NumberStyles.HexNumber, null, out var i) && TextureFile.Small(f) is { } b) {
                         Keep(i, b);
-                        Directory.CreateDirectory(s.Previews);
-                        b.Save(Path.Combine(s.Previews, i.ToString("x8") + ".png"));
+                        try {
+                            Directory.CreateDirectory(s.Previews);
+                            b.Save(Path.Combine(s.Previews, i.ToString("x8") + ".png"));
+                        } catch (Exception e) when (OwnPictures.Unreadable(e)) { Log.Once("Couldn't keep a small picture for next time", e); }
                     }
                     File.Delete(f);
                 }
-        } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Once("Couldn't fetch the small pictures", e); }
+        } catch (Exception e) when (OwnPictures.Unreadable(e)) { Log.Once("Couldn't fetch the small pictures", e); }
         var ask = new HashSet<uint>();
         foreach (var i in want.Concat((rest ?? []).Where(i => !thumbs.ContainsKey(i) && !asked.ContainsKey(i)).Take(20)).ToList()) {
             if (thumbs.ContainsKey(i))
@@ -74,7 +76,7 @@ public sealed class Previews : Part {
                     try {
                         Keep(i, TextureFile.Open(p));
                         continue;
-                    } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.ExternalException) { Log.Once("Couldn't open " + p, e); }
+                    } catch (Exception e) when (OwnPictures.Unreadable(e)) { Log.Once("Couldn't open " + p, e); }
                 }
             } else if ((DateTime.Now - t).TotalSeconds > 6) {
                 if ((DateTime.Now - t).TotalSeconds < 60)

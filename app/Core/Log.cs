@@ -18,6 +18,14 @@ public static class Log {
 
     public static void Error(string what, Exception e) => Problem(what + ": " + e);
 
+    // what a window is about to show: a message of our own, or a fault
+    public static void Told(Exception e) {
+        if (e is UserError)
+            Write("told: " + e.Message.Replace("\n", " / ") + (e.InnerException is { } i ? "  because of " + i : ""));
+        else
+            Error("Told to the person", e);
+    }
+
     // for things that are looked at again and again
     public static void Once(string what, Exception e) {
         lock (one)

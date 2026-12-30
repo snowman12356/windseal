@@ -23,6 +23,11 @@ public class InkWindow : Form {
         }
     }
 
+    protected void Bad(Exception e) {
+        Log.Told(e);
+        MessageBox.Show(this, Plain.Words(e), Text);
+    }
+
     protected int U(int n) => LogicalToDeviceUnits(n);
 
     protected static FlowLayoutPanel Heading(string text, Control below) {

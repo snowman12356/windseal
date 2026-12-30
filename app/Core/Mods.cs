@@ -21,7 +21,7 @@ public static partial class Mods {
 
     public static void Ready() {
         if (Game.Running && !CanReload())
-            throw new Exception("Close the game first, then try again.");
+            throw new UserError("Close the game first, then try again.");
     }
 
     public static string Nice(string k) {
@@ -121,16 +121,16 @@ public static partial class Mods {
     static void Free(Settings s, string group, string name) {
         var at = Path.Combine(Root(s), group);
         if (Directory.Exists(at) && Directory.GetDirectories(at).Any(d => Bare(Path.GetFileName(d)).Equals(name, StringComparison.OrdinalIgnoreCase)))
-            throw new Exception("\"" + name + "\" already exists there. Pick another name or remove that one first.");
+            throw new UserError("\"" + name + "\" already exists there. Pick another name or remove that one first.");
         NotInMod(s, Place(s, group, name, true));
     }
 
     public static string Clean(string n) {
         n = IniText.Halves(string.Concat((n ?? "").Split(Path.GetInvalidFileNameChars()))).Trim().TrimEnd('.', ' ');
         if (n == "" || IsOff(n) || n.EndsWith(".part", StringComparison.OrdinalIgnoreCase) || Reserved.IsMatch(n))
-            throw new Exception("That name can't be used.");
+            throw new UserError("That name can't be used.");
         if (n.Length > 100)
-            throw new Exception("That name is too long. Use up to 100 characters.");
+            throw new UserError("That name is too long. Use up to 100 characters.");
         return n;
     }
 
@@ -140,7 +140,7 @@ public static partial class Mods {
     static void NotInMod(Settings s, string to) {
         for (var p = Path.GetDirectoryName(to); p.Length > Root(s).Length; p = Path.GetDirectoryName(p))
             if (Directory.Exists(p) && Directory.EnumerateFiles(p, "*.ini").Any())
-                throw new Exception("\"" + Path.GetFileName(p) + "\" is a mod, so it can't be used as a group.");
+                throw new UserError("\"" + Path.GetFileName(p) + "\" is a mod, so it can't be used as a group.");
     }
 
     // returns the folder the mod is in afterwards
@@ -155,7 +155,7 @@ public static partial class Mods {
         if (!same)
             Free(s, group, name);
         else if (Directory.Exists(to) && !to.Equals(m.Dir, StringComparison.OrdinalIgnoreCase))
-            throw new Exception("Both an on and an off copy of this mod exist. Remove one of them.");
+            throw new UserError("Both an on and an off copy of this mod exist. Remove one of them.");
         NotInMod(s, to);
         Directory.CreateDirectory(Path.GetDirectoryName(to));
         if (same && on == m.On) {
@@ -179,8 +179,8 @@ public static partial class Mods {
         try {
             Directory.Move(from, to);
         } catch (Exception e) when (e is IOException or UnauthorizedAccessException && Directory.Exists(from)) {
-            throw new Exception("\"" + name
-            + "\" couldn't be moved, so nothing was changed. One of its files or its folder is probably open in another program. Close that and try again.");
+            throw new UserError("\"" + name
+            + "\" couldn't be moved, so nothing was changed. One of its files or its folder is probably open in another program. Close that and try again.", e);
         }
     }
 
@@ -247,7 +247,7 @@ public static partial class Mods {
 
     public static void StillInUse(List<string> left) {
         if (left.Count > 0)
-            throw new Exception("Open in another program, so not deleted:\n• " + string.Join("\n• ", left.Take(12)) + (left.Count > 12 ? "\n• and " + (left.Count - 12) + " more" : "")
+            throw new UserError("Open in another program, so not deleted:\n• " + string.Join("\n• ", left.Take(12)) + (left.Count > 12 ? "\n• and " + (left.Count - 12) + " more" : "")
                 + "\n\nClose that and try again.");
     }
 

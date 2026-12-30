@@ -41,7 +41,7 @@ public static partial class Drive {
             return e.GetType().Name + ": " + e.Message;
         }
     }
-    static bool Friendly(string m) => m != null && m.StartsWith("Exception: ");
+    static bool Friendly(string m) => m != null && m.StartsWith("UserError: ");
     const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
     // the window is made of parts, so what isn't in the window itself is looked for in those
     static IEnumerable<object> Within(object x) => x is MainForm ? x.GetType().GetFields(All).Where(f => typeof(Part).IsAssignableFrom(f.FieldType)).Select(f => f.GetValue(x)).Prepend(x) : new[] { x };

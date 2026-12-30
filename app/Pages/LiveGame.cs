@@ -22,7 +22,7 @@ public sealed class LiveGame : Part {
     // starts reading from the game if that isn't on yet; false when the game has to be started first
     public bool GoLive() {
         if (hunter == null)
-            throw new Exception("Windseal couldn't set up its connection to the game, so this doesn't work right now. Tools, Logs and report, says why.");
+            throw new UserError("Windseal couldn't set up its connection to the game, so this doesn't work right now. Tools, Logs and report, says why.");
         if (Active && hunter.Connected)
             return true;
         if (Active)
@@ -31,7 +31,7 @@ public sealed class LiveGame : Part {
             if (!Game.Running && Ask("Start the game with mods?"))
                 TryAsync(() => Play.Launch(true));
             else if (Game.Running)
-                throw new Exception("The game isn't connected yet. Load your character first. If it still doesn't connect, the game is running without mods or in DirectX 11.");
+                throw new UserError("The game isn't connected yet. Load your character first. If it still doesn't connect, the game is running without mods or in DirectX 11.");
             return false;
         }
         hunter.Start();

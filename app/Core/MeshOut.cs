@@ -154,7 +154,7 @@ public partial class GameMesh {
             top.Add(nodes.Count - 1);
         }
         if (meshes.Count == 0)
-            throw new Exception("There was nothing to put in the file.");
+            throw new UserError("There was nothing to put in the file.");
         while (bin.Length % 4 != 0)
             bin.WriteByte(0);
         var g = new Dictionary<string, object> {

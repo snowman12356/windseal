@@ -145,7 +145,7 @@ public sealed partial class ModsPage {
             Dock = DockStyle.None, Size = new(U(236), U(64)), Margin = new(0, 0, U(8), U(4))
         };
         reload = Card("Reload in game", "backups", "Show changes now",
-            () => TryAsync(async () => { if (!await Reload()) throw new Exception("The game didn't answer. Reload needs the game running with mods in DirectX 12."); }));
+            () => TryAsync(async () => { if (!await Reload()) throw new UserError("The game didn't answer. Reload needs the game running with mods in DirectX 12."); }));
         empty = Card("Removed mods", "removed", "", () => TryAsync(Empty));
         reload.Visible = empty.Visible = false;
 

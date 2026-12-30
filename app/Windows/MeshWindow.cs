@@ -184,8 +184,10 @@ public class MeshWindow : InkWindow {
         try {
             foreach (var (k, v) in await n.Read(l))
                 shapes[k] = v;
-            tried.UnionWith(l);
-        } catch (Exception e) { Log.Once("Couldn't read shapes for Grab mesh", e); } finally { reading = false; }
+        } catch (Exception e) { Log.Once("Couldn't read shapes for Grab mesh", e); } finally {
+            tried.UnionWith(l);   // also when it failed: the window says so, and a click tries again
+            reading = false;
+        }
         if (!IsDisposed && Visible)
             Turn();
     }

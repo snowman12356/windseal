@@ -174,7 +174,7 @@ public sealed class OverlayWindow : InkWindow {
         Say("Loading your mods again…");
         try {
             if (!await main.Reload())
-                throw new Exception("The game didn't answer. This needs the game running with mods in DirectX 12.");
+                throw new UserError("The game didn't answer. This needs the game running with mods in DirectX 12.");
             Say("Your mods are loaded again.");
         } finally { Done(); }
     }

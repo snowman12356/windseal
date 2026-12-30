@@ -26,11 +26,11 @@ public sealed partial class ModsPage : Page {
     readonly PartName modPart = new("Your mods");
 
     Mod Sel() {
-        var m = mg.CurrentRow?.Tag as Mod ?? throw new Exception("Pick a mod in the list first.");
+        var m = mg.CurrentRow?.Tag as Mod ?? throw new UserError("Pick a mod in the list first.");
         if (Directory.Exists(m.Dir))
             return m;
         LoadMods();
-        throw new Exception("\"" + m.Name + "\" isn't there any more.");
+        throw new UserError("\"" + m.Name + "\" isn't there any more.");
     }
 
     public override Control View() {
@@ -167,7 +167,7 @@ public sealed partial class ModsPage : Page {
     async Task Empty() {
         var l = Mods.Gone(s);
         if (l.Count == 0)
-            throw new Exception("There are no removed mods to delete.");
+            throw new UserError("There are no removed mods to delete.");
         if (!Ask("Delete " + (l.Count == 1 ? "this removed mod" : "these " + l.Count + " removed mods") + " for good?\n\n• "
             + string.Join("\n• ", l.Take(20).Select(Path.GetFileName)) + (l.Count > 20 ? "\n• and " + (l.Count - 20) + " more" : "") + "\n\nThis can't be undone."))
             return;

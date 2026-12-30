@@ -34,12 +34,12 @@ public partial class GameMesh {
     public static GameMesh Load(string f, string id) {
         using var r = new BinaryReader(new MemoryStream(File.ReadAllBytes(f)));
         if (Encoding.ASCII.GetString(r.ReadBytes(8)) != "WWMMESH1")
-            throw new Exception("That isn't a mesh this tool saved.");
+            throw new UserError("That isn't a mesh this tool saved.");
         int ne = r.ReadInt32(), ns = r.ReadInt32(), ib = r.ReadInt32(), isz = r.ReadInt32(), nr = r.ReadInt32(), hb = r.ReadInt32();
         var m = new GameMesh { Id = id, Moving = r.ReadInt32() != 0 };
         r.ReadInt32();
         if (ne is < 1 or > 16 || ns is < 1 or > 4 || nr is < 0 or > 32)
-            throw new Exception("The saved mesh is damaged.");
+            throw new UserError("The saved mesh is damaged.");
         for (int i = 0; i < ne; i++) {
             var s = Encoding.ASCII.GetString(r.ReadBytes(32)).TrimEnd('\0');
             int z = s.IndexOf('\0');
@@ -64,7 +64,7 @@ public partial class GameMesh {
         for (int i = 0; i < ns; i++) {
             m.Slots[i].Data = r.ReadBytes(sz[i]);
             if (m.Slots[i].Data.Length != sz[i])
-                throw new Exception("The saved mesh is cut short.");
+                throw new UserError("The saved mesh is cut short.");
         }
         var x = r.ReadBytes(ib);
         m.Index = new uint[x.Length / isz];
@@ -95,7 +95,7 @@ public partial class GameMesh {
             keep.Add(new Rg { Count = m.Index.Length / 3 * 3 });
         m.Ranges = keep.OrderBy(q => q.First).ToList();
         if (m.El("POSITION") == null)
-            throw new Exception("This mesh's vertex format isn't one the tool can read.");
+            throw new UserError("This mesh's vertex format isn't one the tool can read.");
         return m;
     }
 

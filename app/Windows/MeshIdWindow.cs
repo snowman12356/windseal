@@ -44,6 +44,6 @@ public class MeshIdWindow : InkWindow {
             MeshIds.Undo(s, a);
             Changed = true;
             List();
-        } catch (Exception e) { MessageBox.Show(this, Plain.Words(e), Text); }
+        } catch (Exception e) { Bad(e); }
     }
 }

@@ -36,7 +36,7 @@ public static class LoaderIni {
 
     public static void SetDlls(string w, List<string> l) {
         if (!HasDir(w))
-            throw new Exception("The mod loader's settings (wwm_dx12.ini) aren't in the game folder.");
+            throw new UserError("The mod loader's settings (wwm_dx12.ini) aren't in the game folder.");
         SafeFile.KeepToday(At(w), "wwm_dx12");
         IniText.Write(At(w), Dir.Replace(Dll.Replace(Read(At(w)), ""), m => m.Value + string.Concat(l.Select(x => "\r\nload_dll = " + x)), 1));
     }

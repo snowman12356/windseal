@@ -21,14 +21,14 @@ public static class Extras {
                 continue;
             var n = Path.GetFileName(f);
             if (!Path.IsPathFullyQualified(f) || !File.Exists(f))
-                throw new Exception("This file wasn't found:\n" + f);
+                throw new UserError("This file wasn't found:\n" + f);
             f = Path.GetFullPath(f);
             if (!f.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                throw new Exception(n + " isn't a DLL.");
+                throw new UserError(n + " isn't a DLL.");
             if (Taken.Contains(Path.GetFileNameWithoutExtension(f), StringComparer.OrdinalIgnoreCase))
-                throw new Exception(n + " is a mod loader or stands in for a part of Windows, so it can't be added here. For ReShade, pick ReShade64.dll.");
+                throw new UserError(n + " is a mod loader or stands in for a part of Windows, so it can't be added here. For ReShade, pick ReShade64.dll.");
             if (!For64(f))
-                throw new Exception(n + " isn't a 64-bit DLL, and the game needs one." + (IsReShade(f) ? " Pick ReShade64.dll." : ""));
+                throw new UserError(n + " isn't a 64-bit DLL, and the game needs one." + (IsReShade(f) ? " Pick ReShade64.dll." : ""));
             if (!l.Contains(f, StringComparer.OrdinalIgnoreCase))
                 l.Add(f);
         }

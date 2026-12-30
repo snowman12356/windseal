@@ -202,8 +202,8 @@ public static unsafe class TextureFile {
         try {
             return new Bitmap(p);
         } catch (Exception e) when (e is ArgumentException or OutOfMemoryException or ExternalException) {
-            throw new Exception(Path.GetFileName(p)
-            + " can't be read as a picture. Save it again as a normal .png.");
+            throw new UserError(Path.GetFileName(p)
+            + " can't be read as a picture. Save it again as a normal .png.", e);
         }
     }
 
@@ -304,7 +304,7 @@ public static unsafe class TextureFile {
         var b = Dds.Read(f, out int w, out int h, out bool srgb);
         bool alpha = HasAlpha(b, 0);
         if (alpha && File.Exists(png[..^4] + "_alpha.png"))
-            throw new Exception(Path.GetFileName(png)[..^4] + "_alpha.png already exists. Move it away first.");
+            throw new UserError(Path.GetFileName(png)[..^4] + "_alpha.png already exists. Move it away first.");
         Save(b, 0, w, h, png, false);
         if (alpha)
             Save(b, 0, w, h, png[..^4] + "_alpha.png", true);

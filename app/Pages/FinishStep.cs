@@ -70,7 +70,7 @@ public sealed class FinishStep : Part {
             string a = nm.Text, g = gp.Text, glb = Change.Shape ? Shapes.Back(Change.setDir) : null, set = Change.setDir;
             var notes = new List<string>();
             if (a.Trim() == "")
-                throw new Exception("Give the mod a name.");
+                throw new UserError("Give the mod a name.");
             await Work(() => a = ModMaker.MakeMod(s, a, g, ib, p, set, glb, notes));
             namedFor = null;
             if (zip.Checked && Mods.List(s).Where(m => m.Name == a).OrderByDescending(m => Directory.GetCreationTime(m.Dir)).FirstOrDefault() is { } made)

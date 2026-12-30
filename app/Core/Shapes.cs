@@ -51,7 +51,7 @@ public static class Shapes {
         var r = new List<(GameMesh, GameMesh.Edited)>();
         foreach (var e in GameMesh.ReadGlb(glb)) {
             if (!mine.TryGetValue(e.Id, out var m))
-                throw new Exception("The file has mesh " + e.Id + ", which isn't in this set. Pick the set it came from in the list.");
+                throw new UserError("The file has mesh " + e.Id + ", which isn't in this set. Pick the set it came from in the list.");
             if (!m.SameAs(e))
                 r.Add((m, e));
         }

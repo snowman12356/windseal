@@ -132,12 +132,12 @@ public sealed class PlayPage : Page {
     async Task Restore() {
         var l = Backups.List(s);
         if (l.Count == 0)
-            throw new Exception("There are no backups yet. Use Back up now first.");
+            throw new UserError("There are no backups yet. Use Back up now first.");
         var a = AskFor(main, "Restore a backup", "Restore this one",
             ("Your current setup is saved first", When.Backup(s, l[0]), l.Select(x => When.Backup(s, x)).ToArray()));
         if (a == null)
             return;
-        var b = l.FirstOrDefault(x => When.Backup(s, x) == a[0]) ?? throw new Exception("Pick one from the list.");
+        var b = l.FirstOrDefault(x => When.Backup(s, x) == a[0]) ?? throw new UserError("Pick one from the list.");
         await Work(() => Backups.Restore(s, b));
         LoadHealth();
         Say("Restored");

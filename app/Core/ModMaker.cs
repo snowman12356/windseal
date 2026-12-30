@@ -22,11 +22,11 @@ public static class ModMaker {
                 uint m = e.TryGetProperty("mesh", out var q) && q.GetString() is { Length: 8 } h ? System.Convert.ToUInt32(h, 16) : ib;
                 int t = e.GetProperty("slot").GetInt32();
                 if (m == 0)
-                    throw new Exception(Path.GetFileName(p) + " doesn't say which mesh it belongs to. Get the thing again in step 1.");
+                    throw new UserError(Path.GetFileName(p) + " doesn't say which mesh it belongs to. Get the thing again in step 1.");
                 if (!by.TryGetValue(m, out var d))
                     by[m] = d = new();
                 if (!d.TryAdd(t, (p, e.GetProperty("srgb").GetBoolean())))
-                    throw new Exception("Two pictures are for slot t" + t + " of " + s.Label(m) + ". Pick one of them.");
+                    throw new UserError("Two pictures are for slot t" + t + " of " + s.Label(m) + ". Pick one of them.");
             }
             var shape = new Dictionary<uint, (GameMesh m, GameMesh.Edited e)>();
             if (glb != null)
@@ -37,11 +37,11 @@ public static class ModMaker {
                         by[k] = new();
                 }
             if (shape.Keys.FirstOrDefault(hide.ContainsKey) is not 0 and var both)
-                throw new Exception(s.Label(both) + " has an edited shape and hidden parts. Delete those parts in Blender instead, or untick the edited shape.");
+                throw new UserError(s.Label(both) + " has an edited shape and hidden parts. Delete those parts in Blender instead, or untick the edited shape.");
             foreach (var k in hide.Keys)
                 by.TryAdd(k, new());
             if (by.Count == 0)
-                throw new Exception(glb != null ? "The edited shape is the same as the original, so there's nothing to change yet."
+                throw new UserError(glb != null ? "The edited shape is the same as the original, so there's nothing to change yet."
                     : "Tick the pictures you changed, or use an edited shape.");
             // the same thing seen from afar: it follows in shape, in hidden parts, and in every picture that was the same
             var mine = shape.Keys.ToHashSet();
@@ -126,7 +126,7 @@ public static class ModMaker {
     public static string OpenMod(Settings s, Mod m, List<string> left = null) {
         var l = Directory.GetFiles(m.Dir, "*.dds", SearchOption.AllDirectories);
         if (l.Length == 0)
-            throw new Exception("This mod has no .dds pictures.");
+            throw new UserError("This mod has no .dds pictures.");
         var d = Mods.Unique(Path.Combine(s.Textures, m.Name + " (mod)"));
         Directory.CreateDirectory(d);
         int k = 0, n = 0;
@@ -139,10 +139,14 @@ public static class ModMaker {
                             + (l.Count(x => Path.GetFileName(x).Equals(Path.GetFileName(f), StringComparison.OrdinalIgnoreCase)) > 1 ? "_" + ++k : "") + ".png"),
                     f);
                 n++;
-            } catch (Exception e) { why = e.Message; left?.Add(Path.GetFileName(f)); }
+            } catch (Exception e) {
+                Log.Told(e);
+                why = Plain.Words(e);
+                left?.Add(Path.GetFileName(f));
+            }
         if (n == 0) {
             Mods.Delete(d);
-            throw new Exception(why);
+            throw new UserError(why);
         }
         return d;
     }
@@ -176,7 +180,7 @@ public static class ModMaker {
         foreach (var p in pngs) {
             using var j = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(p, ".json")));
             var f = j.RootElement.GetProperty("file").GetString();
-            f = Home(s, f) ?? throw new Exception(Path.GetFileName(f) + " isn't in its mod any more. Open the mod's pictures again.");
+            f = Home(s, f) ?? throw new UserError(Path.GetFileName(f) + " isn't in its mod any more. Open the mod's pictures again.");
             KeepOriginal(s, f);
             TextureFile.ToDds(p, p[..^4] + "_alpha.png", j.RootElement.GetProperty("srgb").GetBoolean(), f);
             n++;

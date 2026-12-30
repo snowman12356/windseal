@@ -32,7 +32,7 @@ public sealed partial class FindStep {
         }
         var got = OutfitOf(without, saw);
         if (got.Count == 0)
-            throw new Exception("Nothing new showed up. Make sure the outfit is on and your character is in view, then press It's on now again. If you wore the same one before, press Cancel and start over.");
+            throw new UserError("Nothing new showed up. Make sure the outfit is on and your character is in view, then press It's on now again. If you wore the same one before, press Cancel and start over.");
         fit = 0;
         baseline = null;
         order.Clear();
@@ -67,9 +67,9 @@ public sealed partial class FindStep {
     // along: not read, but they get the colour picture of the one that looks the same
     async Task Export(List<uint> l, List<uint> along = null) {
         if (l.Count == 0)
-            throw new Exception("Pick something in the list first.");
+            throw new UserError("Pick something in the list first.");
         if (l.Count > Most)
-            throw new Exception("That's a lot at once. Pick up to " + Most + " things.");
+            throw new UserError("That's a lot at once. Pick up to " + Most + " things.");
         Live.Found(l);
         var d = SetDir(l);
         main1.Enabled = ex.Enabled = false;
@@ -90,7 +90,7 @@ public sealed partial class FindStep {
                 if (!Live.Active)
                     return;
                 if (n < 0)
-                    throw new Exception("The game stopped answering.");
+                    throw new UserError("The game stopped answering.");
                 if (n == 0 && !File.Exists(Path.Combine(tmp, "mesh.wwmmesh")))
                     miss.Add(l[k]);
                 else {
@@ -129,7 +129,7 @@ public sealed partial class FindStep {
             await Work(() => { Shapes.Write(s, d); Shapes.WriteFar(s, d); });
         } catch (Exception e) { Say("No shape: " + Plain.Words(e)); }
         if (miss.Count == l.Count)
-            throw new Exception("No pictures were found. Keep it on screen and try again. Some things, like effects, don't have any that can be read.");
+            throw new UserError("No pictures were found. Keep it on screen and try again. Some things, like effects, don't have any that can be read.");
         if (miss.Count > 0)
             Say("No pictures were found for " + string.Join(", ", miss.Select(s.Label)) + ".");
         finder = null;
@@ -142,9 +142,9 @@ public sealed partial class FindStep {
     // hidden until it's shown again here, or the game restarts. No mod is made
     void HideNow(List<uint> l, bool hide) {
         if (l.Count == 0)
-            throw new Exception("Pick something in the list first.");
+            throw new UserError("Pick something in the list first.");
         if (!hunter.Hide(l, hide))
-            throw new Exception(hunter.CanHide ? "That's too many hidden at once. Show some again first." : "The game isn't connected any more.");
+            throw new UserError(hunter.CanHide ? "That's too many hidden at once. Show some again first." : "The game isn't connected any more.");
         if (Live.Active && full.Checked && finder == null)
             Fill();
         Tick();
@@ -284,7 +284,7 @@ public sealed partial class FindStep {
             hint.Text = "Looking at who's there…";
             var earlier = Previews.Earlier();
             if (await Ask(Hunter.Who, tmp) < 0)
-                throw new Exception("The game stopped answering.");
+                throw new UserError("The game stopped answering.");
             var who = await Task.Run(() => People.Sort(People.Read(Path.Combine(tmp, "who.bin"))));
             if (only != null) {
                 who = People.Wearing(who, only) is { } you ? new() { you } : new();
@@ -294,7 +294,7 @@ public sealed partial class FindStep {
                 }
             }
             if (who.Count == 0)
-                throw new Exception(npc ? "Nobody found. Stand near them, keep them on screen and try again."
+                throw new UserError(npc ? "Nobody found. Stand near them, keep them on screen and try again."
                     : "Nobody found. Open your character screen, or stand where you can see yourself, and try again.");
             if (npc)
                 who = People.Others(who, mine);
@@ -309,7 +309,7 @@ public sealed partial class FindStep {
                     hunter.Together(show.Select(x => x.Ib).ToHashSet());
                     try {
                         if (await Ask(Hunter.Many, dir) < 0)
-                            throw new Exception("The game stopped answering.");
+                            throw new UserError("The game stopped answering.");
                     } finally { hunter.Together(new()); }
                 }
                 var things = new List<(Hiding.Thing, string)>();
@@ -334,7 +334,7 @@ public sealed partial class FindStep {
                     if (who.Count == 0 && only != null)
                         return false;
                     if (who.Count == 0)
-                        throw new Exception(npc ? "Nobody found. Stand near them, keep them on screen and try again."
+                        throw new UserError(npc ? "Nobody found. Stand near them, keep them on screen and try again."
                             : "That character couldn't be read. Stand still, keep it on screen and try again.");
                     k--;
                     continue;
@@ -393,7 +393,7 @@ public sealed partial class FindStep {
     // whole things, straight from step 1
     async Task HideIt(List<uint> l) {
         if (l.Count == 0)
-            throw new Exception("Pick something in the list first.");
+            throw new UserError("Pick something in the list first.");
         Live.Found(l);
         Hiding.Free(s, l);
         var named = l.Count == 1 && s.Names.TryGetValue(l[0].ToString("x8"), out var n) ? n : l.Count == 1 ? l[0].ToString("x8") : l.Count + " things";
