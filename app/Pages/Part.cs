@@ -37,6 +37,7 @@ public abstract class Part {
     protected bool On(string page) => main.On(page);
     protected void Tick() => main.Tick();
     protected Task<bool> Reload() => main.Reload();
+    protected Task<bool> Tell() => main.Tell();
     protected int LogicalToDeviceUnits(int n) => main.LogicalToDeviceUnits(n);
     protected Size LogicalToDeviceUnits(Size n) => main.LogicalToDeviceUnits(n);
     protected int DeviceDpi => main.DeviceDpi;

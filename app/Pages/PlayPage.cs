@@ -109,16 +109,18 @@ public sealed class PlayPage : Page {
     public async Task Launch(bool mods) {
         if (mods && !Understood())
             return;
-        if (mods && !Game.Running) {
-            var l = Mods.Fix(s);
-            if (l.Count > 0)
-                Say("Fixed so the game can load " + (l.Count == 1 ? "it" : "them") + ":\n" + string.Join("\n", l));
-        }
-        if (mods && !Game.Running)
-            Order.Apply(s);
-        Game.SetLoader(s.Win64r, mods);
-        if (mods)
-            Extras.Ready(s.Win64r);
+        var l = new List<string>();
+        await Work(() => {
+            if (mods && !Game.Running) {
+                l = Mods.Fix(s);
+                Order.Apply(s);
+            }
+            Game.SetLoader(s.Win64r, mods);
+            if (mods)
+                Extras.Ready(s.Win64r);
+        });
+        if (l.Count > 0)
+            Say("Fixed so the game can load " + (l.Count == 1 ? "it" : "them") + ":\n" + string.Join("\n", l));
         var now = started = DateTime.Now;
         Tick();
         try {

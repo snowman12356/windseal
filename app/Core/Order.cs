@@ -21,6 +21,12 @@ public static class Order {
     }
 
     public static void Move(Settings s, Mod m, int to) {
+        Place(s, m, to);
+        Apply(s);
+    }
+
+    // only the list; the files follow with Apply
+    public static void Place(Settings s, Mod m, int to) {
         Mods.Ready();
         var l = Mods.List(s);
         int from = l.FindIndex(x => x.Dir.Equals(m.Dir, StringComparison.OrdinalIgnoreCase));
@@ -34,7 +40,6 @@ public static class Order {
         l.Insert(to, x);
         s.Order = l.Select(Key).ToList();
         s.Save();
-        Apply(s);
     }
 
     public static void Renamed(Settings s, string from, string to) {

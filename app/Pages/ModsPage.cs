@@ -177,7 +177,7 @@ public sealed partial class ModsPage : Page {
     }
 
     async Task Reorder(Mod m, int to) {
-        await Work(() => Order.Move(s, m, to));
+        await Work(() => Order.Place(s, m, to));
         await Changed(m.Dir);
     }
 
@@ -188,11 +188,25 @@ public sealed partial class ModsPage : Page {
             await Reorder(m, a + by);
     }
 
+    // after everything that changes a mod: the files put in order once, then the list, then the game
     public async Task Changed(string dir = null) {
+        bool live = hunter is { CanReload: true };
         try {
-            Order.Apply(s);
+            await Work(() => {
+                if (live)
+                    Mods.Fix(s);
+                Order.Apply(s);
+            });
         } finally { LoadMods(dir); }   // the folders may have changed already, so the list has to follow
-        await Reload();
+        if (live)
+            await Tell();
+    }
+
+    // a change to one mod, and all that follows from it. change returns the folder the mod is in afterwards
+    async Task Alter(Func<string> change) {
+        string dir = null;
+        await Work(() => dir = change());
+        await Changed(dir);
     }
 
     public async Task Install(string f) {
@@ -221,6 +235,7 @@ public sealed partial class ModsPage : Page {
         bool asked = pick != null;
         pick ??= (mg.CurrentRow?.Tag as Mod)?.Dir;
         mods = Mods.List(s);
+        Measure();
         clashes = Conflicts.Find(s, mods);
         if (asked && modFind.Text != "" && mods.FirstOrDefault(m => m.Dir.Equals(pick, StringComparison.OrdinalIgnoreCase)) is { } hidden && !Matches(hidden))
             modFind.Text = "";

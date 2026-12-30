@@ -115,6 +115,63 @@ public static partial class Drive {
         });
     }
 
+    // the list of mods with many of them: the window stays free, and what takes reading comes in behind it
+    static void Run_manymods() {
+        var b = New("a");
+        for (int i = 0; i < 150; i++) {
+            Mod(b, "Many " + i, "; version " + (i % 9 + 1) + "." + i + "\n[TextureOverride_x]\nhash = " + (0x10000000 + i).ToString("x8") + "\nps-t0 = Resource_x\n[Resource_x]\nfilename = a.dds\n");
+            for (int k = 0; k < 12; k++)
+                File.WriteAllBytes(b.M("Many " + i + "\\" + (char)('a' + k) + ".dds"), new byte[1000 + i]);
+        }
+        b.S.FirstPage = "My mods";
+        b.S.Save();
+        Gui(async f => {
+            var s = Get<Settings>(f, "s");
+            var g = Grid(f);
+            DataGridViewRow Line(string n) => g.Rows.Cast<DataGridViewRow>().First(r => ((Mod)r.Tag).Name == n);
+            await Wait(() => Line("Many 7").Cells[7].Value as string == "8.7", 8000);
+            T("as the first page it has its sizes too", Line("Many 7").Cells[7].Value as string == "8.7" && !File.ReadAllText(Log.At).Contains("  ! "), Log.Tail(Log.At, 300));
+            f.Go("Play");
+            var t = System.Diagnostics.Stopwatch.StartNew();
+            f.Go("My mods");
+            var open = t.ElapsedMilliseconds;
+            await Wait(() => Line("Many 7").Cells[7].Value as string == "8.7", 8000);
+            T("sizes, versions and dates come in", Line("Many 7").Cells[7].Value as string == "8.7" && Line("Many 7").Cells[6].Value as string == "12 KB" && Line("Many 7").Cells[8].Value as string != "", Line("Many 7").Cells[6].Value + " | " + Line("Many 7").Cells[7].Value);
+            Note("opening the page took the window " + open + " ms, all there after " + t.ElapsedMilliseconds);
+            var find = Get<TextBox>(f, "modFind");
+            File.WriteAllBytes(b.M("Many 14\\big.dds"), new byte[900_000]);   // typing would show this, if it looked at the drive
+            File.WriteAllText(b.M("Many 14\\Many 14.ini"), "; version 77\n[TextureOverride_x]\nhash = 1000000e\n");
+            t.Restart();
+            foreach (var c in new[] { "M", "Ma", "Man", "Many", "Many 1", "Many 14" })
+                find.Text = c;
+            Note("6 letters in the search: " + t.ElapsedMilliseconds + " ms");
+            await Task.Delay(300);
+            T("typing in the search finds them", g.Rows.Count == 12, g.Rows.Count + " lines");
+            T("without looking at the drive", Line("Many 14").Cells[7].Value as string == "6.14" && Line("Many 14").Cells[6].Value as string == "12 KB", Line("Many 14").Cells[6].Value + " | " + Line("Many 14").Cells[7].Value);
+            f.Go("My mods");
+            await Wait(() => Line("Many 14").Cells[7].Value as string == "77", 8000);
+            T("opening the page does look", Line("Many 14").Cells[7].Value as string == "77" && Line("Many 14").Cells[6].Value as string == "891 KB", Line("Many 14").Cells[6].Value + "");
+            find.Text = "";
+            // turned off, its folder has another name; the line keeps what's known. While the sizes are being read, too
+            for (int i = 0; i < 6; i++) {
+                f.Go("My mods");   // reads them all again
+                Pick(f, m => m.Name == "Many 7");
+                var on = Find(b, "Many 7").On;
+                await Press(f, "Turn on / off", 60);
+                await Wait(() => Find(b, "Many 7")?.On == !on, 8000);
+                if (Find(b, "Many 7")?.On == on || Bot.Boxes.Count > 0)
+                    T("switching a mod while the sizes are read", false, LastBox);
+            }
+            T("switched six times while the sizes were read, without a word", Bot.Boxes.Count == 0 && Find(b, "Many 7").On, LastBox);
+            T("its line kept its version", Line("Many 7").Cells[7].Value as string == "8.7");
+            // sorted by size
+            Call(f.ModList, "SortBy", 6);
+            await Wait(() => ((Mod)g.Rows[0].Tag).Name == "Many 14", 5000);
+            T("sorting by size", ((Mod)g.Rows[0].Tag).Name == "Many 14", ((Mod)g.Rows[0].Tag).Name);
+            await Task.Delay(300);
+        });
+    }
+
     static Exception Record(Action a) {
         try {
             a();

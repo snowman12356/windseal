@@ -10,16 +10,14 @@ public sealed partial class ModsPage {
         lastPick = pick;
         showing = true;
         try {
-            sizes = mods.ToDictionary(m => m.Dir, m => Bytes(m.Dir), StringComparer.OrdinalIgnoreCase);
-            versions = mods.ToDictionary(m => m.Dir, Version, StringComparer.OrdinalIgnoreCase);
-            added = mods.ToDictionary(m => m.Dir, m => Directory.GetCreationTime(m.Dir), StringComparer.OrdinalIgnoreCase);
             var view = Sorted(mods.Where(Matches)).ToList();
             mg.Rows.Clear();
             foreach (var m in view) {
-                int i = mg.Rows.Add(m.On ? "On" : "Off", m.Name, m.Group, string.Join("     ", m.Keys), mods.IndexOf(m) + 1, clashes.ContainsKey(m.Dir) ? "!" : "", Words(sizes[m.Dir]), versions[m.Dir], When.Day(s, added[m.Dir]));
+                int i = mg.Rows.Add(m.On ? "On" : "Off", m.Name, m.Group, string.Join("     ", m.Keys), mods.IndexOf(m) + 1, clashes.ContainsKey(m.Dir) ? "!" : "", "", "", "");
                 if (clashes.TryGetValue(m.Dir, out var cl))
                     mg.Rows[i].Cells[5].ToolTipText = "Conflicts with " + string.Join(", ", cl.Select(c => c.Other.Name).Distinct());
                 mg.Rows[i].Tag = m;
+                ShowFacts(mg.Rows[i]);
                 mg.Rows[i].Cells[0].Style.ForeColor = m.On ? Ui.Good : Ui.Dim;
                 if (!m.On)
                     mg.Rows[i].DefaultCellStyle.ForeColor = Ui.Dim;
@@ -36,9 +34,51 @@ public sealed partial class ModsPage {
     }
 
     bool showing;
-    Dictionary<string, long> sizes = new(StringComparer.OrdinalIgnoreCase);
 
-    Dictionary<string, string> versions = new(StringComparer.OrdinalIgnoreCase);
+    // what takes a look at all of a mod's files, or into them: its size, the version it says it is, and since when it's here. Read behind the
+    // window each time the list is, so a big mod doesn't hold it up. Until then a line shows what was known before
+    record Facts(long Size, string Version, DateTime Added);
+    readonly Dictionary<string, Facts> facts = new(StringComparer.OrdinalIgnoreCase), before = new(StringComparer.OrdinalIgnoreCase);   // by folder, and by name: a mod that's turned off has another folder
+    static readonly Facts unknown = new(-1, "", default);
+    int measured;
+    Facts About(Mod m) => facts.TryGetValue(m.Dir, out var f) ? f : before.GetValueOrDefault(Order.Key(m), unknown);
+
+    void ShowFacts(DataGridViewRow r) {
+        var f = About((Mod)r.Tag);
+        r.Cells[6].Value = f.Size < 0 ? "" : Words(f.Size);
+        r.Cells[7].Value = f.Version;
+        r.Cells[8].Value = f.Size < 0 ? "" : When.Day(s, f.Added);
+    }
+
+    async void Measure() {
+        int mine = ++measured;
+        var l = mods.ToList();
+        var got = new List<(Mod m, Facts f)>();
+        try {
+            // in the queue, because a mod can't be moved while one of its files is being read
+            await Behind(() => {
+                foreach (var m in l) {
+                    if (mine != Volatile.Read(ref measured))
+                        return;   // the list was read again in the meantime
+                    got.Add((m, new Facts(Bytes(m.Dir), Version(m), Directory.GetCreationTime(m.Dir))));
+                }
+            });
+            if (mine != measured || main.IsDisposed)
+                return;
+            bool same = got.Count == facts.Count && got.All(x => facts.TryGetValue(x.m.Dir, out var was) && was == x.f);
+            facts.Clear();
+            before.Clear();
+            foreach (var (m, f) in got)
+                facts[m.Dir] = before[Order.Key(m)] = f;
+            if (same)
+                return;
+            if (by is 6 or 7 or 8)
+                ShowMods();   // sorted by one of these, so the lines may change places
+            else
+                foreach (DataGridViewRow r in mg.Rows)
+                    ShowFacts(r);
+        } catch (Exception e) { Log.Once("Couldn't look at the mods' sizes", e); }
+    }
 
     // a line of its own in one of the mod's .ini files, such as "; Version 1.2", "version = 1.2" or "global $mod_version = 1.2"
     static readonly System.Text.RegularExpressions.Regex Stated = new(
@@ -55,9 +95,6 @@ public sealed partial class ModsPage {
         }
         return "";
     }
-
-    // when the mod's folder was made on this PC
-    Dictionary<string, DateTime> added = new(StringComparer.OrdinalIgnoreCase);
 
     // everything in the mod's folder; what can't be read counts as nothing
     static long Bytes(string dir) {
@@ -132,9 +169,9 @@ public sealed partial class ModsPage {
             2 => Text(m => m.Group),
             3 => Text(m => m.Keys.FirstOrDefault() ?? ""),
             5 => First(m => clashes.ContainsKey(m.Dir)),
-            7 => Text(m => versions[m.Dir]),
-            8 => flipped ? l.OrderBy(m => added[m.Dir]) : l.OrderByDescending(m => added[m.Dir]),
-            6 => flipped ? l.OrderBy(m => sizes[m.Dir]) : l.OrderByDescending(m => sizes[m.Dir]),
+            7 => Text(m => About(m).Version),
+            8 => flipped ? l.OrderBy(m => About(m).Added) : l.OrderByDescending(m => About(m).Added),
+            6 => flipped ? l.OrderBy(m => About(m).Size) : l.OrderByDescending(m => About(m).Size),
             _ => flipped ? l.Reverse() : l
         };
     }

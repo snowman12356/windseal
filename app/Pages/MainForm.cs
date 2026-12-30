@@ -89,8 +89,8 @@ public sealed class MainForm : Form {
         AddPage("Make a mod", "\uE70F", Make = new(this));
         AddPage("Tools", "\uE90F", Tools = new(this));
         Over = new(this);
+        jobs = new(this);   // before the first page: opening one can start a job
         Go(pages.ContainsKey(s.FirstPage) ? s.FirstPage : "Play");
-        jobs = new(this);
         WireKeys();
         tick.Tick += (_, _) => {
             Watcher.Beat();
@@ -272,11 +272,18 @@ public sealed class MainForm : Form {
         return f.ShowDialog(o) == DialogResult.OK ? f.Answers : null;
     }
 
+    // the mods' files the way the game has to find them: text it can read, and the load order. Then the game reads them
     public async Task<bool> Reload() {
-        if (hunter == null || !hunter.CanReload)
+        if (hunter is not { CanReload: true })
             return false;
-        Mods.Fix(s);
-        Order.Apply(s);
+        await Work(() => { Mods.Fix(s); Order.Apply(s); });
+        return await Tell();
+    }
+
+    // the game reads its mods again, as they are now
+    public async Task<bool> Tell() {
+        if (hunter is not { CanReload: true })
+            return false;
         bool ok = await hunter.Reload();
         if (ok)
             foot.Text = "Reloaded in the game.";

@@ -5,11 +5,13 @@ public sealed partial class ModsPage {
     Task Flip() => Switch(Sel());
 
     public async Task Switch(Mod m) {
-        if (!m.On) {
-            Mods.Ready();
-            IniText.Fix(m);
-        }
-        await Changed(Mods.Set(s, m, !m.On));
+        await Alter(() => {
+            if (!m.On) {
+                Mods.Ready();
+                IniText.Fix(m);
+            }
+            return Mods.Set(s, m, !m.On);
+        });
     }
 
     async Task RenameMod() {
@@ -17,7 +19,7 @@ public sealed partial class ModsPage {
         var a = AskFor(main, "Rename " + m.Name, "Rename", ("", m.Name, null));
         if (a == null || a[0] == m.Name)
             return;
-        await Changed(Mods.Move(s, m, m.Group, a[0], m.On));
+        await Alter(() => Mods.Move(s, m, m.Group, a[0], m.On));
     }
 
     async Task AddKeyTo() {
@@ -25,8 +27,7 @@ public sealed partial class ModsPage {
         var a = AskFor(main, "On/off key for " + m.Name, "Add it", ("F1 to F12, a letter or a number", "F6", null));
         if (a == null)
             return;
-        Mods.AddKey(s, m, a[0].ToUpperInvariant());
-        await Changed();
+        await Alter(() => { Mods.AddKey(s, m, a[0].ToUpperInvariant()); return null; });
     }
 
     async Task ShowClashes(Mod m) {
@@ -37,7 +38,7 @@ public sealed partial class ModsPage {
         Func<Task> then;
         using (var w = new ConflictWindow(m, l, mods,
             (who, p) => Try(() => { using var ed = new IniEditor(s, who, Reload); ed.GoTo(p.File, p.Line); ed.ShowDialog(main); }),
-            (winner, over) => Reorder(winner, mods.FindIndex(x => x.Dir == over.Dir)), async x => await Changed(Mods.Set(s, x, false)))) {
+            (winner, over) => Reorder(winner, mods.FindIndex(x => x.Dir == over.Dir)), x => Alter(() => Mods.Set(s, x, false)))) {
             w.ShowDialog(main);
             then = w.Chosen;
         }
@@ -76,16 +77,15 @@ public sealed partial class ModsPage {
         if (a[2] == MeshIds.AllMods && o != 0) {
             if (Drawn(o) && !Ask("The game still draws " + s.Label(o) + ", so its ID hasn't changed. Change it in all mods anyway?"))
                 return;
-            MeshIds.Change(s, o, to);
-            await Changed();
+            await Alter(() => { MeshIds.Change(s, o, to); return null; });
             var now = MeshIds.Read(s);
             var own = mods.Where(x => x.Meshes.Contains(to) && MeshIds.OwnShape(x, now, to)).Select(x => x.Name).ToList();
             Say("Changed in all mods. To undo it: More, Changed mesh IDs."
                 + (own.Count > 0 ? "\n\nMade for the old shape, so check in the game if it still looks right: " + string.Join(", ", own.Take(8)) : ""));
             return;
         }
-        int c = Mods.SwapId(m, o, to, MeshIds.Read(s));
-        await Changed();
+        int c = 0;
+        await Alter(() => { c = Mods.SwapId(m, o, to, MeshIds.Read(s)); return null; });
         Say(c == 0 ? "That ID isn't in the mod." : "Changed in " + c + " place" + (c == 1 ? "" : "s") + ". To undo it: Edit .ini, Last version.");
         static uint? Id(string t) => Regex.Match(t, @"^([0-9a-fA-F]{8})(\s|$)") is { Success: true } r ? Convert.ToUInt32(r.Groups[1].Value, 16) : null;
     }
@@ -210,7 +210,7 @@ public sealed partial class ModsPage {
         var a = AskFor(main, "Group for " + m.Name, "Move it", ("", m.Group, Mods.Groups(s).ToArray()));
         if (a == null)
             return;
-        await Changed(Mods.Move(s, m, a[0], m.Name, m.On));
+        await Alter(() => Mods.Move(s, m, a[0], m.Name, m.On));
     }
 
     async Task CopyMod() {
@@ -239,7 +239,6 @@ public sealed partial class ModsPage {
         var m = Sel();
         if (!Ask("Remove \"" + m.Name + "\"?"))
             return;
-        await Work(() => Mods.Remove(s, m));
-        await Changed();
+        await Alter(() => { Mods.Remove(s, m); return null; });
     }
 }
