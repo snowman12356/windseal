@@ -206,6 +206,32 @@ public static partial class Drive {
             await Wait(() => !Get<bool>(f, "Busy"), 4000);
             T("closed: nothing lights up, and nothing is left behind", Lit().Length == 0 && !Directory.Exists(Path.Combine(s.Textures, ".meshes")));
 
+            // a question is open on it, and the person goes to the big window with Alt+Tab (2026-12-30: it was left out of sight, and nothing could be clicked)
+            var raised = new List<nint>();
+            var real = GameWindow.ToFront;
+            GameWindow.ToFront = h => { raised.Add(h); return true; };
+            AskWindow ask = null;
+            Bot.OnForm = x => ask = x as AskWindow;
+            f.BeginInvoke(() => f.NameThing("10000001"));
+            await Wait(() => ask != null, 3000);
+            front = f.Handle;
+            Call(f, "OnActivated", EventArgs.Empty);
+            await Task.Delay(300);
+            T("a question on it: the overlay stays under it", ask is { Visible: true } && ask.Owner == o && o.Open && o.Visible);
+            T("and the question comes to the front", ask != null && raised.LastOrDefault() == ask.Handle);
+            ask.DialogResult = DialogResult.Cancel;
+            await Wait(() => !ask.Visible, 3000);
+            await Task.Delay(100);
+            raised.Clear();
+            Call(f, "OnActivated", EventArgs.Empty);
+            await Task.Delay(100);
+            T("answered: the big window has step 1 again", !o.Open && !o.Visible && grab.FindForm() == f && raised.Count == 0);
+            GameWindow.ToFront = real;
+            f.KeyPressed(1, own);
+            await Wait(() => o.Open, 2000);
+            front = o.Handle;
+            await Task.Delay(300);
+
             // someone's window opens beside it, and the big window takes over for step 2
             CharacterWindow w = null;
             Bot.OnForm = x => w = x as CharacterWindow;

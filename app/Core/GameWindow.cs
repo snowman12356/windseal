@@ -17,6 +17,7 @@ public static class GameWindow {
 
     public static Func<nint> Front = GetForegroundWindow;   // tests have no real one
     public static Func<nint, bool> Is = IsGame;
+    public static Func<nint, bool> ToFront = SetForegroundWindow;
 
     static int pid;
     static bool game;
@@ -45,8 +46,6 @@ public static class GameWindow {
     }
 
     public static bool IsThere(nint h) => IsWindow(h);
-
-    public static void ToFront(nint h) => SetForegroundWindow(h);
 
     // the newest question or window on top of ours, or ours itself
     public static nint Top(nint h) => GetLastActivePopup(h);

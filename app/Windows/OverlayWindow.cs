@@ -329,9 +329,12 @@ public sealed class OverlayWindow : InkWindow {
             GameWindow.ToFront(game);
     }
 
-    // the big window was opened: step 1 goes back to it
+    // the big window was opened: step 1 goes back to it. Not while a question is open here: Windseal takes no clicks until it's answered, so it
+    // may not be left out of sight. It comes to the front once the big window is done getting there
     public void Drop() {
-        if (Open)
+        if (Asking)
+            BeginInvoke(() => GameWindow.ToFront(Topmost));
+        else if (Open)
             End();
     }
 

@@ -1,5 +1,10 @@
 CHANGES
 
+1.14.5
+  - Going to Windseal with Alt+Tab while a question was open on the overlay hid
+    that question, and nothing in Windseal could be clicked. Now the question
+    comes to the front.
+
 1.14.4
   - Tidied up inside, also the mod loader (0.17). Nothing works or looks
     different.

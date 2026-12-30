@@ -9,7 +9,7 @@
     <AssemblyName>Windseal</AssemblyName>
     <RootNamespace>WwmTool</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.14.4</Version>
+    <Version>1.14.5</Version>
     <Product>Windseal</Product>
     <Description>Windseal, a mod tool for Where Winds Meet</Description>
     <Authors>snowman12356</Authors>
