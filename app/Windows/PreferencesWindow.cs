@@ -112,6 +112,8 @@ public class PreferencesWindow : FramedWindow {
     string Clash(Settings s) {
         if (Overlay.Raw != "" && Overlay.Raw == Mouse.Raw)
             return "Both keys of the overlay are " + KeyNames.Say(Mouse.Raw) + ". Pick another for one of them.";
+        foreach (var k in new[] { Overlay.Raw, Mouse.Raw }.Where(k => k != "" && !KeyNames.ForOverlay(k)))
+            return KeyNames.Say(k) + " is a key people type with. Pick one like Insert or F8.";
         foreach (var k in new[] { (Overlay.Raw, s.OverlayKey), (Mouse.Raw, s.MouseKey) }.Where(k => k.Item1 != "" && k.Item1 != k.Item2).Select(k => KeyNames.Say(k.Item1)))
             if (Mods.List(s).FirstOrDefault(m => m.On && m.RawKeys.Contains(k, StringComparer.OrdinalIgnoreCase)) is { } m)
                 return k + " is already used by your mod \"" + m.Name + "\". Pick another key.";

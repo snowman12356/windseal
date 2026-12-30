@@ -135,6 +135,13 @@ public class SetupWindow : FramedWindow {
         }
         if (busy)
             return;
+        // from here on mods are in the game, also when it's started from Steam
+        if (!AskWindow.Risk(this, s))
+            return;
+        if (Game.IsLoader(Setup.Bundled) && !Game.Genuine(Setup.Bundled) && !Say("Not the usual mod loader",
+            "The dxgi.dll in Windseal's Loader folder isn't one that came with Windseal. It runs inside the game, as administrator.\n\nOnly go on if you built it yourself. Otherwise download Windseal again.",
+            "I built it, go on", "Cancel"))
+            return;
         if (Setup.Others(game).Count > 0 && !Say("Another file is in the way",
             "The game folder already has a dxgi.dll from something else, such as ReShade or another mod loader.\n\nKeep it there under another name, and put Windseal's in its place?",
             "Keep it and go on", "Cancel"))

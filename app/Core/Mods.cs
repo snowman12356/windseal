@@ -267,12 +267,34 @@ public static partial class Mods {
         return q;
     }
 
-    public static void CopyDir(string a, string b) {
+    // a file or folder that only points somewhere else. Not every one Windows marks as odd: OneDrive's files are too
+    static bool Leads(FileSystemInfo f) => (f.Attributes & FileAttributes.ReparsePoint) != 0 && f.LinkTarget != null;
+
+    // everything that's really in a folder. What leads out of it is left out: a download could bring in the person's own files that way
+    public static void Inside(string d, List<string> dirs, List<string> files, List<string> links) {
+        foreach (var x in new DirectoryInfo(d).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }))
+            if (Leads(x))
+                links.Add(x.Name);
+            else if (x is DirectoryInfo) {
+                dirs.Add(x.FullName);
+                Inside(x.FullName, dirs, files, links);
+            } else
+                files.Add(x.FullName);
+    }
+
+    // links: null to go through them, as for the person's own mods folder, where they put them themselves. Else the ones that were left out
+    public static void CopyDir(string a, string b, List<string> links = null, Action<List<string>> look = null) {
         a = Exact(Path.GetFullPath(a));
         b = Exact(Path.GetFullPath(b)).TrimEnd('\\') + "\\";
         int cut = a.TrimEnd('\\').Length + 1;
-        var dirs = Directory.GetDirectories(a, "*", SearchOption.AllDirectories);
-        var files = Directory.GetFiles(a, "*", SearchOption.AllDirectories);
+        List<string> dirs = new(), files = new();
+        if (links != null)
+            Inside(a, dirs, files, links);
+        else {
+            dirs.AddRange(Directory.GetDirectories(a, "*", SearchOption.AllDirectories));
+            files.AddRange(Directory.GetFiles(a, "*", SearchOption.AllDirectories));
+        }
+        look?.Invoke(files);
         Directory.CreateDirectory(b);
         foreach (var d in dirs)
             Directory.CreateDirectory(b + d[cut..]);

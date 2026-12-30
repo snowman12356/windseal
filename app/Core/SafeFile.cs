@@ -14,7 +14,11 @@ public static class SafeFile {
             using (var s = File.Create(part))
                 write(s);
             try {
-                File.Move(part, file, true);
+                for (int i = 0; ; i++)
+                    try {
+                        File.Move(part, file, true);
+                        break;
+                    } catch (Exception e) when (i < 5 && e is IOException or UnauthorizedAccessException && File.Exists(part)) { Thread.Sleep(30); }   // a virus scanner looks at every new file
             } catch (UnauthorizedAccessException e) {   // Windows doesn't say which file
                 throw new UnauthorizedAccessException("Access to the path '" + file + "' is denied.", e);
             }

@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+// Windows' own DLLs come from Windows' folder only. Otherwise one of the same name beside Windseal.exe goes first, and people unzip into Downloads
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 namespace WwmTool;
 
 // the version is set in one place, <Version> in the project file
@@ -9,8 +12,13 @@ public static class About {
 }
 
 static class Program {
+    // the same for the window controls, which are someone else's
+    static nint FromWindows(string name, System.Reflection.Assembly by, DllImportSearchPath? where) =>
+        Path.Combine(Environment.SystemDirectory, Path.GetFileNameWithoutExtension(name) + ".dll") is var f && File.Exists(f) ? NativeLibrary.Load(f) : 0;
+
     [STAThread]
     static int Main() {
+        NativeLibrary.SetDllImportResolver(typeof(AntdUI.Button).Assembly, FromWindows);
         ApplicationConfiguration.Initialize();
         Ui.Look();
         using var one = new Mutex(true, "WwmModTool", out bool first);

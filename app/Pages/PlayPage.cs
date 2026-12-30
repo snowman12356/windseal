@@ -107,7 +107,7 @@ public sealed class PlayPage : Page {
     }
 
     public async Task Launch(bool mods) {
-        if (mods && !Understood())
+        if (mods && !AskWindow.Risk(main, s))
             return;
         var l = new List<string>();
         await Work(() => {
@@ -140,7 +140,12 @@ public sealed class PlayPage : Page {
         if (a == null)
             return;
         var b = l.FirstOrDefault(x => When.Backup(s, x) == a[0]) ?? throw new UserError("Pick one from the list.");
-        await Work(() => Backups.Restore(s, b));
+        if (!AskWindow.Risk(main, s))
+            return;
+        var dlls = Backups.NewDlls(s, b);
+        bool too = dlls.Count > 0 && Ask("This backup also loads " + (dlls.Count == 1 ? "a DLL" : "DLLs") + " into the game that you don't use now:\n\n• " + string.Join("\n• ", dlls)
+            + "\n\nA DLL can do anything the game can, as administrator. Load " + (dlls.Count == 1 ? "it" : "them") + " again? No restores everything else.");
+        await Work(() => Backups.Restore(s, b, too));
         LoadHealth();
         Say("Restored");
     }
@@ -186,22 +191,6 @@ public sealed class PlayPage : Page {
         bool wait = !run && (DateTime.Now - started).TotalSeconds < 60;
         play.Enabled = plain.Enabled = !run && !wait && s.Win64r != "";
         return wait;
-    }
-
-    // asked once, before the first start with mods
-    bool Understood() {
-        if (s.Warned)
-            return true;
-        using var w = new AskWindow("Before you play with mods", "I accept the risk",
-            Array.Empty<(string, string, string[])>(), new[] {
-                "Mods can get your account banned.",
-                "Using mods can break the game's rules. A ban can be permanent, and you could lose your character, progress and anything you've paid for.",
-                "Windseal doesn't hide mods from anti-cheat. You use them at your own risk." });
-        if (w.ShowDialog(main) != DialogResult.OK)
-            return false;
-        s.Warned = true;
-        s.Save();
-        return true;
     }
 
     (DateTime from, bool mods)? after;

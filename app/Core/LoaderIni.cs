@@ -23,7 +23,7 @@ public static class LoaderIni {
     }
 
     // one load_dll line for each DLL the loader takes into the game
-    static readonly Regex Dll = new(@"(?im)^[ \t]*load_dll[ \t]*=[ \t]*([^\r\n]*)(\r?\n|\z)");
+    static readonly Regex Dll = new(@"(?im)^[ \t\r]*load_dll[ \t]*=[ \t]*([^\r\n]*)(\r?\n|\z)");   // the loader doesn't mind what's in front of it either
 
     public static List<string> Dlls(string w) {
         try {
@@ -39,6 +39,17 @@ public static class LoaderIni {
             throw new UserError("The mod loader's settings (wwm_dx12.ini) aren't in the game folder.");
         SafeFile.KeepToday(At(w), "wwm_dx12");
         IniText.Write(At(w), Dir.Replace(Dll.Replace(Read(At(w)), ""), m => m.Value + string.Concat(l.Select(x => "\r\nload_dll = " + x)), 1));
+    }
+
+    // only these may stay; for settings that come from somewhere else, such as a backup
+    public static void KeepDlls(string w, IEnumerable<string> fine) {
+        var l = Dlls(w);
+        var keep = l.Where(x => fine.Contains(x, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (keep.Count == l.Count)
+            return;
+        IniText.Write(At(w), Dll.Replace(Read(At(w)), ""));
+        if (keep.Count > 0 && HasDir(w))
+            SetDlls(w, keep);
     }
 
     public static bool HasDir(string w) => File.Exists(At(w)) && Dir.IsMatch(Read(At(w)));

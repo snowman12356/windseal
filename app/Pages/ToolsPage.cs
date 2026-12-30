@@ -334,6 +334,15 @@ public sealed class ToolsPage : Page {
         main.Close();
     }
 
+    // what's new is named once more before it's used: a DLL or a command can do anything, unlike a mod
+    bool Trusted(string[] a, List<string> dlls) {
+        var l = dlls.Except(LoaderIni.Dlls(s.Win64r), StringComparer.OrdinalIgnoreCase).Select(x => "• Loaded into the game, as administrator:\n" + x).ToList();
+        foreach (var (now, was, when) in new[] { (a[0], s.RunBefore, "before the game starts"), (a[1], s.RunAfter, "once the game is running") })
+            if (now != "" && now != was)
+                l.Add("• Run " + when + ":\n" + now);
+        return l.Count == 0 || Ask("Do you trust " + (l.Count == 1 ? "this" : "these") + "?\n\n" + string.Join("\n\n", l) + "\n\nUnlike a mod, " + (l.Count == 1 ? "it" : "they") + " can change anything on this PC.");
+    }
+
     Task WhenPlaying() {
         var a = new[] { s.RunBefore, s.RunAfter, string.Join("\r\n", LoaderIni.Dlls(s.Win64r)) };
         while (true) {
@@ -344,6 +353,8 @@ public sealed class ToolsPage : Page {
                 return Task.CompletedTask;
             try {
                 var l = Extras.Read(a[2]);
+                if (!Trusted(a, l))
+                    continue;   // back to the window, with everything still filled in
                 if (!l.SequenceEqual(LoaderIni.Dlls(s.Win64r)))
                     LoaderIni.SetDlls(s.Win64r, l);
                 Extras.Ready(s.Win64r);

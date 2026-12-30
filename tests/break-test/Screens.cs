@@ -51,6 +51,7 @@ public static partial class Drive {
             await Press(f, "Restore a backup");
             T("Restore with a made-up name is refused", LastBox.Contains("Pick one"), LastBox);
             answers.Enqueue(new string[] { null });
+            answers.Enqueue(new string[] { "" });   // the risk, asked before mods can be in the game
             await Press(f, "Restore a backup", 600);
             T("Restore", Mods.List(s).Count == 5 && Backups.List(s).Count == 2, LastBox);
             await Press(f, "Change DirectX");

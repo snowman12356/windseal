@@ -1,6 +1,9 @@
 Run everything:   powershell -ExecutionPolicy Bypass -File tests\run.ps1
 Only some:        tests\run.ps1 -Suites install,backup
 
+The loader's own tests, in loader/tests, are built and run by hand; the first lines of each say how. Run them in "Test runs", not in TEMP: a virus
+scanner holds unknown programs there.
+
 Stress tests:     powershell -ExecutionPolicy Bypass -File tests\stress.ps1
 They start no game, not even the stand-in. With -Suites it also runs the older suites that need none. CONTROLS.md lists every control and what it runs; one of the suites checks that list against the
 source. SMOKE-TEST.md is the 5-minute check for a person in the real game.

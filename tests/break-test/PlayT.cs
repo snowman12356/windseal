@@ -25,7 +25,7 @@ public static partial class Drive {
             // the Pick buttons, and what's typed in stays after a mistake
             int shown = 0;
             string kept = null;
-            Bot.OnBox = (t, _) => DialogResult.OK;
+            Bot.OnBox = (t, k) => k == MessageBoxButtons.YesNo ? DialogResult.Yes : DialogResult.OK;
             Bot.OnForm = w => {
                 shown++;
                 var box = Tree(w).OfType<TextBox>().ToList();

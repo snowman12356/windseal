@@ -106,7 +106,8 @@ public static class Backups {
 
     // All of it or nothing. The backup is copied beside the mods folder first, and only when that and the game's files are done do the two
     // folders change places. So nothing half-made ever has to be deleted before your mods can come back
-    public static void Restore(Settings s, string b) {
+    // dlls: also load the DLLs that only the backup names. Those run inside the game, so the person is asked first
+    public static void Restore(Settings s, string b, bool dlls = false) {
         Game.NeedClosed();
         if (!File.Exists(Path.Combine(b, "mods", "d3dx.ini")))
             throw new UserError("That backup is incomplete, so nothing was changed.");
@@ -119,7 +120,7 @@ public static class Backups {
         string old = Mods.Unique(s.ModsDir.TrimEnd('\\') + ".old"), next = Mods.Unique(s.ModsDir.TrimEnd('\\') + ".new");
         try {
             Mods.CopyDir(Path.Combine(b, "mods"), next);
-            PutGameFiles(s, b);
+            PutGameFiles(s, b, dlls);
             Swap(s.ModsDir, old, next, had);
         } catch {
             before.PutBack();
@@ -142,9 +143,13 @@ public static class Backups {
         }
     }
 
-    static void PutGameFiles(Settings s, string b) {
-        bool Ours(string f) => f.StartsWith("dxgi") && Game.IsLoader(Path.Combine(b, "game", f));
-        bool loader = GameFiles.Names.Any(Ours);   // another loader in an old backup stays there
+    // the DLLs a backup would load that aren't loaded now
+    public static List<string> NewDlls(Settings s, string b) => LoaderIni.Dlls(Path.Combine(b, "game")).Except(LoaderIni.Dlls(s.Win64r), StringComparer.OrdinalIgnoreCase).ToList();
+
+    static void PutGameFiles(Settings s, string b, bool dlls) {
+        bool Ours(string f) => f.StartsWith("dxgi") && Game.Genuine(Path.Combine(b, "game", f));
+        bool loader = GameFiles.Names.Any(Ours);   // another loader in an old backup stays there, also one that only says it's ours
+        var now = LoaderIni.Dlls(s.Win64r);
         foreach (var f in GameFiles.Names) {
             var p = Path.Combine(s.Win64r, f);
             var q = Path.Combine(b, "game", f);
@@ -155,5 +160,7 @@ public static class Backups {
         }
         if (File.Exists(Path.Combine(s.Win64r, "wwm_dx12.ini")))
             LoaderIni.SetModsDir(s.Win64r, s.ModsDir);
+        if (!dlls)
+            LoaderIni.KeepDlls(s.Win64r, now);
     }
 }

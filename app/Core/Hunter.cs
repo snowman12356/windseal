@@ -208,13 +208,27 @@ public sealed class Hunter : IDisposable {
         return true;
     }
 
+    // in a game folder that's protected, Windseal may read but not delete. The loader empties it before the next one
+    static void Fetch(string from, string to) {
+        if (!Directory.Exists(from))
+            return;
+        foreach (var f in Directory.GetFiles(from).Where(f => Path.GetExtension(f) is ".wwmtex" or ".wwmmesh" || Path.GetFileName(f) == "who.bin")) {
+            File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+            SafeFile.Quietly("clear " + f, () => File.Delete(f));
+        }
+    }
+
     public async Task<int> Export(uint ib, string dir) {
         Directory.CreateDirectory(dir);
         var b = new byte[520];
-        if (dir.Length > 259)
-            throw new UserError("The path of the Textures or Library folder is too long for the game. Pick a shorter one in Tools.");
-        Encoding.Unicode.GetBytes(dir).CopyTo(b, 0);
-        v.WriteArray(Wire.ExpDir, b, 0, b.Length);
+        // the game has more rights than other programs, so since loader 0.19 nobody can tell it where to write: it has a folder of its own, and what's in there is fetched
+        bool own = Speaks >= 11;
+        if (!own) {
+            if (dir.Length > 259)
+                throw new UserError("The path of the Textures or Library folder is too long for the game. Pick a shorter one in Tools.");
+            Encoding.Unicode.GetBytes(dir).CopyTo(b, 0);
+            v.WriteArray(Wire.ExpDir, b, 0, b.Length);
+        }
         v.Write(Wire.ExpIb, ib);
         uint s = G(Wire.ExpSeq) + 1;
         v.Write(Wire.ExpSeq, s);
@@ -223,8 +237,14 @@ public sealed class Hunter : IDisposable {
         for (int i = 0; i < 600; i++) {
             await Task.Delay(100);
             if (G(Wire.ExpDone) == s) {
-                Log.Write("read " + what + ": " + G(Wire.ExpFiles) + " in " + time.ElapsedMilliseconds + " ms");
-                return (int)G(Wire.ExpFiles);
+                int n = (int)G(Wire.ExpFiles);
+                if (own) {
+                    v.ReadArray(Wire.ExpDir, b, 0, b.Length);
+                    var from = Encoding.Unicode.GetString(b).Split('\0')[0];
+                    await Task.Run(() => Fetch(from, dir));
+                }
+                Log.Write("read " + what + ": " + n + " in " + time.ElapsedMilliseconds + " ms");
+                return n;
             }
             if (!Connected || !on) {
                 Log.Problem("Reading " + what + " stopped after " + time.ElapsedMilliseconds + " ms: " + (on ? "the connection to the game was lost" : "finding was switched off"));

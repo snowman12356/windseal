@@ -7,6 +7,13 @@ namespace WwmTool;
 
 // Bringing mods in and sending them out: zips, folders, a blank one, a pack to share
 public static partial class Mods {
+    // far more than any mod has. A small file can unpack to more than a drive holds
+    const int MostFiles = 20000;
+    const long MostBytes = 8L << 30, MostIni = 16 << 20;
+    public static long Limit = MostBytes;   // tests make it small
+
+    static UserError TooBig(string arc) => new(Path.GetFileName(arc.TrimEnd('\\')) + " unpacks to more than a mod can be (" + MostFiles + " files or " + (Limit >> 30) + " GB), so it wasn't added.");
+
     // returns the installed names; programs inside a download are left out and reported, never copied into the game
     public static (List<string> names, List<string> skipped) Install(Settings s, string arc, string group = "") {
         Ready();
@@ -22,19 +29,26 @@ public static partial class Mods {
         var names = new List<string>();
         try {
             if (Directory.Exists(arc))
-                CopyDir(arc, Path.Combine(tmp, Path.GetFileName(arc.TrimEnd('\\'))));
+                CopyDir(arc, Path.Combine(tmp, Path.GetFileName(arc.TrimEnd('\\'))), skipped, l => {
+                    if (l.Count > MostFiles || l.Sum(f => new FileInfo(f).Length) > Limit)
+                        throw TooBig(arc);
+                });
             else if (!Unzip(arc, tmp)) {
                 var z = SevenZip() ?? throw new UserError("Opening this archive needs 7-Zip. Install it, or extract the mod and drop its folder here.");
-                var p = new ProcessStartInfo(z) { CreateNoWindow = true, UseShellExecute = false };
-                foreach (var a in new[] { "x", arc, "-o" + tmp, "-y", "-pnone" })
-                    p.ArgumentList.Add(a);
-                using var q = Process.Start(p);
-                q.WaitForExit();
-                if (q.ExitCode != 0)
-                    throw new UserError(Path.GetFileName(arc)
-                        + " couldn't be opened. It's damaged or needs a password. If you can extract it yourself, drop its folder here.");
+                // before 25.01 it could be led out of the folder it unpacks to by links in a zip (CVE-2025-11001)
+                var v = FileVersionInfo.GetVersionInfo(z);
+                if (arc.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && (v.FileMajorPart, v.FileMinorPart).CompareTo((25, 1)) < 0)
+                    throw new UserError(Path.GetFileName(arc) + " couldn't be opened. It's damaged, needs a password, or needs 7-Zip 25.01 or newer: yours is "
+                        + v.FileVersion + ", which isn't safe for this kind. If you can extract it yourself, drop its folder here.");
+                Look(z, arc);
+                if (Seven(z, null, "x", arc, "-o" + tmp, "-y", "-pnone") != 0)
+                    throw CantOpen(arc);
             }
-            var inis = Directory.GetFiles(tmp, "*.ini", SearchOption.AllDirectories)
+            List<string> dirs = new(), all = new();
+            Inside(tmp, dirs, all, skipped);
+            if (all.FirstOrDefault(f => f.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && new FileInfo(f).Length > MostIni) is { } huge)
+                throw new UserError(Path.GetFileName(huge) + " is too big for a mod's .ini file, so the mod wasn't added.");
+            var inis = all.Where(f => f.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
                 .Where(f => !Path.GetFileName(f).StartsWith("d3dx", StringComparison.OrdinalIgnoreCase)
                 && !Path.GetFileName(f).Equals("wwm_dx12.ini", StringComparison.OrdinalIgnoreCase)
                 && !Path.GetFileName(f).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))
@@ -65,7 +79,7 @@ public static partial class Mods {
                 foreach (var (r, n) in plan) {
                     var to = Place(s, group, n, true);
                     begun.Add(to);
-                    foreach (var f in Directory.GetFiles(r, "*", SearchOption.AllDirectories)) {
+                    foreach (var f in all.Where(f => f.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) {
                         if (!Fine.Contains(Path.GetExtension(f))) {
                             skipped.Add(Path.GetFileName(f));
                             continue;
@@ -92,6 +106,42 @@ public static partial class Mods {
         } finally { SafeFile.Remove(tmp); }
     }
 
+    static UserError CantOpen(string arc) => new(Path.GetFileName(arc) + " couldn't be opened. It's damaged or needs a password. If you can extract it yourself, drop its folder here.");
+
+    static int Seven(string exe, Action<string> line, params string[] args) {
+        var p = new ProcessStartInfo(exe) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = line != null };
+        if (line != null)
+            p.StandardOutputEncoding = Encoding.UTF8;
+        foreach (var a in args)
+            p.ArgumentList.Add(a);
+        using var q = Process.Start(p);
+        while (line != null && q.StandardOutput.ReadLine() is { } l)
+            line(l);
+        q.WaitForExit();
+        return q.ExitCode;
+    }
+
+    // what's in an archive, before anything is unpacked: how much, and nothing that leads elsewhere
+    static void Look(string exe, string arc) {
+        long bytes = 0;
+        int files = 0;
+        bool leads = false;
+        int code = Seven(exe, l => {
+            if (l.StartsWith("Path = "))
+                files++;
+            else if (l.StartsWith("Size = ") && long.TryParse(l[7..], out var n))
+                bytes += Math.Min(n, Limit + 1);
+            else if (Regex.IsMatch(l, @"^(Symbolic|Hard) Link = .") || Regex.IsMatch(l, @"^Attributes = (\S*L\S*|(\S+ )?l[r-][w-]\S*)( |$)"))
+                leads = true;
+        }, "l", "-slt", "-ba", "-pnone", "-sccUTF-8", arc);
+        if (code != 0)
+            throw CantOpen(arc);
+        if (leads)
+            throw new UserError(Path.GetFileName(arc) + " has links to other places in it, so it wasn't added. If you trust it, extract it yourself and drop its folder here.");
+        if (files > MostFiles || bytes > Limit)
+            throw TooBig(arc);
+    }
+
     // where 7-Zip says it is, or else in the usual places
     static string SevenZip() {
         var places = new List<string>();
@@ -109,6 +159,9 @@ public static partial class Mods {
             return false;
         try {
             using var z = ZipFile.Open(arc, ZipArchiveMode.Read, IniText.ZipNames(arc));
+            long left = Limit;
+            if (z.Entries.Count > MostFiles)
+                throw TooBig(arc);
             foreach (var e in z.Entries) {
                 var p = e.FullName.Split('/', '\\').Where(x => x != "" && x != ".").ToArray();
                 if (p.Contains(".."))
@@ -121,7 +174,17 @@ public static partial class Mods {
                     continue;
                 }
                 Directory.CreateDirectory(Path.GetDirectoryName(f));
-                e.ExtractToFile(f);
+                // counted while it's unpacked: what a zip says about its sizes needn't be true
+                using (var from = e.Open())
+                using (var file = new FileStream(f, FileMode.CreateNew)) {
+                    var b = new byte[1 << 16];
+                    for (int n; (n = from.Read(b)) > 0; file.Write(b, 0, n))
+                        if ((left -= n) < 0)
+                            throw TooBig(arc);
+                }
+                try {
+                    File.SetLastWriteTime(f, e.LastWriteTime.DateTime);
+                } catch (ArgumentOutOfRangeException) { }   // an odd date is no reason to refuse a mod
             }
             return true;
         } catch (InvalidDataException) { return false; }

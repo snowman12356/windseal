@@ -68,6 +68,19 @@ public static unsafe class Dds {
             ((delegate* unmanaged<nint, uint>)V(o, 2))(o);
     }
 
+    // how many bits a dot takes in memory, 0 for a kind that can't be read here. The card copies that much whatever the file holds, so a wrong
+    // number makes it read past the end of the file
+    static int Bits(int fmt) =>
+        fmt switch {
+            >= 1 and <= 4 => 128,
+            >= 5 and <= 8 => 96,
+            >= 9 and <= 18 => 64,
+            >= 23 and <= 43 or 67 or >= 87 and <= 93 => 32,
+            >= 48 and <= 54 or >= 56 and <= 59 or 85 or 86 or 115 => 16,
+            >= 60 and <= 65 => 8,
+            _ => 0
+        };
+
     public static byte[] Read(string f, out int w, out int h, out bool srgb) {
         var b = File.ReadAllBytes(f);
         if (b.Length < 128 || BitConverter.ToUInt32(b) != 0x20534444)
@@ -81,6 +94,8 @@ public static unsafe class Dds {
         var cc = Encoding.ASCII.GetString(b, 84, 4);
         if ((pf & 4) != 0) {
             if (cc == "DX10") {
+                if (b.Length < 148)
+                    throw new UserError(Path.GetFileName(f) + " is cut short.");
                 fmt = BitConverter.ToInt32(b, 128);
                 o = 148;
             } else
@@ -98,7 +113,9 @@ public static unsafe class Dds {
             throw new UserError("This DDS type isn't supported.");
         bool bc = fmt is >= 70 and <= 84 or >= 94 and <= 99;
         int bs = fmt is >= 70 and <= 72 or >= 79 and <= 81 ? 8 : 16;
-        int row = bc ? Math.Max(1, (w + 3) / 4) * bs : w * (fmt is 10 or 11 or 13 ? 8 : fmt is 61 or 63 ? 1 : fmt is 49 or 51 ? 2 : 4);
+        if (!bc && Bits(fmt) == 0)
+            throw new UserError("This DDS type (format " + fmt + ") isn't supported.");
+        int row = bc ? Math.Max(1, (w + 3) / 4) * bs : w * (Bits(fmt) / 8);
         long need = (long)row * (bc ? Math.Max(1, (h + 3) / 4) : h);
         if (b.Length < o + need)
             throw new UserError(Path.GetFileName(f) + " is cut short.");

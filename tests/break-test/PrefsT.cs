@@ -150,7 +150,7 @@ public static partial class Drive {
             Backups.Make(s, "manual");
             string shown = null;
             Bot.OnForm = x => {
-                shown = Tree(x).OfType<ComboBox>().First().Text;
+                shown = Tree(x).OfType<ComboBox>().FirstOrDefault()?.Text ?? shown;   // the risk of a ban is asked after the list
                 x.DialogResult = DialogResult.OK;
             };
             await Press(f, "Restore a backup", 600);

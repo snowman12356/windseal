@@ -43,6 +43,11 @@ public static class KeyNames {
 
     public static Keys Code(string raw) => Names.FirstOrDefault(x => x.Value.Equals(raw, StringComparison.OrdinalIgnoreCase)).Key;
 
+    // the loader watches the overlay's keys while the game is in front, and tells them to any program that knows how to ask. So never one that
+    // people type words or numbers with. The same ones as in the loader's hunt.cpp
+    public static bool ForOverlay(string raw) => Code(raw) is >= Keys.F1 and <= Keys.F24 or >= Keys.PageUp and <= Keys.Down or Keys.Insert or Keys.Delete or Keys.Pause or Keys.Capital
+        or Keys.Scroll or Keys.NumLock or Keys.Tab or Keys.ShiftKey or Keys.ControlKey or Keys.Menu;
+
     // null when the loader has no name for it. loose = the old one didn't care about Ctrl, Alt and Shift, so a plain new one doesn't either
     public static string Raw(Keys pressed, bool loose = false) {
         if (!Names.TryGetValue(pressed & Keys.KeyCode, out var n))

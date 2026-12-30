@@ -85,6 +85,10 @@ public class Settings {
         s.Order.RemoveAll(x => x == null);
         if (!Enum.IsDefined(s.Pictures))
             s.Pictures = Backgrounds.Everywhere;
+        if (s.OverlayKey != "" && !KeyNames.ForOverlay(s.OverlayKey))
+            s.OverlayKey = "VK_INSERT";
+        if (s.MouseKey != "" && !KeyNames.ForOverlay(s.MouseKey))
+            s.MouseKey = "VK_CAPITAL";
         if (!Directory.Exists(s.Win64r))
             s.Win64r = Game.Find() ?? "";
         var m = LoaderIni.ModsDir(s.Win64r);

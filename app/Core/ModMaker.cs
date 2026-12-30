@@ -151,7 +151,8 @@ public static class ModMaker {
 
     // where a mod's picture is now: the mod may have been turned on or off, or the whole mods folder moved, since it was opened
     static string Home(Settings s, string f) {
-        var root = Mods.Root(s).TrimEnd('\\') + "\\";
+        var root = Path.GetFullPath(Mods.Root(s)).TrimEnd('\\') + "\\";
+        f = Path.GetFullPath(f);   // with .. in it, it could start in the mods folder and end elsewhere
         if (!f.StartsWith(root, StringComparison.OrdinalIgnoreCase)) {
             int at = f.LastIndexOf("\\Mods\\", StringComparison.OrdinalIgnoreCase);
             if (at < 0)

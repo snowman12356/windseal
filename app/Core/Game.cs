@@ -43,6 +43,15 @@ public static class Game {
 
     public static bool IsLoader(string f) => LoaderText(f).Contains("Windseal loader");
 
+    // really one of ours, not just called so: loaders.txt has a checksum of each
+    static readonly Lazy<HashSet<string>> ours = new(() => Legal.Text("loaders.txt").Split('\n').Select(x => x.Split('#')[0].Trim().Split(' ')).Where(x => x.Length == 2)
+        .Select(x => x[1]).ToHashSet(StringComparer.OrdinalIgnoreCase));
+    public static bool Genuine(string f) {
+        try {
+            return IsLoader(f) && ours.Value.Contains(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(f))));
+        } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     // the version of our loader in the game folder, switched on or off; nothing when it isn't there
     public static string LoaderVersion(string w) {
         foreach (var n in new[] { "dxgi.dll", "dxgi.dll.off" }) {

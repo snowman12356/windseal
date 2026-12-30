@@ -297,6 +297,26 @@ public static partial class Drive {
         public List<uint> Hidden => Enumerable.Range(0, hv.ReadInt32(0)).Select(i => hv.ReadUInt32(8 + 4 * i)).ToList();
         public void Restarted() => hv.Write(0, 0);
         public uint Version { set => v.Write(4, value); }
+        string own;   // where it saves by itself, as since version 11. null: where it's told to
+        public string Folder {
+            get => own;
+            set {
+                own = value;
+                if (value == null)
+                    return;
+                var b = new byte[520];
+                Encoding.Unicode.GetBytes(value).CopyTo(b, 0);
+                v.WriteArray(48, b, 0, b.Length);
+                Version = 11;
+            }
+        }
+        public string Asked {
+            get {
+                var b = new byte[520];
+                v.ReadArray(48, b, 0, b.Length);
+                return Encoding.Unicode.GetString(b).TrimEnd('\0');
+            }
+        }
         public uint Look => v.ReadUInt32(580);
         // the overlay's keys, as the real loader counts them
         public (uint app, uint open, uint mouse) Watched => (v.ReadUInt32(584), v.ReadUInt32(588), v.ReadUInt32(592));

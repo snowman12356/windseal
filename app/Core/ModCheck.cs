@@ -14,7 +14,7 @@ public static partial class Mods {
     public static IEnumerable<string> Uses(string v) => Whole(v) is { } w ? Res.Matches(w).Select(x => x.Value).Prepend(w).Distinct()
         : Res.Matches(v).Select(x => x.Value);
 
-    static void CheckFile(IniFile f, List<string> r, HashSet<string> def, List<(string res, string at)> use) {
+    static void CheckFile(string root, IniFile f, List<string> r, HashSet<string> def, List<(string res, string at)> use) {
         int depth = 0;
         void Say(int line, string what) => r.Add(Path.GetFileName(f.Path) + " line " + line + ": " + what);
         foreach (var sec in f.Sections) {
@@ -38,7 +38,7 @@ public static partial class Mods {
                     else
                         depth--;
                 } else if (l.Key != null)
-                    CheckLine(f, sec, l, what => Say(l.No, what), x => use.Add((x, Path.GetFileName(f.Path) + " line " + l.No)));
+                    CheckLine(root, f, sec, l, what => Say(l.No, what), x => use.Add((x, Path.GetFileName(f.Path) + " line " + l.No)));
             }
         }
         if (depth > 0)
@@ -47,7 +47,7 @@ public static partial class Mods {
 
     static bool CanCommand(IniSection s) => s.Is("TextureOverride") || s.Is("ShaderOverride") || s.Is("CommandList") || s.Is("CustomShader") || s.Is("Present");
 
-    static void CheckLine(IniFile f, IniSection sec, IniLine l, Action<string> say, Action<string> uses) {
+    static void CheckLine(string root, IniFile f, IniSection sec, IniLine l, Action<string> say, Action<string> uses) {
         var v = l.Value;
         // what the loader leaves out: see "Not yet" in its README
         if (CanCommand(sec) && Regex.IsMatch(l.Key, @"^((pre|post)\s+)?(Resource|clear$)", RegexOptions.IgnoreCase))
@@ -62,11 +62,19 @@ public static partial class Mods {
         if (l.Is("filename") || sec.Is("CustomShader") && v.Contains('.') && (l.Is("vs") || l.Is("ps") || l.Is("cs"))) {
             if (IniText.Beside(f.Path, v) is not { } file)
                 say("\"" + v + "\" is a whole path. A mod can only use files in its own folder.");
+            else if (Outside(file, root))
+                say("\"" + v + "\" is outside the mods folder, so the game won't use it.");
             else if (!File.Exists(file))
                 say("the file \"" + v + "\" is missing.");
         } else if (!sec.Is("Resource") && !v.StartsWith("ref"))
             foreach (var x in Whole(v) is { } w ? new[] { w } : Res.Matches(v).Select(x => x.Value))
                 uses(x);
+    }
+
+    static bool Outside(string file, string root) {
+        try {
+            return !Folders.Within(file, root);
+        } catch (Exception e) when (e is ArgumentException or PathTooLongException) { return false; }   // no file can have that name, so it's missing
     }
 
     // what's wrong with a mod, in words. def and use: the sections it has, and the ones its lines name
@@ -81,7 +89,7 @@ public static partial class Mods {
             if (!IniText.Good(File.ReadAllBytes(f)))
                 r.Add(Path.GetFileName(f)
                     + " is saved in an old text format the game can't read. The tool fixes it when you turn the mod on or press Play with mods.");
-            CheckFile(IniFile.Read(f), r, def, use);
+            CheckFile(s.ModsDir, IniFile.Read(f), r, def, use);
         }
         foreach (var (x, a) in use)
             if (!def.Contains(x) && !x.Contains('\\') && !Res.Matches(x).Any(q => def.Contains(q.Value)))

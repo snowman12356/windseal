@@ -141,6 +141,7 @@ Source\legal\Ms-PL.txt
 Source\legal\OFL.txt
 Source\legal\shipped.txt
 Source\legal\WARNING.txt
+Source\loaders.txt
 Source\Pages\ChangeStep.cs
 Source\Pages\FindStep.cs
 Source\Pages\FindStep.Get.cs

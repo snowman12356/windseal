@@ -124,6 +124,22 @@ public class AskWindow : Form {
         return b;
     }
 
+    // asked once, before mods can be in the game: by Set up, or before the first start with mods
+    public static bool Risk(IWin32Window o, Settings s) {
+        if (s.Warned)
+            return true;
+        using var w = new AskWindow("Before you play with mods", "I accept the risk",
+            Array.Empty<(string, string, string[])>(), new[] {
+                "Mods can get your account banned.",
+                "Using mods can break the game's rules. A ban can be permanent, and you could lose your character, progress and anything you've paid for.",
+                "Windseal doesn't hide mods from anti-cheat. You use them at your own risk." });
+        if (w.ShowDialog(o) != DialogResult.OK)
+            return false;
+        s.Warned = true;
+        s.Save();
+        return true;
+    }
+
     void Grab(object o, MouseEventArgs e) => Frameless.Drag(this, e);
 
     protected override CreateParams CreateParams {
