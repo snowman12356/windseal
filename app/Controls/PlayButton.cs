@@ -3,8 +3,8 @@ namespace WwmTool;
 
 // The big Play button: cinnabar lacquer with a double gold frame, cut corners, a diamond at
 // each end and a pair of auspicious clouds. All of it is drawn here; no game artwork is used.
-public class PlayButton : Control {
-    bool over, down;
+public class PlayButton : HoverControl {
+    bool down;
     public bool Quiet;   // the smaller second button: ink, one thin gold frame, no ornament
 
     public PlayButton(string text, Action click) {
@@ -17,15 +17,8 @@ public class PlayButton : Control {
         Click += (_, _) => click();
     }
 
-    protected override void OnMouseEnter(EventArgs e) {
-        over = true;
-        Invalidate();
-        base.OnMouseEnter(e);
-    }
-
     protected override void OnMouseLeave(EventArgs e) {
-        over = down = false;
-        Invalidate();
+        down = false;
         base.OnMouseLeave(e);
     }
 
@@ -40,16 +33,6 @@ public class PlayButton : Control {
         down = false;
         Invalidate();
         base.OnMouseUp(e);
-    }
-
-    protected override void OnGotFocus(EventArgs e) {
-        Invalidate();
-        base.OnGotFocus(e);
-    }
-
-    protected override void OnLostFocus(EventArgs e) {
-        Invalidate();
-        base.OnLostFocus(e);
     }
 
     protected override void OnEnabledChanged(EventArgs e) {

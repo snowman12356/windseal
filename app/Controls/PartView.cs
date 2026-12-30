@@ -178,34 +178,8 @@ public class PartView : Control {
                 var no = Vector3.Cross(B - A, C - A);
                 no.Y = -no.Y;
                 float len = no.Length(), lit = len > 0 ? .38f + .72f * Math.Abs(Vector3.Dot(no / len, light)) : .6f;
-                int x0 = Math.Max(0, (int)Math.Min(A.X, Math.Min(B.X, C.X))), x1 = Math.Min(w - 1, (int)Math.Max(A.X, Math.Max(B.X, C.X)) + 1),
-                    y0 = Math.Max(0, (int)Math.Min(A.Y, Math.Min(B.Y, C.Y))), y1 = Math.Min(h - 1, (int)Math.Max(A.Y, Math.Max(B.Y, C.Y)) + 1);
-                for (int y = y0; y <= y1; y++)
-                    for (int z = x0; z <= x1; z++) {
-                        float fx = z + .5f, fy = y + .5f, wa = ((B.X - fx) * (C.Y - fy) - (C.X - fx) * (B.Y - fy)) / area,
-                            wb = ((C.X - fx) * (A.Y - fy) - (A.X - fx) * (C.Y - fy)) / area, wc = 1 - wa - wb;
-                        if (wa < 0 || wb < 0 || wc < 0)
-                            continue;
-                        float d = wa * A.Z + wb * B.Z + wc * C.Z;
-                        int at = y * w + z;
-                        if (d <= depth[at])
-                            continue;
-                        depth[at] = d;
-                        ids[at] = id;
-                        float cr = 176, cg = 170, cb = 158;
-                        if (i.Tex != null) {
-                            var u = i.Uv[x[q]] * wa + i.Uv[x[q + 1]] * wb + i.Uv[x[q + 2]] * wc;
-                            if (float.IsFinite(u.X) && float.IsFinite(u.Y)) {
-                                int tx = (int)((u.X - MathF.Floor(u.X)) * i.Tw) % i.Tw, ty = (int)((u.Y - MathF.Floor(u.Y)) * i.Th) % i.Th, c = (ty * i.Tw + tx) * 3;
-                                cb = i.Tex[c];
-                                cg = i.Tex[c + 1];
-                                cr = i.Tex[c + 2];
-                            }
-                        }
-                        rgb[3 * at] = (byte)Math.Min(255, cb * lit);
-                        rgb[3 * at + 1] = (byte)Math.Min(255, cg * lit);
-                        rgb[3 * at + 2] = (byte)Math.Min(255, cr * lit);
-                    }
+                Vector2 Uv(int n) => i.Tex == null ? default : i.Uv[x[q + n]];
+                Thumbs.Fill(A, B, C, Uv(0), Uv(1), Uv(2), i.Tex, i.Tw, i.Th, lit, w, h, depth, rgb, ids, id);
             }
         }
         Tint();

@@ -114,4 +114,64 @@ public static partial class Drive {
         for (var p = c.Parent; p != null; p = p.Parent)
             yield return p;
     }
+
+    // what our own controls look like under the mouse and with the keyboard, and what Enter and Space do. The pictures are for comparing two versions
+    static void Run_hover() {
+        int clicks = 0;
+        using var f = new Form { StartPosition = FormStartPosition.Manual, Location = new(0, 0), Size = new(700, 700), BackColor = Ui.Bg };
+        var tile = new PictureTile("Play");
+        tile.Picked += () => clicks++;
+        var l = new (string name, Control c, bool clickable)[] {
+            ("menu", new NavItem("My mods", "\uE8F1", () => clicks++), true), ("drop", new DropArea(() => clicks++), true), ("play", new PlayButton("Play with mods", () => clicks++), true),
+            ("quiet", new PlayButton("Play without", () => clicks++) { Quiet = true }, true), ("card", new ToolCard("Check", "check", "Looks at every mod", () => clicks++), true),
+            ("plain card", new ToolCard("Check", "check", "Looks at every mod"), false), ("tile", tile, true)
+        };
+        var other = new TextBox { Location = new(400, 10) };
+        f.Controls.Add(other);
+        int y = 10;
+        foreach (var (_, c, _) in l) {
+            c.Dock = DockStyle.None;
+            c.Bounds = new(10, y, 300, 80);
+            f.Controls.Add(c);
+            y += 90;
+        }
+        f.Show();
+        foreach (var (name, c, clickable) in l) {
+            byte[] Look(string n) {
+                Application.DoEvents();
+                using var b = new Bitmap(c.Width, c.Height);
+                c.DrawToBitmap(b, new(0, 0, c.Width, c.Height));
+                Directory.CreateDirectory(Path.Combine(Root, "pics"));
+                var to = Path.Combine(Root, "pics", "hover-" + name + "-" + n + ".png");
+                b.Save(to);
+                return File.ReadAllBytes(to);
+            }
+            int drawn = 0;
+            c.Invalidated += (_, _) => drawn++;
+            bool Redrawn(Action a) {
+                drawn = 0;
+                a();
+                return drawn > 0;
+            }
+            other.Focus();
+            var plain = Look("plain");
+            T(name + ": the mouse on it is seen", Redrawn(() => Call(c, "OnMouseEnter", EventArgs.Empty)) && Look("mouse").SequenceEqual(plain) != clickable);
+            T(name + ": and gone again", Redrawn(() => Call(c, "OnMouseLeave", EventArgs.Empty)) && Look("left").SequenceEqual(plain));
+            T(name + ": redrawn with the keyboard on it", Redrawn(() => Call(c, "OnGotFocus", EventArgs.Empty)) && Redrawn(() => Call(c, "OnLostFocus", EventArgs.Empty)));
+            c.Focus();
+            Look("keyboard");
+            if (c is PlayButton) {
+                Call(c, "OnMouseEnter", EventArgs.Empty);
+                Call(c, "OnMouseDown", new MouseEventArgs(MouseButtons.Left, 1, 5, 5, 0));
+                Look("pressed");
+                Call(c, "OnMouseLeave", EventArgs.Empty);
+                other.Focus();
+                T(name + ": pressed and dragged off is let go", Look("dragged off").SequenceEqual(plain));
+            }
+            clicks = 0;
+            foreach (var k in new[] { Keys.Enter, Keys.Space, Keys.A, Keys.Delete })
+                Call(c, "OnKeyDown", new KeyEventArgs(k));
+            T(name + ": Enter and Space press it, other keys don't", clicks == (clickable ? 2 : 0), clicks + "");
+        }
+    }
 }

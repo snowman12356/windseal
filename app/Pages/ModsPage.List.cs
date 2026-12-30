@@ -72,10 +72,7 @@ public sealed partial class ModsPage {
     static string Words(long b) => b >= 1L << 30 ? (b / (double)(1L << 30)).ToString("0.0") + " GB"
         : b >= 1L << 20 ? (b / (double)(1L << 20)).ToString("0.#") + " MB" : Math.Max(1, (b + 1023) / 1024) + " KB";
 
-    readonly TextBox modFind = new() {
-        BackColor = Ui.Card, ForeColor = Ui.Fg, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "Name, group or key",
-        Font = new Font("Segoe UI", 11f), Margin = new(3, 8, 18, 0), Width = 300
-    };
+    readonly TextBox modFind = new();
 
     string lastPick;
     int by = 4;

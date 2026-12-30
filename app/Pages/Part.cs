@@ -56,6 +56,10 @@ public abstract class Page : Part {
         title.ColumnStyles.Add(new(SizeType.Percent, 100));
         title.ColumnStyles.Add(new(SizeType.Absolute, U(230)));
         title.RowStyles.Add(new(SizeType.Percent, 100));
+        find.BackColor = Ui.Card;
+        find.ForeColor = Ui.Fg;
+        find.BorderStyle = BorderStyle.FixedSingle;
+        find.Font = new Font("Segoe UI", 11f);
         find.PlaceholderText = "Search";
         find.Width = U(220);
         find.Margin = new(U(10), U(6), 0, 0);

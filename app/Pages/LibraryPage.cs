@@ -30,11 +30,7 @@ public sealed class LibraryPage : Page {
     Task collector = Task.CompletedTask;   // the last one started. After a stop it still finishes what it was reading
     readonly Label libInfo = Ui.Txt("", true);
 
-    readonly TextBox libFind = new() {
-        BackColor = Ui.Card, ForeColor = Ui.Fg, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "Search by name or ID",
-        Font = new Font("Segoe UI", 11f),
-        Margin = new(0, 8, 14, 0)
-    };
+    readonly TextBox libFind = new();
 
     readonly AntdUI.Select libSort = Ui.Sorter("Newest first", "Name", "Biggest first", "Changed by a mod");
     readonly AntdUI.Checkbox libNow = Ui.Chk("On screen now");
@@ -43,7 +39,6 @@ public sealed class LibraryPage : Page {
     string libNote = "", libShown;
 
     public override Control View() {
-        libFind.Width = LogicalToDeviceUnits(210);
         collect = Ui.InkBtn("Start collecting", (_, _) => TryAsync(Collect), true);
         use = Ui.InkBtn("Use it  →", (_, _) => TryAsync(async () => { await UseAssets(); }), true);
         swap = Ui.InkBtn("Swap its picture…",

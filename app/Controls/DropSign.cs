@@ -59,9 +59,7 @@ public class DropSign : Control {
 }
 
 // The place to drop mods that's always there on My mods; clicking it picks a file instead.
-public class DropArea : Control {
-    bool over;
-
+public class DropArea : HoverControl {
     public DropArea(Action click) {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable | ControlStyles.SupportsTransparentBackColor,
             true);
@@ -70,28 +68,6 @@ public class DropArea : Control {
         TabStop = true;
         Text = "Drop mods here";
         Click += (_, _) => click();
-    }
-
-    protected override void OnMouseEnter(EventArgs e) {
-        over = true;
-        Invalidate();
-        base.OnMouseEnter(e);
-    }
-
-    protected override void OnMouseLeave(EventArgs e) {
-        over = false;
-        Invalidate();
-        base.OnMouseLeave(e);
-    }
-
-    protected override void OnGotFocus(EventArgs e) {
-        Invalidate();
-        base.OnGotFocus(e);
-    }
-
-    protected override void OnLostFocus(EventArgs e) {
-        Invalidate();
-        base.OnLostFocus(e);
     }
 
     protected override void OnKeyDown(KeyEventArgs e) {

@@ -22,6 +22,43 @@ public static class Thumbs {
         return b;
     }
 
+    // one triangle with its picture on, or grey without one, where nothing nearer is. Returns how many dots it drew; ids notes whose they are
+    internal static int Fill(Vector3 A, Vector3 B, Vector3 C, Vector2 ua, Vector2 ub, Vector2 uc, byte[] tex, int tw, int th, float lit, int w, int h, float[] depth, byte[] rgb,
+        int[] ids = null, int id = 0) {
+        float area = (B.X - A.X) * (C.Y - A.Y) - (C.X - A.X) * (B.Y - A.Y);
+        int hit = 0, x0 = Math.Max(0, (int)Math.Min(A.X, Math.Min(B.X, C.X))), x1 = Math.Min(w - 1, (int)Math.Max(A.X, Math.Max(B.X, C.X)) + 1),
+            y0 = Math.Max(0, (int)Math.Min(A.Y, Math.Min(B.Y, C.Y))), y1 = Math.Min(h - 1, (int)Math.Max(A.Y, Math.Max(B.Y, C.Y)) + 1);
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) {
+                float fx = x + .5f, fy = y + .5f, wa = ((B.X - fx) * (C.Y - fy) - (C.X - fx) * (B.Y - fy)) / area,
+                    wb = ((C.X - fx) * (A.Y - fy) - (A.X - fx) * (C.Y - fy)) / area, wc = 1 - wa - wb;
+                if (wa < 0 || wb < 0 || wc < 0)
+                    continue;
+                float z = wa * A.Z + wb * B.Z + wc * C.Z;
+                int at = y * w + x;
+                if (z <= depth[at])
+                    continue;
+                depth[at] = z;
+                hit++;
+                if (ids != null)
+                    ids[at] = id;
+                float cr = 176, cg = 170, cb = 158;
+                if (tex != null) {
+                    var t = ua * wa + ub * wb + uc * wc;
+                    if (float.IsFinite(t.X) && float.IsFinite(t.Y)) {
+                        int tx = (int)((t.X - MathF.Floor(t.X)) * tw) % tw, ty = (int)((t.Y - MathF.Floor(t.Y)) * th) % th, q = (ty * tw + tx) * 3;
+                        cb = tex[q];
+                        cg = tex[q + 1];
+                        cr = tex[q + 2];
+                    }
+                }
+                rgb[3 * at] = (byte)Math.Min(255, cb * lit);
+                rgb[3 * at + 1] = (byte)Math.Min(255, cg * lit);
+                rgb[3 * at + 2] = (byte)Math.Min(255, cr * lit);
+            }
+        return hit;
+    }
+
     public static Bitmap Render(GameMesh m, string png) {
         if (m == null)
             return null;
@@ -80,35 +117,7 @@ public static class Thumbs {
                     ub = m.Uv((int)b, 0);
                     uc = m.Uv((int)c, 0);
                 }
-                int x0 = Math.Max(0, (int)Math.Min(A.X, Math.Min(B.X, C.X))), x1 = Math.Min(Px - 1, (int)Math.Max(A.X, Math.Max(B.X, C.X)) + 1),
-                    y0 = Math.Max(0, (int)Math.Min(A.Y, Math.Min(B.Y, C.Y))), y1 = Math.Min(Px - 1, (int)Math.Max(A.Y, Math.Max(B.Y, C.Y)) + 1);
-                for (int y = y0; y <= y1; y++)
-                    for (int x = x0; x <= x1; x++) {
-                        float fx = x + .5f, fy = y + .5f, wa = ((B.X - fx) * (C.Y - fy) - (C.X - fx) * (B.Y - fy)) / area,
-                            wb = ((C.X - fx) * (A.Y - fy) - (A.X - fx) * (C.Y - fy)) / area, wc = 1 - wa - wb;
-                        if (wa < 0 || wb < 0 || wc < 0)
-                            continue;
-                        float z = wa * A.Z + wb * B.Z + wc * C.Z;
-                        int at = y * Px + x;
-                        if (z <= depth[at])
-                            continue;
-                        depth[at] = z;
-                        hit++;
-                        float cr = 176, cg = 170, cb = 158;
-                        if (uv) {
-                            var t = ua * wa + ub * wb + uc * wc;
-                            if (float.IsFinite(t.X) && float.IsFinite(t.Y)) {
-                                int tx = (int)((t.X - MathF.Floor(t.X)) * tw) % tw, ty = (int)((t.Y - MathF.Floor(t.Y)) * th) % th;
-                                int q = (ty * tw + tx) * 3;
-                                cb = tex[q];
-                                cg = tex[q + 1];
-                                cr = tex[q + 2];
-                            }
-                        }
-                        o[3 * at] = (byte)Math.Min(255, cb * lit);
-                        o[3 * at + 1] = (byte)Math.Min(255, cg * lit);
-                        o[3 * at + 2] = (byte)Math.Min(255, cr * lit);
-                    }
+                hit += Fill(A, B, C, ua, ub, uc, uv ? tex : null, tw, th, lit, Px, Px, depth, o);
             }
         if (hit < 12)
             return null;

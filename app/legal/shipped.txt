@@ -48,6 +48,7 @@ Source\blender.py
 Source\Controls\Backdrop.cs
 Source\Controls\ClashMark.cs
 Source\Controls\DropSign.cs
+Source\Controls\HoverControl.cs
 Source\Controls\InkArt.cs
 Source\Controls\InkButton.cs
 Source\Controls\InkCard.cs

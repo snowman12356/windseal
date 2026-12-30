@@ -23,15 +23,7 @@ public class HideWindow : InkWindow {
         var bare = Tick("See it without them", on => View.Without = on);
         tiny.Visible = View.Pieces > View.Parts;
         tiny.Checked = View.Parts == 1 && View.Pieces > 1;
-        var head = Ui.Txt("Click what to hide", false, 17f);
-        head.Font = new Font(Ui.Serif, 17f);
-        head.ForeColor = Ui.Hot;
-        var top = new FlowLayoutPanel {
-            Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false,
-            Padding = new(14, 10, 14, 4)
-        };
-        top.Controls.Add(head);
-        top.Controls.Add(info);
+        var top = Heading("Click what to hide", info);
         var ok = Ui.Btn("Done", (_, _) => DialogResult = DialogResult.OK, true);
         var foot = Ui.Bar(ok, Ui.Btn("Hide nothing", (_, _) => View.Clear()), tiny, bare);
         foot.Dock = DockStyle.Bottom;
@@ -41,9 +33,7 @@ public class HideWindow : InkWindow {
         Controls.Add(foot);
         View.Changed += Count;
         Count();
-        var room = Screen.PrimaryScreen.WorkingArea;
-        ClientSize = new(Math.Min(LogicalToDeviceUnits(640), room.Width - 60), Math.Min(LogicalToDeviceUnits(760), room.Height - 80));
-        MinimumSize = LogicalToDeviceUnits(new Size(460, 420));
+        Fit(640, 760, 460, 420);
     }
 
     void Count() => info.Text = View.Pieces <= 1 ? "It's all one piece. To cut something off, use Blender." : View.Hidden == 0 ? "Drag to turn it, scroll to zoom."

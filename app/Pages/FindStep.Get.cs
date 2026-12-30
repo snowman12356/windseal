@@ -179,6 +179,18 @@ public sealed partial class FindStep {
         } finally { Live.Reading.Release(); }
     }
 
+    // one mesh the loader saved, with its small picture; null when it isn't there
+    static (GameMesh m, string png)? Piece(string dir, uint ib) {
+        string id = ib.ToString("x8"), f = Path.Combine(dir, id), png = f + ".png";
+        if (!File.Exists(f + ".wwmmesh"))
+            return null;
+        var m = GameMesh.Load(f + ".wwmmesh", id);
+        if (!File.Exists(png) && File.Exists(f + ".wwmtex"))
+            using (var b = TextureFile.Small(f + ".wwmtex"))
+                b?.Save(png);
+        return (m, File.Exists(png) ? png : null);
+    }
+
     // the shapes of these, all at once, each with one small picture. What isn't drawn right now is left out
     async Task<Dictionary<uint, (Hiding.Thing, string)>> Shapes_(List<uint> l, string dir) {
         var r = new Dictionary<uint, (Hiding.Thing, string)>();
@@ -192,14 +204,8 @@ public sealed partial class FindStep {
             await Task.Run(() => {
                 foreach (var i in l)
                     try {
-                        var f = Path.Combine(dir, i.ToString("x8"));
-                        if (!File.Exists(f + ".wwmmesh"))
-                            continue;
-                        var m = GameMesh.Load(f + ".wwmmesh", i.ToString("x8"));
-                        if (!File.Exists(f + ".png") && File.Exists(f + ".wwmtex"))
-                            using (var b = TextureFile.Small(f + ".wwmtex"))
-                                b?.Save(f + ".png");
-                        r[i] = (Hiding.Split(m), File.Exists(f + ".png") ? f + ".png" : null);
+                        if (Piece(dir, i) is { } p)
+                            r[i] = (Hiding.Split(p.m), p.png);
                     } catch (Exception e) when (e is not OutOfMemoryException) { Log.Error("Left out a shape that can't be read, " + i.ToString("x8"), e); }
             });
         } finally { Live.Busy = false; }
@@ -312,15 +318,10 @@ public sealed partial class FindStep {
                 await Work(() => {
                     foreach (var w in show)
                         try {
-                            var f = Path.Combine(dir, w.Ib.ToString("x8"));
-                            if (!File.Exists(f + ".wwmmesh"))
+                            if (Piece(dir, w.Ib) is not { } got)
                                 continue;
-                            var m = GameMesh.Load(f + ".wwmmesh", w.Ib.ToString("x8"));
-                            if (!File.Exists(f + ".png") && File.Exists(f + ".wwmtex"))
-                                using (var b = TextureFile.Small(f + ".wwmtex"))
-                                    b?.Save(f + ".png");
-                            var box = Box(m);
-                            things.Add((Hiding.Split(m), File.Exists(f + ".png") ? f + ".png" : null));
+                            var box = Box(got.m);
+                            things.Add((Hiding.Split(got.m), got.png));
                             at.Add((w.At, (box.lo + box.hi) / 2));
                             boxes.Add(box);
                         } catch (Exception e) when (e is not OutOfMemoryException) { Log.Error("Left out a piece that can't be read, " + w.Ib.ToString("x8"), e); }

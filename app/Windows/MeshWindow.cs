@@ -42,12 +42,7 @@ public class MeshWindow : InkWindow {
         n = needs;
         near = around;
         MinimizeBox = ShowIcon = false;
-        var head = Ui.Txt("Click what you want", false, 17f);
-        head.Font = new Font(Ui.Serif, 17f);
-        head.ForeColor = Ui.Hot;
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(14, 10, 14, 4) };
-        top.Controls.Add(head);
-        top.Controls.Add(info);
+        var top = Heading("Click what you want", info);
         var pic = new DataGridViewImageColumn { HeaderText = "", FillWeight = 15, ImageLayout = DataGridViewImageCellLayout.Zoom, SortMode = DataGridViewColumnSortMode.NotSortable };
         pic.DefaultCellStyle.NullValue = none;
         pic.DefaultCellStyle.Padding = new(3);
@@ -89,9 +84,7 @@ public class MeshWindow : InkWindow {
         Controls.Add(side);
         Controls.Add(top);
         Controls.Add(foot);
-        var room = Screen.PrimaryScreen.WorkingArea;
-        ClientSize = new(Math.Min(U(1040), room.Width - 60), Math.Min(U(760), room.Height - 80));
-        MinimumSize = LogicalToDeviceUnits(new Size(760, 460));
+        Fit(1040, 760, 760, 460);
         look.Tick += (_, _) => Look();
         Shown += (_, _) => {
             Look();

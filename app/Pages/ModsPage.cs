@@ -68,7 +68,6 @@ public sealed partial class ModsPage : Page {
         added.DefaultCellStyle.ForeColor = Ui.Dim;
         mg.CanDrag = c => InOrder && c is not (0 or 5);
         mg.Nudged += by => TryAsync(() => Step1(by));
-        modFind.Width = LogicalToDeviceUnits(250);
         modFind.TextChanged += (_, _) => ShowMods();
         mg.ColumnHeaderMouseClick += (_, e) => { if (e.Button == MouseButtons.Left) SortBy(e.ColumnIndex); };
         Heads();

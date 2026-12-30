@@ -2,9 +2,8 @@ using System.Drawing.Drawing2D;
 namespace WwmTool;
 
 // A card with cut corners like the Play button: a gold ink picture, a name and a line under it. With an action the whole card is a button.
-public class ToolCard : Control {
+public class ToolCard : HoverControl {
     readonly bool button;
-    bool over;
     readonly string art;
     string line = "";
 
@@ -34,28 +33,6 @@ public class ToolCard : Control {
             AccessibleDescription = value;
             Invalidate();
         }
-    }
-
-    protected override void OnMouseEnter(EventArgs e) {
-        over = true;
-        Invalidate();
-        base.OnMouseEnter(e);
-    }
-
-    protected override void OnMouseLeave(EventArgs e) {
-        over = false;
-        Invalidate();
-        base.OnMouseLeave(e);
-    }
-
-    protected override void OnGotFocus(EventArgs e) {
-        Invalidate();
-        base.OnGotFocus(e);
-    }
-
-    protected override void OnLostFocus(EventArgs e) {
-        Invalidate();
-        base.OnLostFocus(e);
     }
 
     protected override void OnKeyDown(KeyEventArgs e) {

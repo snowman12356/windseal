@@ -25,15 +25,7 @@ public class CharacterWindow : InkWindow {
         MinimizeBox = ShowIcon = false;
         ids = things.Select(x => Convert.ToUInt32(x.t.M.Id, 16)).ToList();
         View = new PartView(things, new(), at) { Dock = DockStyle.Fill };
-        var head = Ui.Txt("Click what you want", false, 17f);
-        head.Font = new Font(Ui.Serif, 17f);
-        head.ForeColor = Ui.Hot;
-        var top = new FlowLayoutPanel {
-            Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false,
-            Padding = new(14, 10, 14, 4)
-        };
-        top.Controls.Add(head);
-        top.Controls.Add(info);
+        var top = Heading("Click what you want", info);
         far.Visible = false;
         var farText = far.Text;
         top.Controls.Add(far);
@@ -98,8 +90,6 @@ public class CharacterWindow : InkWindow {
             };
             Disposed += (_, _) => t.Dispose();
         }
-        var room = Screen.PrimaryScreen.WorkingArea;
-        ClientSize = new(Math.Min(LogicalToDeviceUnits(700), room.Width - 60), Math.Min(LogicalToDeviceUnits(800), room.Height - 80));
-        MinimumSize = LogicalToDeviceUnits(new Size(460, 420));
+        Fit(700, 800, 460, 420);
     }
 }

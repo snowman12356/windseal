@@ -2,10 +2,10 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 namespace WwmTool;
 
-public class NavItem : Control {
+public class NavItem : HoverControl {
     static readonly string IconFont = new InstalledFontCollection().Families.Any(f => f.Name == "Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
     readonly string glyph;
-    bool selected, over;
+    bool selected;
 
     public NavItem(string text, string icon, Action click) {
         Text = text;
@@ -23,28 +23,6 @@ public class NavItem : Control {
             selected = value;
             Invalidate();
         }
-    }
-
-    protected override void OnMouseEnter(EventArgs e) {
-        over = true;
-        Invalidate();
-        base.OnMouseEnter(e);
-    }
-
-    protected override void OnMouseLeave(EventArgs e) {
-        over = false;
-        Invalidate();
-        base.OnMouseLeave(e);
-    }
-
-    protected override void OnGotFocus(EventArgs e) {
-        Invalidate();
-        base.OnGotFocus(e);
-    }
-
-    protected override void OnLostFocus(EventArgs e) {
-        Invalidate();
-        base.OnLostFocus(e);
     }
 
     protected override void OnKeyDown(KeyEventArgs e) {

@@ -24,6 +24,25 @@ public class InkWindow : Form {
     }
 
     protected int U(int n) => LogicalToDeviceUnits(n);
+
+    protected static FlowLayoutPanel Heading(string text, Control below) {
+        var head = Ui.Txt(text, false, 17f);
+        head.Font = new Font(Ui.Serif, 17f);
+        head.ForeColor = Ui.Hot;
+        var top = new FlowLayoutPanel {
+            Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(14, 10, 14, 4)
+        };
+        top.Controls.Add(head);
+        top.Controls.Add(below);
+        return top;
+    }
+
+    // never larger than the screen
+    protected void Fit(int w, int h, int least, int low) {
+        var room = Screen.PrimaryScreen.WorkingArea;
+        ClientSize = new(Math.Min(U(w), room.Width - 60), Math.Min(U(h), room.Height - 80));
+        MinimumSize = LogicalToDeviceUnits(new Size(least, low));
+    }
 }
 
 // What a window without the Windows frame has to do by itself

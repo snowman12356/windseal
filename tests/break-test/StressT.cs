@@ -415,14 +415,17 @@ public static partial class Drive {
         }
     }
 
+    static void Connected(Func<MainForm, Settings, Hunter, Task> body) => Gui(async f => {
+        var hunter = Get<Hunter>(f, "hunter");
+        await Wait(() => hunter.Connected);
+        await body(f, Get<Settings>(f, "s"), hunter);
+    });
+
     // hiding for now and Freeze frame, with FakeLoader in the loader's place
     static void Run_fornow() {
         var b = New("a");
         using var loader = new FakeLoader();
-        Gui(async f => {
-            var s = Get<Settings>(f, "s");
-            var hunter = Get<Hunter>(f, "hunter");
-            await Wait(() => hunter.Connected);
+        Connected(async (f, s, hunter) => {
             AntdUI.Button B1(string n) => Get<AntdUI.Button>(f, n);
             string Foot() => Get<Label>(f, "foot").Text;
             void Mark(params uint[] k) => Call(f, "Mark", k.ToList());
@@ -526,10 +529,7 @@ public static partial class Drive {
     static void Run_twins() {
         var b = New("a");
         using var loader = new FakeLoader();
-        Gui(async f => {
-            var s = Get<Settings>(f, "s");
-            var hunter = Get<Hunter>(f, "hunter");
-            await Wait(() => hunter.Connected);
+        Connected(async (f, s, hunter) => {
             AntdUI.Button B1(string n) => Get<AntdUI.Button>(f, n);
             void Mark(params uint[] k) => Call(f, "Mark", k.ToList());
             const uint near = 0x10000001, far = 0x10000002, other = 0x10000003, plain = 0x10000004, plain2 = 0x10000005;
@@ -771,10 +771,7 @@ public static partial class Drive {
     static void Run_lodwait() {
         var b = New("a");
         using var loader = new FakeLoader();
-        Gui(async f => {
-            var s = Get<Settings>(f, "s");
-            var hunter = Get<Hunter>(f, "hunter");
-            await Wait(() => hunter.Connected);
+        Connected(async (f, s, hunter) => {
             const uint near = 0x10000001, far = 0x10000002;
             var made = Path.Combine(b.Dir, "made");
             Synthetic(made, true);
@@ -832,10 +829,7 @@ public static partial class Drive {
     static void Run_farnpc() {
         var b = New("a");
         using var loader = new FakeLoader();
-        Gui(async f => {
-            var s = Get<Settings>(f, "s");
-            var hunter = Get<Hunter>(f, "hunter");
-            await Wait(() => hunter.Connected);
+        Connected(async (f, s, hunter) => {
             string Lit() => string.Join(",", hunter.Rows().Where(r => (r.Flag & 1) != 0).Select(r => r.Ib & 15).Order());
             // 3 and 4 are worn by the NPC. 5 is on screen, 9 was seen another day, and both look like 3. 4 looks like 3 too, but is worn by the same person
             const uint worn = 0x10000003, worn2 = 0x10000004, seen = 0x10000005, late = 0x10000006, old = 0x10000009;
@@ -951,9 +945,7 @@ public static partial class Drive {
     static void Run_pointout() {
         var b = New("a");
         using var loader = new FakeLoader();
-        Gui(async f => {
-            var hunter = Get<Hunter>(f, "hunter");
-            await Wait(() => hunter.Connected);
+        Connected(async (f, s, hunter) => {
             string Lit() => string.Join(",", hunter.Rows().Where(r => (r.Flag & 1) != 0).Select(r => r.Ib & 15).Order());
             f.Go("Make a mod");
             await Clicks(Get<AntdUI.Button>(f, "main1"), 1);
@@ -1026,10 +1018,7 @@ public static partial class Drive {
     static void Run_huntspam() {
         var b = New("a");
         using var loader = new FakeLoader();
-        Gui(async f => {
-            var s = Get<Settings>(f, "s");
-            var hunter = Get<Hunter>(f, "hunter");
-            await Wait(() => hunter.Connected);
+        Connected(async (f, s, hunter) => {
             T("connected", hunter.Connected && hunter.CanReload);
             int Marked() => hunter.Rows().Count(r => (r.Flag & 1) != 0);
             bool Live() => Get<bool>(f, "Active");

@@ -2,10 +2,10 @@ using System.Drawing.Drawing2D;
 namespace WwmTool;
 
 // One page's background in small: click it to pick another, and the cross in its corner takes your own one away
-public sealed class PictureTile : Control {
+public sealed class PictureTile : HoverControl {
     public event Action Cleared;
     Image picture;
-    bool own, over, unused;
+    bool own, unused;
 
     public PictureTile(string name) {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable
@@ -58,11 +58,6 @@ public sealed class PictureTile : Control {
         else if (e.KeyCode == Keys.Delete && own)
             Cleared?.Invoke();
     }
-
-    protected override void OnMouseEnter(EventArgs e) { over = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { over = false; Invalidate(); base.OnMouseLeave(e); }
-    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
-    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
     protected override void OnPaint(PaintEventArgs e) {
         var g = e.Graphics;
