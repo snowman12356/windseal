@@ -8,10 +8,14 @@ It hides nothing from the game or its anti-cheat. Modding can get an account ban
 
 ## Files
 - `src\main.cpp` start, passes everything else on to Windows' own dxgi.dll
-- `src\engine.cpp` follows DirectX, knows meshes, draws mods
+- `src\hooks.cpp` the functions of DirectX that are followed, and how the loader gets in; `src\dx.h` those functions by number, and locks
+- `src\engine.cpp` what's done for each picture: reading the mods, their keys, drawing on it
+- `src\track.cpp` the game's texture tables, buffers and mesh IDs; `src\pipes.cpp` its pipelines and the replaced vertex shaders; `src\lists.h` what each list has set
+- `src\draw.cpp` draws a mod in place of the game's mesh; `src\colour.cpp` the yellow and pink of what's picked
 - `src\mods.cpp` reads mods, keys, saved presets; `src\version.h` has the version
-- `src\health.inl` how it's going, for the log
-- `src\hunt.inl` finding and exporting for Windseal, over the shared memory `Local\WwmHuntV1`
+- `src\pulse.cpp` how it's going, for the log
+- `src\hunt.cpp` finding for Windseal, over the shared memory `Local\WwmHuntV1` (its layout is in `hunt.h`); `src\collect.cpp` notes what's asked for while the
+  game draws, `src\save.cpp` saves it, `src\freeze.cpp` holds the picture still
 - `src\gpu.cpp` loads pictures, meshes and shaders in the background
 - `build.bat <folder>` builds dxgi.dll there; `built\` holds the last tested one
 - `tests\` (this and `built\` aren't in the download) the stand-in game on the game's own DirectX files, a picture compare, a mod reader test, tests of the saved settings (`saved.cpp`), and of `post` lines, damaged mods and faults (`post.cpp`), what the log says when things go wrong (`health.cpp`), small mods
@@ -28,8 +32,8 @@ Texture swaps, model swaps, hiding by mesh or shader, `handling = skip`, `draw`/
 command lists, `post` lines (after the draw; an `if` around them counts), custom compute shaders, on-screen labels, constants, `global persist`, if/elif/else, `$active`-style
 conditions, keys (cycle, toggle, hold), `match_priority`, `match_first_index`, namespaces, replacement vertex shaders
 (below). For Windseal: finding by blinking, exporting shapes and pictures, small pictures, live reload,
-since 0.3 who wears what, and reading several meshes together (`ASK_WHO`, `ASK_MANY` in `hunt.inl`), and since 0.9 meshes
-that stay hidden until the player shows them again or the game restarts (`Hidden` in `hunt.inl`),
+since 0.3 who wears what, and reading several meshes together (`ASK_WHO`, `ASK_MANY` in `hunt.h`), and since 0.9 meshes
+that stay hidden until the player shows them again or the game restarts (`Hidden` in `hunt.h`),
 and Freeze frame, which holds the shown picture still while the game goes on (`freezeFrame`).
 Since 0.10 what's marked blinks in the frozen picture too: two pictures are taken, with and without it, and shown in turn.
 Also since 0.10 a mesh the game uploads in one go with other things gets its ID by reading it back (`askId`, `readIds`), and
@@ -51,7 +55,7 @@ Folders of the PC are left out: `<mods>`, `<game>` and `<elsewhere>` stand in fo
   them in `built\` as `dxgi <version>.dll` and `.pdb`; the log's `build` number says whether they match.
 - **How it ended:** "the game closed normally" is the last line of a game that closed by itself. The real game often ends without it, also when nothing is wrong,
   so only a fault in this log or a crash that Windows wrote down says that it crashed.
-- **Colours** (0.14, `tint.inl`): "colouring what's picked: targets of format ..." lists the DXGI formats the game draws a picked mesh into, and which of them get the
+- **Colours** (0.14, `colour.cpp`): "colouring what's picked: targets of format ..." lists the DXGI formats the game draws a picked mesh into, and which of them get the
   colour. A picked mesh that looks odd instead of yellow or pink means the wrong one was taken: fix `colourTargets`.
 - **Hangs:** "no new picture for 10 s" says whether it's the loader that's busy, and with what. The game being minimised looks the same.
 - **The graphics card:** "the graphics card was lost", with DirectX's reason.

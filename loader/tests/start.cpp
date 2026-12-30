@@ -1,6 +1,6 @@
 // The loader's own start and end (main.cpp): the settings, the hooks on DirectX, a DLL that can't be loaded, and the last line of the log.
 // No game needed, no wwm.exe and no dxgi.dll: the loader's source is built into this program
-// cl /EHa /O2 /MT /std:c++17 /utf-8 start.cpp ..\src\common.cpp ..\src\mods.cpp ..\src\gpu.cpp ..\src\engine.cpp ..\minhook\src\*.c ..\minhook\src\hde\hde64.c d3d12.lib,
+// cl /EHa /O2 /MT /std:c++17 /utf-8 start.cpp, every .cpp of ..\src but main.cpp, ..\minhook\src\*.c ..\minhook\src\hde\hde64.c d3d12.lib,
 // then: start <an empty folder>
 #include "../src/main.cpp"
 #include "check.h"

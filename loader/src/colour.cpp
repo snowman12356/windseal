@@ -1,14 +1,10 @@
-// What's picked in Windseal turns yellow, and what a mod changes pink; Windseal picks the colour, and there are more (part of engine.cpp). GPL-3.0-or-later.
+// What's picked in Windseal turns yellow, and what a mod changes pink; Windseal picks the colour, and there are more. GPL-3.0-or-later.
 // Right after the thing itself it's drawn once more in the same place, with one plain colour and only into the target that holds its colour. Everything
 // else the game wrote for it, such as which way it faces, stays, so its light and shadows do too.
+#include "pipes.h"
 #include "tint_shaders.h"
 
-// vertex shaders, each kept once: many pipelines share them
-static Lock g_vsLock;
-static std::unordered_map<u64, std::vector<BYTE>> g_vsCode;
-static std::atomic<u64> g_vsBytes;
-
-static void keepLook(Pipe *p, const D3D12_GRAPHICS_PIPELINE_STATE_DESC &d) {
+void keepLook(Pipe *p, const D3D12_GRAPHICS_PIPELINE_STATE_DESC &d) {
     if (!d.VS.pShaderBytecode || !d.PS.pShaderBytecode || d.HS.pShaderBytecode || d.DS.pShaderBytecode || d.GS.pShaderBytecode || !d.NumRenderTargets ||
         d.InputLayout.NumElements > 16)
         return;
@@ -133,7 +129,7 @@ static void makeTint(Pipe *p, bool fixed, int colour) {
 }
 
 // 2 = there it is, 3 = never, else it's on its way
-static int tintState(Pipe *p, bool fixed, int colour) {
+int tintState(Pipe *p, bool fixed, int colour) {
     if (!p->look)
         return 3;
     Tint &t = p->tint[fixed][colour];

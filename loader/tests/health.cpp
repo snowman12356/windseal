@@ -1,8 +1,11 @@
 // What the log says when things go wrong: a fault while a mod draws, a hang, a lost graphics card, broken mod files, and that folders stay out of it.
 // No game needed, no wwm.exe and no dxgi.dll: the loader's source is built into this program
-// cl /EHa /O2 /Z7 /MT /std:c++17 /utf-8 health.cpp ..\src\common.cpp ..\src\mods.cpp ..\src\gpu.cpp ..\minhook\src\*.c ..\minhook\src\hde\hde64.c d3dcompiler.lib d3d12.lib,
+// cl /EHa /O2 /Z7 /MT /std:c++17 /utf-8 health.cpp, every .cpp of ..\src but main.cpp, ..\minhook\src\*.c ..\minhook\src\hde\hde64.c d3dcompiler.lib d3d12.lib,
 // then: health <an empty folder> fine | fault | hang | lost | picked. For picked, set WWMTOOL_TEST_MEMORY to a name of its own
-#include "../src/engine.cpp"
+#include "../src/engine.h"
+#include "../src/pulse.h"
+#include "../src/hunt.h"
+#include "../minhook/include/MinHook.h"
 #include "check_gpu.h"
 
 static std::string logText(const wchar_t *n = L"\\windseal_loader.log") { return text(g_gameDir + n); }

@@ -2,7 +2,7 @@ using System.IO.MemoryMappedFiles;
 using System.Text;
 namespace WwmTool;
 
-// Where things are in the memory shared with the loader, by the names they have in its hunt.inl (Hunt and HuntRow). A test compares the two
+// Where things are in the memory shared with the loader, by the names they have in its hunt.h (Hunt and HuntRow). A test compares the two
 public static class Wire {
     public const uint Hello = 0x544E5548;
     public const int Magic = 0, Version = 4, On = 8, AppTick = 12, AddTick = 16, Frame = 20, Rows = 24, Full = 28, ExpSeq = 32, ExpIb = 36, ExpDone = 40, ExpFiles = 44, ExpDir = 48,

@@ -1,7 +1,10 @@
 // What's picked turns yellow or pink: drawn into the same seven targets as the real game's people (its log, 2026-12-30), then every one is read back.
 // No game needed, no wwm.exe and no dxgi.dll: the loader's source is built into this program.
 // dxc -T vs_6_0 -E V -Fo tint_vs.bin and -T ps_6_0 -E P -Fo tint_ps.bin on tint.hlsl, then build like health.cpp. Run: tint <an empty folder> <the folder of the two>
-#include "../src/engine.cpp"
+#include "../src/engine.h"
+#include "../src/pulse.h"
+#include "../src/hunt.h"
+#include "../minhook/include/MinHook.h"
 #include "check_gpu.h"
 
 static const UINT W = 64, H = 64;

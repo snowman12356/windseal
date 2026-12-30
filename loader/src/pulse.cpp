@@ -1,9 +1,12 @@
-// How the loader is doing, for the log (part of engine.cpp). GPL-3.0-or-later.
+// How the loader is doing, for the log. GPL-3.0-or-later.
 // A thread of its own looks once a second, so that the log also says something when the game hangs or the graphics card is lost.
 // It changes nothing. README.md, "The log", says how to read it.
+#include "engine.h"
+#include "pulse.h"
+#include "hunt.h"
 #include <psapi.h>
 
-static u64 micros() {
+u64 micros() {
     static u64 f = [] {
         LARGE_INTEGER q;
         QueryPerformanceFrequency(&q);
@@ -14,13 +17,13 @@ static u64 micros() {
     return (u64)t.QuadPart / f * 1000000 + (u64)t.QuadPart % f * 1000000 / f;
 }
 
-static void most(std::atomic<u64> &a, u64 v) {
+void most(std::atomic<u64> &a, u64 v) {
     u64 was = a;
     while (v > was && !a.compare_exchange_weak(was, v)) {
     }
 }
 
-static void shown(HRESULT h) {   // after every picture
+void shown(HRESULT h) {   // after every picture
     u64 now = micros(), was = g_beat.last.exchange(now);
     if (was)
         most(g_beat.gap, now - was);

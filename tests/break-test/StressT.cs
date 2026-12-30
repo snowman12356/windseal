@@ -278,7 +278,7 @@ public static partial class Drive {
         });
     }
 
-    // ================= the loader's side of the shared memory, as in loader\src\hunt.inl
+    // ================= the loader's side of the shared memory, as in loader\src\hunt.h
     sealed class FakeLoader : IDisposable {
         readonly System.IO.MemoryMappedFiles.MemoryMappedFile m;
         readonly System.IO.MemoryMappedFiles.MemoryMappedViewAccessor v;
