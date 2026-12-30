@@ -4,7 +4,8 @@ Builds Windseal and packs a release: a folder, a zip of it, and the zip's SHA-25
   release.ps1               into the project's Release folder
   release.ps1 -Out <folder> somewhere else
 
-What goes in is what app\legal\shipped.txt names, and nothing more. The loader is the tested one in loader\built.
+What goes in is what app\legal\shipped.txt names, and nothing more. The loader is the tested one in loader\built, and only if loader.ps1 made it
+from the very source that goes along with it.
 #>
 param([string]$Out = (Join-Path $PSScriptRoot '..\..\Release'))
 $ErrorActionPreference = 'Stop'
@@ -20,6 +21,10 @@ if ((Get-Content "$src\release-docs\CHANGES.txt") -notcontains $version) { "rele
 $want = ([regex]'LOADER_VERSION "(.+?)"').Match((Get-Content "$src\loader\src\version.h" -Raw)).Groups[1].Value
 $have = (Get-Item "$src\loader\built\dxgi.dll").VersionInfo.FileVersion
 if ($have -ne $want) { "loader\built\dxgi.dll is $have, but its source is $want. Build and test it first."; exit 1 }
+
+. "$src\loader-source.ps1"
+$dll = (Get-FileHash "$src\loader\built\dxgi.dll" -Algorithm SHA256).Hash.ToLower()
+if ((Get-Content "$src\app\loaders.txt") -notcontains "$want $dll # source $(Get-LoaderSource "$src\loader")") { "loader\built\dxgi.dll wasn't made by loader.ps1 from the source that is here now. Run loader.ps1, test it, and try again."; exit 1 }
 
 if (!(Test-Path "$src\loader\built\dxgi.pdb")) { 'loader\built\dxgi.pdb is missing: without it a crash on someone else''s PC can''t be traced to a line.'; exit 1 }
 

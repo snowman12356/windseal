@@ -1,5 +1,24 @@
 CHANGES
 
+1.16.0
+  - Safer with mods, pictures and backups from other people, after a check of
+    everything they can reach:
+  - A mod can only use files in your mods folder. A shader can't fetch anything
+    from elsewhere on your PC or from another computer.
+  - A mod that never ends, or draws an endless amount, is stopped instead of
+    freezing or closing the game, and the log names it.
+  - Zips and folders that unpack to a huge size, or have links to other places
+    in them, aren't added. A zip that needs 7-Zip needs version 25.01 or newer.
+  - Some .dds pictures could close Windseal. They're refused now.
+  - Set up asks about the risk of a ban before it puts the mod loader in the
+    game.
+  - "When you play" names every new DLL and command, and asks if you trust it.
+    So does "Restore a backup" for DLLs.
+  - The overlay's keys can't be ones you type with, such as letters. If yours
+    was, it's Insert or Caps Lock again.
+  - Mod loader 0.19: it saves only in its own folder, listens for keys only for
+    Windseal, and says so when Windows' own DirectX can't be loaded.
+
 1.15.0
   - "Fix its mesh ID", only in this mod, no longer spoils names in other
     languages in some .ini files, and the copy in "Last version" is whole.

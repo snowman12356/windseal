@@ -21,7 +21,8 @@ WHAT YOU NEED
   The mod loader comes with Windseal, in the "Loader" folder.
 
   Optional:
-  - 7-Zip, to add mods that come as .rar or .7z
+  - 7-Zip, to add mods that come as .rar or .7z. Best 25.01 or newer: older
+    ones have a security hole
   - Blender, to change the shape of things
 
 
@@ -84,11 +85,13 @@ EVERYDAY USE
               In the game, Insert opens an overlay with step 1 and your mods. Click
               a mod there to see in pink what it changes. Click the game to
               play on beside it, hold Caps Lock to use the mouse on it, and
-              press Insert to close it. Windseal has to stay open. Preferences changes both keys. The game has to run
+              press Insert to close it. Windseal has to stay open. Preferences changes both keys,
+              but not to ones you type with. The game has to run
               in a window or borderless, not in exclusive full screen.
   Tools       Your folders, picture converters, a check of all mods, credits.
               "When you play" loads ReShade or other DLLs with your mods, and
-              runs a command before the game or once it's running.
+              runs a command before the game or once it's running. Those can do
+              anything on your PC, so Windseal asks before it uses a new one.
 
   Make a mod, the Library and changes that show up right away need the game
   running with mods. In the game, F10 loads all mods again.

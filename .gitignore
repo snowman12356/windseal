@@ -50,3 +50,19 @@ wwm_dx12.ini
 __pycache__/
 Thumbs.db
 desktop.ini
+
+# what the loader and Windseal save: shapes and pictures from the game, and reports people send
+*.wwmtex
+*.wwmmesh
+*.glb
+who.bin
+/loader/wwm_dx12/
+Windseal report *.txt
+crash *.txt
+symbols*/
+
+# keys and passwords have no business here
+.env
+*.pem
+*.key
+*.pfx
