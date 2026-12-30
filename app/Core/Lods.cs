@@ -98,8 +98,8 @@ public static class Lods {
         try {
             if (!File.Exists(f))
                 return default;
-            using var j = JsonDocument.Parse(File.ReadAllText(f));
-            return j.RootElement.TryGetProperty("look", out var l) ? (l.GetBytesFromBase64(), j.RootElement.GetProperty("srgb").GetBoolean()) : default;
+            var n = PictureNote.Of(f);
+            return n.Look is { } look ? (look, n.Srgb) : default;
         } catch (Exception e) when (e is JsonException or IOException or FormatException or InvalidOperationException or KeyNotFoundException) {
             Log.Once("Couldn't read " + f, e);
             return default;

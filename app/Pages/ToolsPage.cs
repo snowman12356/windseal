@@ -182,7 +182,7 @@ public sealed class ToolsPage : Page {
             var d = Dir(t);
             if (d == null)
                 return;
-            if (d.StartsWith(s.ModsDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) || d.Equals(s.ModsDir, StringComparison.OrdinalIgnoreCase))
+            if (Folders.Within(d, s.ModsDir))
                 throw new UserError("Pick a folder outside the mods folder, or the game would try to load what's in it.");
             put(d);
             s.Save();

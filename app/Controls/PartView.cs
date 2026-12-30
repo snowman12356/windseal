@@ -99,7 +99,7 @@ public class PartView : Control {
     readonly HashSet<int> not = new();
     public List<string> LeftOut => not.Select(x => all[x].id).Distinct().ToList();
 
-    public void Leave(int piece) {
+    public void LeaveOut(int piece) {
         if (!pick)
             return;
         var l = Together(piece);
@@ -269,7 +269,7 @@ public class PartView : Control {
     protected override void OnMouseUp(MouseEventArgs e) {
         base.OnMouseUp(e);
         if (e.Button == MouseButtons.Right && !LookOnly && !pressed && At(e.Location) is >= 0 and var no) {
-            Leave(no);
+            LeaveOut(no);
             return;
         }
         if (e.Button != MouseButtons.Left || !pressed)

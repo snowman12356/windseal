@@ -1,13 +1,17 @@
 namespace WwmTool;
 
 public static class Folders {
+    // the folder itself, or anywhere in it
+    public static bool Within(string d, string of) => d != "" && of != "" && Same(d).StartsWith(Same(of), StringComparison.OrdinalIgnoreCase);
+    static string Same(string d) => Path.GetFullPath(d).TrimEnd('\\') + "\\";
+
     // point the loader at another mods folder; an empty one gets a copy of the current setup first
     public static void UseMods(Settings s, string d) {
         Game.NeedClosed();
         d = Path.GetFullPath(d).TrimEnd('\\');
         if (d.Equals(s.ModsDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
             return;
-        if (d.StartsWith(s.ModsDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+        if (Within(d, s.ModsDir))
             throw new UserError("Pick a folder outside the current mods folder.");
         if (!LoaderIni.HasDir(s.Win64r))
             throw new UserError("wwm_dx12.ini has no mods_dir line.");
@@ -50,12 +54,32 @@ public static class Folders {
     }
 }
 
+// the files of ours in the game folder, as they were before something that may fail halfway
+public sealed class GameFiles {
+    public static readonly string[] Names = { "dxgi.dll", "dxgi.dll.off", "wwm_dx12.ini" };
+    readonly Dictionary<string, byte[]> was;   // null for one that wasn't there
+
+    public GameFiles(string w) => was = Names.Select(f => Path.Combine(w, f)).ToDictionary(p => p, p => File.Exists(p) ? File.ReadAllBytes(p) : null);
+
+    // each by itself, so one that can't be written doesn't keep the others. False when one couldn't
+    public bool PutBack() {
+        bool all = true;
+        foreach (var (p, b) in was)
+            all &= SafeFile.Quietly("put back " + p, () => {
+                if (b == null)
+                    File.Delete(p);
+                else if (!File.Exists(p) || !File.ReadAllBytes(p).AsSpan().SequenceEqual(b))
+                    SafeFile.Write(p, b);
+            });
+        return all;
+    }
+}
+
 public static class Backups {
-    static readonly string[] GameFiles = { "dxgi.dll", "dxgi.dll.off", "wwm_dx12.ini" };
 
     public static string Make(Settings s, string why) {
         var to = Mods.Unique(Path.Combine(s.Backup, DateTime.Now.ToString("yyyy-MM-dd HH.mm") + " " + why));
-        if ((s.Backup.TrimEnd('\\') + "\\").StartsWith(s.ModsDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+        if (Folders.Within(s.Backup, s.ModsDir))
             throw new UserError("The backups folder can't be inside the mods folder.");
         if (!Directory.Exists(s.ModsDir))
             throw new UserError("The mods folder is missing, so there's nothing to back up.");
@@ -63,7 +87,7 @@ public static class Backups {
         try {
             Mods.CopyDir(s.ModsDir, Path.Combine(part, "mods"));
             Directory.CreateDirectory(Path.Combine(part, "game"));
-            foreach (var f in GameFiles) {
+            foreach (var f in GameFiles.Names) {
                 var p = Path.Combine(s.Win64r, f);
                 if (File.Exists(p))
                     File.Copy(p, Path.Combine(part, "game", f));
@@ -91,15 +115,14 @@ public static class Backups {
         bool had = Directory.Exists(s.ModsDir);
         if (had)
             Make(s, "before restore");
-        var before = GameFiles.Select(f => Path.Combine(s.Win64r, f)).ToDictionary(p => p, p => File.Exists(p) ? File.ReadAllBytes(p) : null);
+        var before = new GameFiles(s.Win64r);
         string old = Mods.Unique(s.ModsDir.TrimEnd('\\') + ".old"), next = Mods.Unique(s.ModsDir.TrimEnd('\\') + ".new");
         try {
             Mods.CopyDir(Path.Combine(b, "mods"), next);
             PutGameFiles(s, b);
             Swap(s.ModsDir, old, next, had);
         } catch {
-            foreach (var (p, was) in before)
-                SafeFile.Quietly("put back " + p, () => PutBack(p, was));
+            before.PutBack();
             SafeFile.Remove(next);
             throw;
         }
@@ -119,17 +142,10 @@ public static class Backups {
         }
     }
 
-    internal static void PutBack(string p, byte[] was) {
-        if (was == null)
-            File.Delete(p);
-        else if (!File.Exists(p) || !File.ReadAllBytes(p).AsSpan().SequenceEqual(was))
-            SafeFile.Write(p, was);
-    }
-
     static void PutGameFiles(Settings s, string b) {
         bool Ours(string f) => f.StartsWith("dxgi") && Game.IsLoader(Path.Combine(b, "game", f));
-        bool loader = GameFiles.Any(Ours);   // another loader in an old backup stays there
-        foreach (var f in GameFiles) {
+        bool loader = GameFiles.Names.Any(Ours);   // another loader in an old backup stays there
+        foreach (var f in GameFiles.Names) {
             var p = Path.Combine(s.Win64r, f);
             var q = Path.Combine(b, "game", f);
             if (File.Exists(q) && (Ours(f) || !f.StartsWith("dxgi")))

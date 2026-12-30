@@ -177,7 +177,7 @@ public static partial class Drive {
             T("Refresh reads the shapes again too", g.View != null && g.View != had && had.IsDisposed);
             T("Refresh starts over with the nearest", Id(0) == 0x10000003 && g.List.Rows.Count == loader.Meshes && g.Picked.SequenceEqual(new[] { 0x10000003u }));
             loader.Meshes = 6;
-            g.Leave(0);
+            g.LeaveOut(0);
             T("right-clicked: red, and not picked", g.Picked.Count == 0 && g.List.Rows[0].DefaultCellStyle.BackColor.R > 90 && Lit().Length == 0);
             g.List.SelectAll();
             T("picking everything leaves it out", g.Picked.Count == g.List.Rows.Count - 1 && !g.Picked.Contains(0x10000003), g.Picked.Count + "");
@@ -185,7 +185,7 @@ public static partial class Drive {
             await Press(g, "Refresh", 100);
             await Wait(() => g.List.Rows.Count == loader.Meshes && Get<AntdUI.Button>(g, "refresh").Enabled, 6000);
             T("still left out after Refresh", !g.Picked.Contains(0x10000003) && g.List.Rows[0].DefaultCellStyle.BackColor.R > 90);
-            g.Leave(0);
+            g.LeaveOut(0);
             g.List.ClearSelection();
             g.List.CurrentCell = g.List.Rows[0].Cells[1];
             g.List.Rows[0].Selected = true;

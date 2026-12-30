@@ -54,7 +54,7 @@ public static partial class Mods {
         if (gated == 0)
             throw new UserError("There's nothing in this mod that a key could switch.");
         var all = o1.ToString().TrimEnd('\n') + "\n";
-        File.Copy(f, IniText.NewCopy(m, f), true);
+        IniText.Copy(m, f);
         IniText.Write(f, crlf ? all.Replace("\n", "\r\n") : all);
     }
 

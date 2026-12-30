@@ -10,6 +10,28 @@ public class Tex {
     public int Slot;
 }
 
+// What's known about a picture of a set, in the .json beside it. From the game: which mesh and slot it belongs to, and a tiny copy of it. From a
+// mod: which file. What isn't there but asked for is an error, as in a damaged file
+public sealed class PictureNote {
+    readonly JsonElement e;
+
+    PictureNote(JsonElement e) => this.e = e;
+
+    public static PictureNote Of(string png) {
+        using var j = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(png, ".json")));
+        return new(j.RootElement.Clone());
+    }
+
+    public bool FromGame => e.TryGetProperty("slot", out _);
+    public int Slot => e.GetProperty("slot").GetInt32();
+    public string Mesh => e.TryGetProperty("mesh", out var q) && q.GetString() is { Length: 8 } id ? id : "";
+    public int W => e.GetProperty("w").GetInt32();
+    public int H => e.GetProperty("h").GetInt32();
+    public bool Srgb => e.GetProperty("srgb").GetBoolean();
+    public string File_ => e.GetProperty("file").GetString();
+    public byte[] Look => e.TryGetProperty("look", out var l) && l.ValueKind == JsonValueKind.String ? l.GetBytesFromBase64() : null;
+}
+
 public static unsafe class TextureFile {
     public static string Hint(int t) =>
         t switch {

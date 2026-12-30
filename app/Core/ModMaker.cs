@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json;
 namespace WwmTool;
 
 // From pictures and shapes to mods, and from a mod's pictures back into it
@@ -17,15 +16,14 @@ public static class ModMaker {
         try {
             var by = new SortedDictionary<uint, SortedDictionary<int, (string png, bool srgb)>>();
             foreach (var p in pngs) {
-                using var j = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(p, ".json")));
-                var e = j.RootElement;
-                uint m = e.TryGetProperty("mesh", out var q) && q.GetString() is { Length: 8 } h ? System.Convert.ToUInt32(h, 16) : ib;
-                int t = e.GetProperty("slot").GetInt32();
+                var note = PictureNote.Of(p);
+                uint m = note.Mesh != "" ? System.Convert.ToUInt32(note.Mesh, 16) : ib;
+                int t = note.Slot;
                 if (m == 0)
                     throw new UserError(Path.GetFileName(p) + " doesn't say which mesh it belongs to. Get the thing again in step 1.");
                 if (!by.TryGetValue(m, out var d))
                     by[m] = d = new();
-                if (!d.TryAdd(t, (p, e.GetProperty("srgb").GetBoolean())))
+                if (!d.TryAdd(t, (p, note.Srgb)))
                     throw new UserError("Two pictures are for slot t" + t + " of " + s.Label(m) + ". Pick one of them.");
             }
             var shape = new Dictionary<uint, (GameMesh m, GameMesh.Edited e)>();
@@ -178,11 +176,11 @@ public static class ModMaker {
         Mods.Ready();
         int n = 0;
         foreach (var p in pngs) {
-            using var j = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(p, ".json")));
-            var f = j.RootElement.GetProperty("file").GetString();
+            var note = PictureNote.Of(p);
+            var f = note.File_;
             f = Home(s, f) ?? throw new UserError(Path.GetFileName(f) + " isn't in its mod any more. Open the mod's pictures again.");
             KeepOriginal(s, f);
-            TextureFile.ToDds(p, p[..^4] + "_alpha.png", j.RootElement.GetProperty("srgb").GetBoolean(), f);
+            TextureFile.ToDds(p, p[..^4] + "_alpha.png", note.Srgb, f);
             n++;
         }
         return n;

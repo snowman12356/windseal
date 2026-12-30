@@ -6,7 +6,7 @@ public static partial class Drive {
         var s = b.S;
         string e;
         // removing to another drive (a \\?\ path counts as another drive, so this takes the copying route)
-        var far = @"D:\wwm-tool-test-480152145059";
+        var far = @"\\?\" + Path.Combine(b.Dir, "far away");
         s.RemovedDir = far;
         File.SetAttributes(b.M(@"Hat\hat.dds"), FileAttributes.ReadOnly);
         e = Err(() => Mods.Remove(s, Find(b, "Hat")));

@@ -45,7 +45,7 @@ public sealed class OverlayWindow : InkWindow {
             Text = "Open Windseal", AutoSize = false, Dock = DockStyle.Right, Width = U(120), Font = new Font("Segoe UI", 9.5f), LinkColor = Ui.Hot, ActiveLinkColor = Ui.Fg,
             LinkBehavior = LinkBehavior.HoverUnderline, TextAlign = ContentAlignment.MiddleRight, Cursor = Cursors.Default
         };
-        big.LinkClicked += (_, _) => Leave();
+        big.LinkClicked += (_, _) => ToBig();
         name.Controls.Add(big);
         name.Controls.Add(shut);
         tabFind = Ui.InkBtn("Make a mod", (_, _) => Turn(false));
@@ -72,7 +72,7 @@ public sealed class OverlayWindow : InkWindow {
             else
                 main.Try(() => PointOut(x));
         };
-        var again = Ui.Bar(Ui.InkBtn("Refresh mods", (_, _) => main.TryAsync(Refresh)));
+        var again = Ui.Bar(Ui.InkBtn("Refresh mods", (_, _) => main.TryAsync(RefreshMods)));
         tell.Padding = new(0, U(4), 0, U(4));
         list = Ui.Stack(tell, again, mg);
         var pages = new Panel();
@@ -167,7 +167,7 @@ public sealed class OverlayWindow : InkWindow {
         } finally { Done(); }
     }
 
-    async Task Refresh() {
+    async Task RefreshMods() {
         if (busy)
             return;
         busy = true;
@@ -339,7 +339,7 @@ public sealed class OverlayWindow : InkWindow {
     }
 
     // on to the big window: for step 2, and for everything that isn't here
-    public void Leave() {
+    public void ToBig() {
         if (!Open)
             return;
         End(true);

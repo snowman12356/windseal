@@ -94,8 +94,8 @@ public static class Library {
             .OrderByDescending(p => { var (w, h) = Size(p); return (long)w * h; }).ThenBy(p => p.Length).FirstOrDefault();
 
     public static (int w, int h) Size(string png) {
-        using var j = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(png, ".json")));
-        return (j.RootElement.GetProperty("w").GetInt32(), j.RootElement.GetProperty("h").GetInt32());
+        var n = PictureNote.Of(png);
+        return (n.W, n.H);
     }
 
     public static string Use(Settings s, List<Asset> list, string set) {
@@ -168,9 +168,8 @@ public static class Library {
             if (into != null) {
                 Mods.Ready();
                 var dds = Path.Combine(into.Dir, "t00.dds");
-                using var j = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(png, ".json")));
                 ModMaker.KeepOriginal(s, dds, true);
-                TextureFile.ToDds(png, png[..^4] + "_alpha.png", j.RootElement.GetProperty("srgb").GetBoolean(), dds);
+                TextureFile.ToDds(png, png[..^4] + "_alpha.png", PictureNote.Of(png).Srgb, dds);
                 return into.Name;
             }
             var name = Mods.Clean(s.Names.TryGetValue(a.Ib.ToString("x8"), out var n) ? n : "Picture for " + a.Id);

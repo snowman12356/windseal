@@ -54,7 +54,7 @@ public class MeshWindow : InkWindow {
         List.SelectionChanged += (_, _) => { if (!filling) Clicked(); };
         List.CellMouseUp += (_, e) => {
             if (e.Button == MouseButtons.Right && e.RowIndex >= 0)
-                Leave(e.RowIndex);
+                LeaveOut(e.RowIndex);
         };
         List.CurrentCellChanged += (_, _) => { if (!filling) Clicked(); };
         void End(CharacterWindow.Wish w) {
@@ -193,7 +193,7 @@ public class MeshWindow : InkWindow {
     }
 
     // not wanted: red, and left out however you pick, until it's right-clicked again
-    public void Leave(int row) {
+    public void LeaveOut(int row) {
         var r = List.Rows[row];
         if (!not.Remove((uint)r.Tag))
             not.Add((uint)r.Tag);

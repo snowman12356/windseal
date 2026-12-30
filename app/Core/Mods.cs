@@ -24,12 +24,14 @@ public static partial class Mods {
             throw new UserError("Close the game first, then try again.");
     }
 
+    // the keys of a "key =" line, as they are on the keyboard: "no_modifiers VK_F6" is F6
     public static string Nice(string k) {
         var o = new List<string>();
         foreach (var p in k.Split(' ', StringSplitOptions.RemoveEmptyEntries)) {
             if (p.StartsWith("no_", StringComparison.OrdinalIgnoreCase))
                 continue;
-            o.Add(KeyNames.Shown.TryGetValue(p, out var n) ? n : p.StartsWith("VK_") ? p[3..] : char.ToUpper(p[0]) + p[1..]);
+            o.Add(KeyNames.Shown.TryGetValue(p, out var n) ? n : p.StartsWith("VK_", StringComparison.OrdinalIgnoreCase) ? p[3..].ToUpperInvariant()
+                : p.ToLowerInvariant() is "alt" or "ctrl" or "shift" ? char.ToUpper(p[0]) + p[1..].ToLowerInvariant() : char.ToUpper(p[0]) + p[1..]);
         }
         return string.Join("+", o);
     }

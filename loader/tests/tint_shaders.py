@@ -1,6 +1,6 @@
 # makes src\tint_shaders.h: python tests\tint_shaders.py <an empty folder>, started in the loader folder
-import subprocess,sys,os
-K=r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64"; T=sys.argv[1]
+import subprocess,sys,os,glob
+K=os.path.dirname(max(glob.glob(os.path.expandvars(r"%ProgramFiles(x86)%\Windows Kits\10\bin\10.*\x64\dxc.exe")))); T=sys.argv[1]   # the newest Windows SDK
 COL={"yellow":(1,.8,0),"pink":(1,.04,.5),"green":(.05,1,.1),"orange":(1,.35,0),"blue":(.05,.35,1),"purple":(.55,.1,1)}
 out=["#pragma once","// One plain colour for what's picked, into one target and nothing else. Both kinds of shader, since a pipeline can't mix them.",
 "// float4 P() : SV_Target<target> { return float4(colour, 1); }    dxc -T ps_6_0 -E P, and fxc /T ps_5_0 /E P",

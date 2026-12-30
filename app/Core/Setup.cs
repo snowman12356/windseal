@@ -3,7 +3,6 @@ namespace WwmTool;
 // Everything a first start needs, in one go: the mod loader in the game folder, its settings file, and a mods folder.
 // All of it or nothing: when a step fails, the game folder is as it was
 public static class Setup {
-    static readonly string[] GameFiles = { "dxgi.dll", "dxgi.dll.off", "wwm_dx12.ini" };
     public const string KeptName = "dxgi (before Windseal).dll";   // Uninstall looks for it
     const string Settings0 = "[Include]\r\ninclude_recursive = Mods\r\nexclude_recursive = DISABLED*\r\nexclude_recursive = desktop.ini\r\n";
 
@@ -25,7 +24,7 @@ public static class Setup {
     public static string SuggestMods(Settings s) => HasMods(s.ModsDir) ? s.ModsDir : Path.Combine(Settings.Home, "WWM Mods");
 
     // a dxgi.dll of something else, such as ReShade or another mod loader
-    public static List<string> Others(string w) => GameFiles.Take(2).Select(f => Path.Combine(w, f)).Where(f => File.Exists(f) && !Game.IsLoader(f)).ToList();
+    public static List<string> Others(string w) => GameFiles.Names.Take(2).Select(f => Path.Combine(w, f)).Where(f => File.Exists(f) && !Game.IsLoader(f)).ToList();
 
     static string CheckMods(string w, string d) {
         if (string.IsNullOrWhiteSpace(d) || !Path.IsPathFullyQualified(d))
@@ -33,7 +32,7 @@ public static class Setup {
         d = Path.GetFullPath(d).TrimEnd('\\');
         if (Path.GetPathRoot(d).TrimEnd('\\').Equals(d, StringComparison.OrdinalIgnoreCase))
             throw new UserError("Pick a folder for your mods, not a whole drive.");
-        if ((d + "\\").StartsWith(Path.GetFullPath(w).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+        if (Folders.Within(d, w))
             throw new UserError("Pick a mods folder outside the game's folder, so a game update can't touch it.");
         if (!HasMods(d) && Directory.Exists(d) && Directory.EnumerateFileSystemEntries(d).Any())
             throw new UserError("That folder has other things in it. Pick an empty one, or make a new one.");
@@ -49,7 +48,7 @@ public static class Setup {
             throw new UserError("The Loader folder with dxgi.dll isn't next to Windseal.exe. Unzip the whole download again, then press Set up.\n\n"
                 + "If it's gone after unzipping, your antivirus may have taken it. README.txt says what to do.");
         mods = CheckMods(w, mods);
-        var before = GameFiles.Select(f => Path.Combine(w, f)).ToDictionary(p => p, p => File.Exists(p) ? File.ReadAllBytes(p) : null);
+        var before = new GameFiles(w);
         bool there = Directory.Exists(mods), made = !HasMods(mods);
         var kept = new List<string>();
         try {
@@ -62,10 +61,7 @@ public static class Setup {
                 throw new UserError("Windows doesn't let Windseal write in the game folder. Close Windseal, right-click Windseal.exe, pick Run as administrator, then press Set up again.", e);
             }
         } catch {
-            bool back = true;
-            foreach (var (p, was) in before)
-                back &= SafeFile.Quietly("put back " + p, () => Backups.PutBack(p, was));
-            if (back)
+            if (before.PutBack())
                 foreach (var k in kept)
                     SafeFile.Quietly("remove " + k, () => File.Delete(k));
             if (made) {   // it was empty or not there, so all that's in it now is from here
@@ -86,7 +82,7 @@ public static class Setup {
     // with mods already somewhere else, the new folder starts as a copy of that one
     static void MakeMods(Settings s, string d) {
         if (HasMods(s.ModsDir)) {
-            if ((d + "\\").StartsWith(s.ModsDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+            if (Folders.Within(d, s.ModsDir))
                 throw new UserError("Pick a folder outside the current mods folder.");
             Folders.Fill(s.ModsDir, d);
             return;

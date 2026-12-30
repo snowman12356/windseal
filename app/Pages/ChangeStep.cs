@@ -58,7 +58,7 @@ public sealed partial class ChangeStep : Part {
             LoadSets(null);
             return;
         }
-        if (!Path.GetFullPath(dir).StartsWith(Path.GetFullPath(s.Textures).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+        if (!Folders.Within(dir, s.Textures) || Folders.Within(s.Textures, dir))
             throw new UserError("These pictures aren't in your pictures folder, so they're left alone.");
         if (!Ask("Remove the pictures \"" + Path.GetFileName(dir) + "\"?\n\nThey go to the Recycle Bin."))
             return;
@@ -195,9 +195,8 @@ public sealed partial class ChangeStep : Part {
         bool many = meshes.Count > 1;
         try {
             var p = Path.ChangeExtension(j, ".png");
-            using var doc = JsonDocument.Parse(File.ReadAllText(j));
-            var e = doc.RootElement;
-            int t = e.TryGetProperty("slot", out var q) ? q.GetInt32() : -1;
+            var note = PictureNote.Of(p);
+            int t = note.FromGame ? note.Slot : -1;
             fromMod = t < 0;
             bool ed = File.GetLastWriteTime(p) > File.GetLastWriteTime(j).AddSeconds(3);
             var card = new Panel { Size = new(204, 272), BackColor = Ui.Card, Margin = new(0, 0, 12, 12) };
@@ -210,10 +209,10 @@ public sealed partial class ChangeStep : Part {
                 } else
                     Shell.Open(p);
             });
-            var mh = e.TryGetProperty("mesh", out var ms) && ms.GetString() is { Length: 8 } x8 ? x8 : "";
+            var mh = note.Mesh;
             var kind = t == 0 ? "Colour" : t == 11 ? "Makeup colour" : TextureFile.Hint(t) is { Length: > 0 } h ? char.ToUpper(h[2]) + h[3..^1] : "Other (t" + t + ")";
             var part = far.Contains(mh) ? ", from afar" : !many || mh == "" ? "" : s.Names.TryGetValue(mh, out var pn) ? ", " + pn : ", part " + (meshes.IndexOf(mh) + 1);
-            bool usual = t < 0 || (t is 0 or 11 && e.GetProperty("w").GetInt32() > 16 && !far.Contains(mh));
+            bool usual = t < 0 || (t is 0 or 11 && note.W > 16 && !far.Contains(mh));
             var cb = new CheckBox {
                 Text = t < 0 ? Path.GetFileNameWithoutExtension(p) : kind + part, Tag = p, Bounds = new(6, 198, 194, 34), ForeColor = Ui.Fg,
                 Checked = ed
@@ -221,7 +220,7 @@ public sealed partial class ChangeStep : Part {
             tip.SetToolTip(cb, cb.Text + (t < 0 ? "" : "   (t" + t + " " + mh + ")"));
             card.Tag = new PictureCard {
                 Png = p, Usual = usual, Seen = File.GetLastWriteTime(p), Box = cb,
-                Info = new Label { Text = e.GetProperty("w").GetInt32() + " × " + e.GetProperty("h").GetInt32(), Bounds = new(10, 234, 190, 28) }, View = pb,
+                Info = new Label { Text = note.W + " × " + note.H, Bounds = new(10, 234, 190, 28) }, View = pb,
                 Made = File.GetLastWriteTime(j)
             };
             var lb = ((PictureCard)card.Tag).Info;

@@ -108,8 +108,8 @@ The three steps at the top are clickable: `MakePage.Step`.
 | `No` | button | `Finder.Answer(false)` | find, live, huntspam |
 | `Cancel` | button | `StopHunt` > `Hunter.Stop`; in questions it closes them | live, huntspam |
 | `Grab mesh` | button | `OneMesh` > MeshWindow: what's on screen, the nearest first (`People.Around`), with the clicked one in 3D | overlay |
-| a piece, right-clicked | click, my character | `PartView.Leave`: red, `Grab all` leaves it out | farnpc |
-| a line, right-clicked | click, in Grab mesh | `MeshWindow.Leave`: red, can't be picked | overlay |
+| a piece, right-clicked | click, my character | `PartView.LeaveOut`: red, `Grab all` leaves it out | farnpc |
+| a line, right-clicked | click, in Grab mesh | `MeshWindow.LeaveOut`: red, can't be picked | overlay |
 | `Refresh` | button, in Grab mesh | `MeshWindow.Again` | overlay |
 | `All meshes` | button, also in Grab mesh | opens the full list: `Fill`; shown as Back while it is open | live, huntspam, overlay |
 | `More options` | tick box | `Buttons` | live |
@@ -134,10 +134,10 @@ moved into it (`MakePage.Lend`, `TakeBack`), so its buttons are the ones above.
 | Control | Kind | What it runs | Suites |
 |---|---|---|---|
 | `Make a mod`, `My mods` | button, overlay | `Turn` | overlay |
-| `Refresh mods` | button, overlay | `Refresh` > `MainForm.Reload` | overlay |
+| `Refresh mods` | button, overlay | `RefreshMods` > `MainForm.Reload` | overlay |
 | a mod's switch | click, overlay | `ModsPage.Switch` | overlay |
 | a mod's name | click, overlay | `PointOut`: what it changes turns pink | overlay |
-| `Open Windseal` | link, overlay | `Leave`: closes it and opens the big window | overlay |
+| `Open Windseal` | link, overlay | `ToBig`: closes it and opens the big window | overlay |
 | ✕ | click, overlay | `Shut` | overlay |
 | its name | drag, overlay | `Drag` | by hand |
 | What you pick in the game | drop-down, Preferences | `Settings.Blinking` > `Hunter.Plain` | overlay |

@@ -57,7 +57,7 @@ public static class Presets {
             foreach (var key in file.Sections.Where(x => x.Is("Key")).Select(x => new KeySection(x)).Where(x => x.Type == "cycle"))
                 foreach (var (name, values) in key.Vars)
                     if (saved.TryGetValue(name, out var def) && values.Length > 1)
-                        list.Add(new Choice(Title(key.Name, m.Name, name), Nice(key.Press.FirstOrDefault()?.Value ?? ""), prefix + name.ToLowerInvariant(), def, values));
+                        list.Add(new Choice(Title(key.Name, m.Name, name), Mods.Nice(key.Press.FirstOrDefault()?.Value ?? ""), prefix + name.ToLowerInvariant(), def, values));
         }
         return list;
     }
@@ -70,10 +70,6 @@ public static class Presets {
             t = name;
         return Regex.Replace(t.Replace('_', ' '), "(?<=[a-z])(?=[A-Z])", " ");
     }
-
-    static string Nice(string key) =>
-        Regex.Replace(Regex.Replace(key, @"\bno_\w+\s*", ""), @"\s+", " ").Trim().Replace("VK_OEM_5", "\\").Replace("alt ", "Alt+").Replace("ctrl ", "Ctrl+")
-            .Replace("shift ", "Shift+");
 
     static bool Same(string a, string b) =>
         a == b || double.TryParse(a, CultureInfo.InvariantCulture, out var x) && double.TryParse(b, CultureInfo.InvariantCulture, out var y) && x == y;

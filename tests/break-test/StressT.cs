@@ -898,13 +898,13 @@ public static partial class Drive {
             await Open();
             var all = Get<AntdUI.Button>(w, "all");
             w.View.Toggle(0);
-            w.View.Leave(0);
+            w.View.LeaveOut(0);
             T("right-clicked: left out, no longer picked, and the button says so", w.Picked.Count == 0 && w.View.LeftOut.Count == 1 && all.Text == "Grab all but 1" && Lit() == "", all.Text + " " + Lit());
             Pic(w, "left out");
-            w.View.Leave(0);
+            w.View.LeaveOut(0);
             T("right-clicked again: it's back", w.View.LeftOut.Count == 0 && all.Text == "Grab all");
-            w.View.Leave(0);
-            w.View.Leave(w.View.Pieces - 1);
+            w.View.LeaveOut(0);
+            w.View.LeaveOut(w.View.Pieces - 1);
             T("all left out: nothing to grab", !all.Enabled);
             w.View.Toggle(w.View.Pieces - 1);
             T("a normal click picks it after all", w.View.LeftOut.Count == 1 && w.Picked.Count == 1);

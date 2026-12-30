@@ -45,7 +45,7 @@ public static class ModKeys {
         var x = i < l.Length ? Regex.Match(l[i], @"^(\s*key\s*=\s*)(.*?)(\s*)$", RegexOptions.IgnoreCase) : Match.Empty;
         if (!x.Success || x.Groups[2].Value != k.Raw)
             throw new UserError("The mod's .ini has changed since this list was made. Click the mod again, then try once more.");
-        File.Copy(k.File, IniText.NewCopy(m, k.File), true);
+        IniText.Copy(m, k.File);
         l[i] = x.Groups[1].Value + raw + x.Groups[3].Value;
         IniText.Write(k.File, string.Join("\n", l));
     }

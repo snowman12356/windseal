@@ -3,7 +3,7 @@ namespace WwmTool;
 
 public static partial class Drive {
     static string Seven(string args, string cwd) {
-        var p = new System.Diagnostics.ProcessStartInfo(@"C:\Program Files\7-Zip\7z.exe", args) {
+        var p = new System.Diagnostics.ProcessStartInfo((string)typeof(Mods).GetMethod("SevenZip", All).Invoke(null, null) ?? throw new Exception("this test needs 7-Zip"), args) {
             CreateNoWindow = true, UseShellExecute = false,
             WorkingDirectory = cwd,
             RedirectStandardOutput = true

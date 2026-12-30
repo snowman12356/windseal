@@ -55,7 +55,7 @@ public sealed class MakePage : Page {
 
     public void Step(int n) {
         if (n != 1)
-            main.Over.Leave();   // the rest needs the big window
+            main.Over.ToBig();   // the rest needs the big window
         stepNow = n;
         for (int i = 0; i < 3; i++) {
             if (i > 0 || lent == null)

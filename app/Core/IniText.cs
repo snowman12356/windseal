@@ -105,13 +105,16 @@ public static class IniText {
         return Path.Combine(d, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".ini");
     }
 
+    // the file as it is now, into Ini history
+    public static void Copy(Mod m, string file) => File.Copy(file, NewCopy(m, file), true);
+
     // before the tool changes a mod's .ini by itself: a copy goes to Ini history, unless the newest one there already is this file.
     // The load order lines don't count, since Windseal takes those out again
     public static void Keep(Mod m, string file) {
         var d = History(m, file);
         var last = Directory.Exists(d) ? Directory.GetFiles(d, "*.ini").Max(StringComparer.Ordinal) : null;
         if (last == null || Order.Strip(Read(last)) != Order.Strip(Read(file)))
-            File.Copy(file, NewCopy(m, file), true);
+            Copy(m, file);
     }
 
     // a file named in an .ini, or null when it's a whole path. A mod only has files next to its .ini, and just looking whether

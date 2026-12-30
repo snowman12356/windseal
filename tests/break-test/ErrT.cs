@@ -53,6 +53,14 @@ public static partial class Drive {
         Log.Told(new NullReferenceException("inside"));
         T("a fault is", Logged().Contains("! Told to the person: System.NullReferenceException: inside"));
 
+        // the same words for a key everywhere
+        foreach (var (raw, want) in new[] { ("no_modifiers VK_F6", "F6"), ("ctrl no_alt VK_UP", "Ctrl+Up"), ("ALT 1", "Alt+1"), ("vk_f6", "F6"), ("VK_OEM_5", "\\"), ("", "") })
+            T("a key is called what's on it: " + raw, Mods.Nice(raw) == want, Mods.Nice(raw));
+        Mod(b, "Choices", "[Constants]\nglobal persist $size = 1\n[KeySize]\nkey = no_modifiers VK_F6\ntype = cycle\n$size = 0, 1, 2\n");
+        T("also in Presets", Presets.Read(b.S, Find(b, "Choices")).Single().Key == "F6");
+        foreach (var (d, of, want) in new[] { (@"Q:\a\b", @"Q:\a", true), (@"Q:\a", @"Q:\A\", true), (@"Q:\ab", @"Q:\a", false), (@"Q:\a", @"Q:\a\b", false), (@"Q:\a\x\..\..\c", @"Q:\a", false), (@"Q:\a", "", false), ("", @"Q:\a", false) })
+            T("a folder in a folder: " + d + " in " + of, Folders.Within(d, of) == want);
+
         // a .glb whose inside makes no sense: the person hears what to do, the log says where it broke
         var glb = Path.Combine(b.Dir, "odd.glb");
         var json = System.Text.Encoding.ASCII.GetBytes("{\"nodes\":[{\"mesh\":7,\"name\":\"0a1b2c3d_part0\"}],\"meshes\":[],\"scenes\":[{\"nodes\":[0]}]}   ");
