@@ -21,7 +21,7 @@ public static partial class Drive {
             game.Show();
             front = own;
             T("closed at first", !o.Open && !o.Visible);
-            T("the keys are Insert and Caps Lock", s.Key(s.OverlayKey) == Keys.Insert && s.Key(s.MouseKey) == Keys.Capital);
+            T("the keys are Insert and Caps Lock", KeyNames.Code(s.OverlayKey) == Keys.Insert && KeyNames.Code(s.MouseKey) == Keys.Capital);
             var find = Get<FindStep>(f, "Find");
             var grab = Get<AntdUI.Button>(f, "grab");
 
@@ -100,7 +100,6 @@ public static partial class Drive {
             T("the mods are in it", mg.Visible && !hg.Visible && mg.Rows.Count == Mods.List(s).Count && mg.Rows.Count > 1, mg.Rows.Count + "");
             AntdUI.Checkbox full_() => Get<AntdUI.Checkbox>(f, "full");
             uint[] Lit() => hunter.Rows().Where(r => (r.Flag & 1) != 0).Select(r => r.Ib).Order().ToArray();
-            string Foot() => Tree(o).OfType<Label>().Last(x => x.Parent != null && x.Text.Length > 0 && x.ForeColor == Ui.Fg && x.Dock == DockStyle.Top && x.Font.Size == 9.5f).Text;
             ModMaker.MakeMod(s, "Two things", "", 0x10000002, new[] { Set(b, "10000002") + "\\10000002_t00.png" });
             var click = typeof(DataGridView).GetMethod("OnCellClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             void Click(string mod, int col) => click.Invoke(mg, new object[] { new DataGridViewCellEventArgs(col, mg.Rows.Cast<DataGridViewRow>().First(r => ((Mod)r.Tag).Name == mod).Index) });

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 namespace WwmTool;
 
@@ -25,13 +24,6 @@ public static class Log {
             if (said.Count > 500 || !said.Add(what + e.GetType() + e.Message))
                 return;
         Error(what, e);
-    }
-
-    public static void ProblemOnce(string text) {
-        lock (one)
-            if (said.Count > 500 || !said.Add(text))
-                return;
-        Problem(text);
     }
 
     public static void Problem(string text) => Write("! " + text);

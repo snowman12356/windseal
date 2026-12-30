@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json;
 namespace WwmTool;
 
-// The way out: a .glb for Blender
 public partial class GameMesh {
     // ---------- out: one .glb with every mesh, its skeleton as named bones, and its colour picture
     public static void ToGlb(string file, List<(GameMesh m, string name, string png)> all) {

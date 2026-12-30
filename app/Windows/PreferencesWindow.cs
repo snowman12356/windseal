@@ -12,20 +12,24 @@ public class PreferencesWindow : FramedWindow {
 
     public PreferencesWindow(Settings s) : base("Preferences", "Preferences", 640, seal: false) {
         int y = U(168) - Up;
-        ComboBox Row(string name, int now, params string[] choices) {
-            const int words = 220;
+        const int words = 220;
+        Label Words(string name, int high) {
             var l = new Label {
                 Text = name, ForeColor = Ui.Fg, BackColor = Color.Transparent, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft,
-                Font = new Font("Segoe UI", 10.5f), Bounds = new(left, y, U(words), U(32))
+                Font = new Font("Segoe UI", 10.5f), Bounds = new(left, y, U(words), U(high))
             };
             l.MouseDown += Grab;
+            Controls.Add(l);
+            return l;
+        }
+        ComboBox Row(string name, int now, params string[] choices) {
+            var l = Words(name, 32);
             var c = new AskWindow.InkCombo {
                 DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, AccessibleName = name, Font = new Font("Segoe UI", 10.5f),
                 ItemHeight = U(24), Bounds = new(left + U(words), y, inner - U(words), U(32))
             };
             c.Items.AddRange(choices);
             c.SelectedIndex = Math.Max(0, now);
-            Controls.Add(l);
             Controls.Add(c);
             l.Height = c.Height;   // a drop-down picks its own height
             y += U(46);
@@ -40,15 +44,9 @@ public class PreferencesWindow : FramedWindow {
         Pictures = Row("Background pictures", (int)s.Pictures, "On every page", "Only on Play", "Off");
         Picks = Row("What you pick in the game", s.Blinking ? 1 : 0, "Yellow, or pink if modded", "Blinks");
         KeyField Press(string name, string raw) {
-            const int words = 220;
-            var l = new Label {
-                Text = name, ForeColor = Ui.Fg, BackColor = Color.Transparent, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft,
-                Font = new Font("Segoe UI", 10.5f), Bounds = new(left, y, U(words), U(34))
-            };
-            l.MouseDown += Grab;
+            Words(name, 34);
             var k = new KeyField(name, raw) { Bounds = new(left + U(words), y, inner - U(words), U(34)) };
             k.Said += t => Advise(t == "" ? null : t);
-            Controls.Add(l);
             Controls.Add(k);
             y += U(46);
             return k;

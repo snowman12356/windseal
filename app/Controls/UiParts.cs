@@ -1,7 +1,6 @@
 using CheckBox = AntdUI.Checkbox;
 namespace WwmTool;
 
-// More ready-made pieces
 static partial class Ui {
     public static Panel Stack(params Control[] top) {
         var p = new Panel();

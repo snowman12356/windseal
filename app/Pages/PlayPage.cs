@@ -5,7 +5,6 @@ namespace WwmTool;
 public sealed class PlayPage : Page {
     public PlayPage(MainForm m) : base(m) { }
 
-    // ---------- play
     readonly FlowLayoutPanel health = new() {
         FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true,
         Padding = new(0, 2, 0, 6)

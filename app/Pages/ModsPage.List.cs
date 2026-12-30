@@ -152,15 +152,7 @@ public sealed partial class ModsPage {
         empty = Card("Removed mods", "removed", "", () => TryAsync(Empty));
         reload.Visible = empty.Visible = false;
 
-        var title = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Dock = DockStyle.Top, Height = U(40), Margin = new(0) };
-        title.ColumnStyles.Add(new(SizeType.Percent, 100));
-        title.ColumnStyles.Add(new(SizeType.Absolute, U(230)));
-        title.RowStyles.Add(new(SizeType.Percent, 100));
-        modFind.PlaceholderText = "Search";
-        modFind.Width = U(220);
-        modFind.Margin = new(U(10), U(6), 0, 0);
-        title.Controls.Add(modPart, 0, 0);
-        title.Controls.Add(modFind, 1, 0);
+        var title = TitleBar(modPart, modFind);
 
         pane.More += at => mg.ContextMenuStrip.Show(at, 0, at.Height);
         CardRows();

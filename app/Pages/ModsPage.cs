@@ -19,7 +19,6 @@ public sealed partial class ModsPage : Page {
         return true;
     }
 
-    // ---------- my mods
     readonly OrderGrid mg = (OrderGrid)Ui.Grid(("", 7), ("Mod", 40), ("Group", 26), ("Keys in the game", 60), ("", 5), ("", 5), ("", 5), ("", 5), ("", 5));
 
     Dictionary<string, List<Clash>> clashes = new();

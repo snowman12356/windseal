@@ -48,7 +48,6 @@ public sealed class Previews : Part {
 
     public bool SameLook(uint a, uint b) => looks.GetValueOrDefault(a) is { } x && x == looks.GetValueOrDefault(b);
 
-    // small pictures: ask for the lines you can see first, a few at a time, and keep them for next time
     static string PrevIn(Settings s) => Path.Combine(s.Win64r, "wwm_dx12", "previews");
 
     // rest: the lines out of view, a few each time, so that same pictures are found there too

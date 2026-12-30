@@ -113,13 +113,11 @@ public sealed partial class FindStep {
     // lines keep their place: new things go to the end, and things out of view turn grey instead of vanishing
     public void Fill() {
         var cur = Cands().ToDictionary(m => m.Ib);
-        foreach (var (k, m) in cur)
-            if (!last.TryGetValue(k, out var o) || m.Indices >= o.Indices)
-                last[k] = m;
-            else {
+        foreach (var (k, m) in cur) {
+            if (last.TryGetValue(k, out var o) && m.Indices < o.Indices)
                 m.Indices = o.Indices;
-                last[k] = m;
-            }
+            last[k] = m;
+        }
         var have = order.ToHashSet();
         var add = cur.Values.Where(m => !have.Contains(m.Ib)).OrderByDescending(m => s.Names.ContainsKey(m.Id)).ThenByDescending(m => m.Known)
             .ThenByDescending(m => m.Indices).ThenBy(m => m.Ib).Select(m => m.Ib).ToList();

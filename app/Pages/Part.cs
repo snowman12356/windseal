@@ -13,7 +13,6 @@ public abstract class Part {
     protected FindStep Find => main.Find;
     protected ChangeStep Change => main.Change;
     protected FinishStep Finish => main.Finish;
-    protected ToolsPage Tools => main.Tools;
     protected LiveGame Live => main.Live;
     protected Previews Previews => main.Previews;
 
@@ -49,4 +48,19 @@ public abstract class Page : Part {
     public abstract void Open();            // each time the page is turned to
     public virtual void Look() { }          // every so often while it's open
     public virtual bool Key(Keys key) => false;
+
+    // the name of the page, with its search box on the right
+    protected TableLayoutPanel TitleBar(PartName name, TextBox find) {
+        int U(int n) => LogicalToDeviceUnits(n);
+        var title = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Dock = DockStyle.Top, Height = U(40), Margin = new(0) };
+        title.ColumnStyles.Add(new(SizeType.Percent, 100));
+        title.ColumnStyles.Add(new(SizeType.Absolute, U(230)));
+        title.RowStyles.Add(new(SizeType.Percent, 100));
+        find.PlaceholderText = "Search";
+        find.Width = U(220);
+        find.Margin = new(U(10), U(6), 0, 0);
+        title.Controls.Add(name, 0, 0);
+        title.Controls.Add(find, 1, 0);
+        return title;
+    }
 }

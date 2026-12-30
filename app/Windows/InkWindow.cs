@@ -26,10 +26,33 @@ public class InkWindow : Form {
     protected int U(int n) => LogicalToDeviceUnits(n);
 }
 
-// A window in our own gold frame instead of the Windows one, with a heading and, for Set up and Uninstall, the seal; sizes are scaled by hand
-public class FramedWindow : InkWindow {
+// What a window without the Windows frame has to do by itself
+static class Frameless {
     [DllImport("user32")] static extern bool ReleaseCapture();
     [DllImport("user32")] static extern nint SendMessage(nint h, int m, nint w, nint l);
+    public const int Cut = 12;
+
+    // there's no title bar, so any empty spot moves it
+    public static void Drag(Form f, MouseEventArgs e) {
+        if (e.Button != MouseButtons.Left)
+            return;
+        ReleaseCapture();
+        SendMessage(f.Handle, 0xA1, 2, 0);
+    }
+
+    public static void CutCorners(Form f) {
+        if (f.Width < 40 || f.Height < 40)
+            return;
+        using var path = PlayButton.Frame(new RectangleF(0, 0, f.Width, f.Height), f.LogicalToDeviceUnits(Cut));
+        var old = f.Region;
+        f.Region = new Region(path);
+        old?.Dispose();
+        f.Invalidate();
+    }
+}
+
+// A window in our own gold frame instead of the Windows one, with a heading and, for Set up and Uninstall, the seal; sizes are scaled by hand
+public class FramedWindow : InkWindow {
     protected readonly int wide, inner, left;
     protected readonly Label title;
     readonly int rule;
@@ -62,13 +85,17 @@ public class FramedWindow : InkWindow {
         return l;
     }
 
-    // there's no title bar, so any empty spot moves it
-    protected void Grab(object o, MouseEventArgs e) {
-        if (e.Button != MouseButtons.Left)
-            return;
-        ReleaseCapture();
-        SendMessage(Handle, 0xA1, 2, 0);
+    protected void AddButtons(AntdUI.Button no, AntdUI.Button go) {
+        foreach (var b in new[] { no, go }) {
+            b.AutoSizeMode = AntdUI.TAutoSize.None;
+            b.Margin = new(0);
+            Controls.Add(b);
+        }
+        no.Size = new(U(130), U(44));
+        go.Size = new(U(190), U(44));
     }
+
+    protected void Grab(object o, MouseEventArgs e) => Frameless.Drag(this, e);
 
     protected override CreateParams CreateParams {
         get {
@@ -80,13 +107,7 @@ public class FramedWindow : InkWindow {
 
     protected override void OnSizeChanged(EventArgs e) {
         base.OnSizeChanged(e);
-        if (Width < 40 || Height < 40)
-            return;
-        using var path = PlayButton.Frame(new RectangleF(0, 0, Width, Height), U(12));
-        var old = Region;
-        Region = new Region(path);
-        old?.Dispose();
-        Invalidate();
+        Frameless.CutCorners(this);
     }
 
     protected override void OnPaintBackground(PaintEventArgs e) {

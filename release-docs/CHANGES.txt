@@ -1,5 +1,8 @@
 CHANGES
 
+1.14.3
+  - Tidied up inside. Nothing works or looks different.
+
 1.14.2
   - The whole mesh gets its colour, also parts that glow or are see-through, and
     its shadow no longer flickers. Mod loader 0.16.

@@ -113,10 +113,7 @@ public sealed class OverlayWindow : InkWindow {
 
     // ---- your mods
 
-    static string Name(Mod m) => m.Group + "\\" + m.Name;   // the folder has another name when a mod is off
-
     void Turn(bool mods) {
-        bool was = list.Visible;
         list.Visible = mods;
         find.Visible = !mods;
         tabMods.DefaultBorderColor = mods ? Ui.Hot : Ui.Line;
@@ -155,7 +152,7 @@ public sealed class OverlayWindow : InkWindow {
         }
         mg.ClearSelection();
         foreach (DataGridViewRow r in mg.Rows)
-            r.Selected = Name((Mod)r.Tag) == picked;
+            r.Selected = Order.Key((Mod)r.Tag) == picked;
         if (top > 0 && top < mg.Rows.Count)
             mg.FirstDisplayedScrollingRowIndex = top;
     }
@@ -190,7 +187,7 @@ public sealed class OverlayWindow : InkWindow {
 
     // everything the mod changes turns pink in the game; clicked again, it stops
     void PointOut(Mod m) {
-        bool stop = picked == Name(m);
+        bool stop = picked == Order.Key(m);   // not by its folder: that has another name when a mod is off
         picked = "";
         Lit = new();
         main.Find.PointOut(new());
@@ -201,7 +198,7 @@ public sealed class OverlayWindow : InkWindow {
         else if (!main.Live.Active)
             Say("The game isn't connected yet. Load your character first.");
         else {
-            picked = Name(m);
+            picked = Order.Key(m);
             Lit = m.Meshes.ToHashSet();
             main.Find.PointOut(m.Meshes);
             Say(!main.hunter.OnScreen(Lit) ? "Nothing \"" + m.Name + "\" changes is on screen now." : "What \"" + m.Name + "\" changes is " + (main.hunter.InColour ? "pink now." : "blinking."));

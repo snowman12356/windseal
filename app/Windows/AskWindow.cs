@@ -1,18 +1,14 @@
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
 namespace WwmTool;
 
 // Every small question: a centred title, the boxes to fill in and the buttons, in the Play button's cut-corner gold frame
 public class AskWindow : Form {
-    [DllImport("user32")] static extern bool ReleaseCapture();
-    [DllImport("user32")] static extern nint SendMessage(nint h, int m, nint w, nint l);
     // given instead of a list to choose from: a command with a button to pick a program, and a box for DLLs, one per line
     public static readonly string[] Program = { "Programs|*.exe;*.bat;*.cmd" }, Dlls = { "DLLs|*.dll" };
     readonly List<Control> boxes = new();
     readonly int wide;
     public string[] Answers => boxes.Select(b => b.Text.Trim()).ToArray();
     int U(float x) => LogicalToDeviceUnits((int)x);
-    static float Cut => 12;
 
     // warn: a risk to accept, one paragraph each, in red; Enter doesn't accept it
     readonly bool risk;
@@ -128,13 +124,7 @@ public class AskWindow : Form {
         return b;
     }
 
-    // there's no title bar, so any empty spot moves it
-    void Grab(object o, MouseEventArgs e) {
-        if (e.Button != MouseButtons.Left)
-            return;
-        ReleaseCapture();
-        SendMessage(Handle, 0xA1, 2, 0);
-    }
+    void Grab(object o, MouseEventArgs e) => Frameless.Drag(this, e);
 
     protected override CreateParams CreateParams {
         get {
@@ -146,13 +136,7 @@ public class AskWindow : Form {
 
     protected override void OnSizeChanged(EventArgs e) {
         base.OnSizeChanged(e);
-        if (Width < 40 || Height < 40)
-            return;
-        using var path = PlayButton.Frame(new RectangleF(0, 0, Width, Height), U(Cut));
-        var old = Region;
-        Region = new Region(path);
-        old?.Dispose();
-        Invalidate();
+        Frameless.CutCorners(this);
     }
 
     protected override void OnPaintBackground(PaintEventArgs e) {
@@ -168,7 +152,7 @@ public class AskWindow : Form {
         using (var ink = new LinearGradientBrush(new Rectangle(0, 0, all.Width, all.Height + 1), Color.FromArgb(34, 35, 38), Ui.Bg, 90f))
             g.FillRectangle(ink, all);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        int cut = (int)(Cut * k);
+        int cut = (int)(Frameless.Cut * k);
         var r = new RectangleF(1.2f * k, 1.2f * k, all.Width - 2.4f * k, all.Height - 2.4f * k);
         using (var path = PlayButton.Frame(r, cut))
         using (var edge = new Pen(frame, 1.8f * k))

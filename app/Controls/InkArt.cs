@@ -11,18 +11,14 @@ public static class InkArt {
         using var pen = new Pen(Ui.Hot, 2.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
         using var thin = new Pen(Ui.Hot, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
         using var ink = new SolidBrush(Ui.Hot);
-        void Line(Pen p, params float[] v) {
+        static PointF[] Points(float[] v) {
             var at = new PointF[v.Length / 2];
             for (int i = 0; i < at.Length; i++)
                 at[i] = new(v[2 * i], v[2 * i + 1]);
-            g.DrawLines(p, at);
+            return at;
         }
-        void Curve(Pen p, params float[] v) {
-            var at = new PointF[v.Length / 2];
-            for (int i = 0; i < at.Length; i++)
-                at[i] = new(v[2 * i], v[2 * i + 1]);
-            g.DrawCurve(p, at);
-        }
+        void Line(Pen p, params float[] v) => g.DrawLines(p, Points(v));
+        void Curve(Pen p, params float[] v) => g.DrawCurve(p, Points(v));
         void Brush(float dx, float dy, float s = 1) {   // a writing brush, its tip at dx, dy
             PointF P(float a, float b) => new(dx + a * s, dy + b * s);
             using (var handle = new Pen(Ui.Hot, 3.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round })

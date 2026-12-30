@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 namespace WwmTool;
 
-// What's wrong with a mod
 public static partial class Mods {
     static readonly Regex Reserved = new(@"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)", RegexOptions.IgnoreCase),
         Res = new(@"\b(Resource\w*)", RegexOptions.IgnoreCase);

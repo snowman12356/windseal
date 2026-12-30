@@ -23,7 +23,6 @@ public class Settings {
     public bool Warned { get; set; }
     public List<int> Columns { get; set; } = new();   // My mods: the columns from left to right, once the person has moved one
 
-    // Preferences
     public enum Backgrounds { Everywhere, OnlyPlay, Off }
     public string DateForm { get; set; } = "";   // one of When.Dates
     public bool TwelveHours { get; set; }
@@ -33,7 +32,6 @@ public class Settings {
     // the overlay: one key opens it, the other is held to use the mouse on it. "" for none
     public string OverlayKey { get; set; } = "VK_INSERT";
     public string MouseKey { get; set; } = "VK_CAPITAL";
-    public Keys Key(string raw) => KeyNames.Code(raw);
     public bool Minimise { get; set; }   // once the game that Windseal started is running
 
     string Or(string v, string d) => v == "" ? Path.Combine(Home, d) : v;

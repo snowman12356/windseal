@@ -7,7 +7,6 @@ namespace WwmTool;
 // Small pictures of things: the thing itself with its colours on, not just its flat texture
 public static class Thumbs {
     public static Color Back = Color.Black;   // the window sets its own
-    // ---------- small pictures: the thing itself with its colours on, not just its flat texture
     const int Px = 192;
 
     public static Bitmap Flat(string png) {

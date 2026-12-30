@@ -78,17 +78,7 @@ public sealed class LibraryPage : Page {
         libSort.SelectedIndexChanged += (_, _) => ShowAssets();
         libSort.Size = LogicalToDeviceUnits(new Size(178, 36));
         libNow.CheckedChanged += (_, _) => { libShown = null; ShowAssets(); };
-        // the same title and search as My mods; only the next thing to press is red
-        int U(int n) => LogicalToDeviceUnits(n);
-        var title = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Dock = DockStyle.Top, Height = U(40), Margin = new(0) };
-        title.ColumnStyles.Add(new(SizeType.Percent, 100));
-        title.ColumnStyles.Add(new(SizeType.Absolute, U(230)));
-        title.RowStyles.Add(new(SizeType.Percent, 100));
-        libFind.PlaceholderText = "Search";
-        libFind.Width = U(220);
-        libFind.Margin = new(U(10), U(6), 0, 0);
-        title.Controls.Add(new PartName("Your library"), 0, 0);
-        title.Controls.Add(libFind, 1, 0);
+        var title = TitleBar(new PartName("Your library"), libFind);
         return Ui.Stack(title, Ui.Bar(collect, Ui.SortLabel(), libSort, libNow), libInfo, Ui.Bar(use, swap, inBlender, showIt, libName, libDelete), wall);
     }
 

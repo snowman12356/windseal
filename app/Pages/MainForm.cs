@@ -344,7 +344,7 @@ public sealed class MainForm : Form {
                 watching = false;
                 return;
             }
-            hunter.Watch(s.Key(s.OverlayKey), s.Key(s.MouseKey));
+            hunter.Watch(KeyNames.Code(s.OverlayKey), KeyNames.Code(s.MouseKey));
             for (int i = 0; i < 2; i++) {
                 int n = hunter.Presses(i);
                 bool fresh = watching && n != presses[i];

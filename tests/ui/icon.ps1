@@ -1,7 +1,7 @@
 param($ico, $preview)
 Add-Type -AssemblyName System.Drawing
-# the program's icon: the carved seal from app\Seal.cs, drawn fresh at every size. icon.ps1 <app.ico> <preview.png>
-$code = Get-Content "$PSScriptRoot\..\..\app\Seal.cs" -Raw
+# the program's icon: the carved seal from app\Controls\Seal.cs, drawn fresh at every size. icon.ps1 <app.ico> <preview.png>
+$code = Get-Content "$PSScriptRoot\..\..\app\Controls\Seal.cs" -Raw
 function Read-Shape($name) { foreach ($p in [regex]::Match($code, "string $name = `"([^`"]+)`"").Groups[1].Value.Split('|')) { $v = [float[]]$p.Split(' '); , [System.Drawing.PointF[]]@(for ($i = 0; $i -lt $v.Count; $i += 2) { [System.Drawing.PointF]::new($v[$i], $v[$i + 1]) }) } }
 $edge = @(Read-Shape Edge); $line = @(Read-Shape Line); $wind = @(Read-Shape Wind)
 function New-Seal([int]$n) {

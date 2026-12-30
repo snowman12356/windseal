@@ -45,13 +45,7 @@ public class UninstallWindow : FramedWindow {
             c((_, _) => Invalidate());
         var go = Ui.InkBtn("Uninstall", (_, _) => DialogResult = DialogResult.OK, true);
         var no = Ui.Btn("Cancel", (_, _) => DialogResult = DialogResult.Cancel);
-        foreach (var b in new[] { no, go }) {
-            b.AutoSizeMode = AntdUI.TAutoSize.None;
-            b.Margin = new(0);
-            Controls.Add(b);
-        }
-        no.Size = new(U(130), U(44));
-        go.Size = new(U(190), U(44));
+        AddButtons(no, go);
         y += U(12);
         no.Location = new((wide - no.Width - go.Width - U(14)) / 2, y);
         go.Location = new(no.Right + U(14), y);

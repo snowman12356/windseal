@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 namespace WwmTool;
 
-// What you can do with one mod
 public sealed partial class ModsPage {
     Task Flip() => Switch(Sel());
 

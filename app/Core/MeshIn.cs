@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 namespace WwmTool;
 
-// The way in: an edited .glb
 public partial class GameMesh {
     // ---------- in: a mesh from an edited .glb, written in the original's vertex format
     public class Edited {

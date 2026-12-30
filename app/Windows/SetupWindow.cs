@@ -13,7 +13,6 @@ public class SetupWindow : FramedWindow {
     int buttons;
     string game, mods;
     bool done;
-    public bool Finished => done;
 
     public SetupWindow(Settings s, Func<Action, Task> work) : base("Set up Windseal", "Set up Windseal", 730) {
         this.s = s;
@@ -44,13 +43,7 @@ public class SetupWindow : FramedWindow {
         Row("Mod loader", null);
         go = Ui.InkBtn("Set up", async (_, _) => await Go(), true);
         no = Ui.Btn("Not now", (_, _) => Close());
-        foreach (var b in new[] { no, go }) {
-            b.AutoSizeMode = AntdUI.TAutoSize.None;
-            b.Margin = new(0);
-            Controls.Add(b);
-        }
-        no.Size = new(U(130), U(44));
-        go.Size = new(U(190), U(44));
+        AddButtons(no, go);
         AcceptButton = go;
         FormClosing += (_, e) => e.Cancel = !go.Enabled && !done && busy;
         Show_();
