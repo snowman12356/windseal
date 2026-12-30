@@ -854,6 +854,16 @@ static bool savePicture(const Grab &g, const wchar_t *path, bool thumb = false) 
     return ok;
 }
 
+// a buffer to copy into and read, and a list to do the copying with
+static HRESULT readBack(u64 bytes, ComPtr<ID3D12Resource> &b, ComPtr<ID3D12CommandAllocator> &a, ComPtr<ID3D12GraphicsCommandList> &l) {
+    D3D12_HEAP_PROPERTIES hp = { D3D12_HEAP_TYPE_READBACK };
+    D3D12_RESOURCE_DESC rd = { D3D12_RESOURCE_DIMENSION_BUFFER, 0, bytes, 1, 1, 1, DXGI_FORMAT_UNKNOWN, { 1, 0 }, D3D12_TEXTURE_LAYOUT_ROW_MAJOR };
+    HRESULT h = g_dev->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, 0, IID_PPV_ARGS(&b));
+    if (SUCCEEDED(h))
+        h = g_dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&a));
+    return FAILED(h) ? h : g_dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, a.Get(), 0, IID_PPV_ARGS(&l));
+}
+
 static bool saveMesh(const MeshGrab &m, const wchar_t *path) {
     u64 total = m.ibBytes;
     for (auto &x : m.s)
@@ -861,13 +871,8 @@ static bool saveMesh(const MeshGrab &m, const wchar_t *path) {
     ComPtr<ID3D12Resource> b;
     ComPtr<ID3D12CommandAllocator> a;
     ComPtr<ID3D12GraphicsCommandList> l;
-    D3D12_HEAP_PROPERTIES hp = { D3D12_HEAP_TYPE_READBACK };
-    D3D12_RESOURCE_DESC rd = { D3D12_RESOURCE_DIMENSION_BUFFER, 0, total, 1, 1, 1, DXGI_FORMAT_UNKNOWN, { 1, 0 }, D3D12_TEXTURE_LAYOUT_ROW_MAJOR };
-    HRESULT why = S_OK;
-    auto no = [&](HRESULT x) { return FAILED(why = x); };
-    if (no(g_dev->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, 0, IID_PPV_ARGS(&b))) ||
-        no(g_dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&a))) ||
-        no(g_dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, a.Get(), 0, IID_PPV_ARGS(&l)))) {
+    HRESULT why = readBack(total, b, a, l);
+    if (FAILED(why)) {
         warn("a shape of %llu bytes can't be read from the graphics card (%s)", total, errorText(why).c_str());
         return false;
     }
@@ -928,13 +933,8 @@ static void readIds() {
     ComPtr<ID3D12Resource> b;
     ComPtr<ID3D12CommandAllocator> a;
     ComPtr<ID3D12GraphicsCommandList> c;
-    D3D12_HEAP_PROPERTIES hp = { D3D12_HEAP_TYPE_READBACK };
-    D3D12_RESOURCE_DESC rd = { D3D12_RESOURCE_DIMENSION_BUFFER, 0, total, 1, 1, 1, DXGI_FORMAT_UNKNOWN, { 1, 0 }, D3D12_TEXTURE_LAYOUT_ROW_MAJOR };
-    HRESULT why = S_OK;
-    auto no = [&](HRESULT x) { return FAILED(why = x); };
-    if (no(g_dev->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, 0, IID_PPV_ARGS(&b))) ||
-        no(g_dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&a))) ||
-        no(g_dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, a.Get(), 0, IID_PPV_ARGS(&c)))) {
+    HRESULT why = readBack(total, b, a, c);
+    if (FAILED(why)) {
         warn("%zu meshes stay without an ID: %llu bytes can't be read back (%s)", l.size(), total, errorText(why).c_str());
         return;
     }

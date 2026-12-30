@@ -3,17 +3,11 @@
 // cl /EHa /O2 /MT /std:c++17 /utf-8 start.cpp ..\src\common.cpp ..\src\mods.cpp ..\src\gpu.cpp ..\src\engine.cpp ..\minhook\src\*.c ..\minhook\src\hde\hde64.c d3d12.lib,
 // then: start <an empty folder>
 #include "../src/main.cpp"
-#include <stdio.h>
+#include "check.h"
 #pragma comment(lib, "d3d12")
 #pragma comment(lib, "dxguid")
 #pragma comment(lib, "user32")
 #pragma comment(lib, "ole32")
-static int bad;
-
-static void check(const char *what, bool ok) {
-    printf("%s %s\n", ok ? "ok   " : "BREAK", what);
-    bad += !ok;
-}
 
 int wmain(int c, wchar_t **v) {
     if (c < 2)
@@ -36,9 +30,7 @@ int wmain(int c, wchar_t **v) {
     ComPtr<ID3D12Device> d;
     check("a device is made", SUCCEEDED(D3D12CreateDevice(0, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&d))));
     DllMain(GetModuleHandleW(0), DLL_PROCESS_DETACH, (void *)1);
-    std::vector<BYTE> b;
-    readFile(g_gameDir + L"\\windseal_loader.log", b);
-    std::string t(b.begin(), b.end());
+    std::string t = text(g_gameDir + L"\\windseal_loader.log");
     auto has = [&](const char *s) { return t.find(s) != std::string::npos; };
     check("the first line is the one Windseal looks for", t.find("session: DirectX 12") == 15);
     check("version, build, day and Windows", has("Windseal loader " LOADER_VERSION ", build ") && has(", Windows 10.") && has("the mods folder is on a "));
@@ -50,7 +42,5 @@ int wmain(int c, wchar_t **v) {
     check("nobody's name or folder", !has("Jane") && !has("jane") && !has("her mods") && !has(":\\"));
     if (bad)
         printf("%s", t.c_str());
-    printf(bad ? "== %d BROKEN\n" : "== all fine\n", bad);
-    fflush(stdout);
-    ExitProcess(bad);
+    finish();
 }

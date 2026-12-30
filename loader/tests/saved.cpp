@@ -1,28 +1,10 @@
 // d3dx_user.ini is written by the loader and by Windseal: neither may lose what the other saved. No game needed
 // cl /EHsc /std:c++17 /utf-8 saved.cpp ..\src\mods.cpp ..\src\common.cpp user32.lib, then: saved <an empty folder>
 #include "../src/mods.h"
-#include <stdio.h>
+#include "check.h"
 void reloadMods() {}
-static int bad;
 
-static void check(const char *what, bool ok) {
-    printf("%s %s\n", ok ? "ok   " : "BREAK", what);
-    bad += !ok;
-}
-
-static void put(const std::wstring &file, const std::string &text) {
-    FILE *f;
-    if (!_wfopen_s(&f, file.c_str(), L"wb")) {
-        fwrite(text.data(), 1, text.size(), f);
-        fclose(f);
-    }
-}
-
-static std::string file() {
-    std::vector<BYTE> b;
-    readFile(g_modsDir + L"\\d3dx_user.ini", b);
-    return std::string(b.begin(), b.end());
-}
+static std::string file() { return text(g_modsDir + L"\\d3dx_user.ini"); }
 
 int wmain(int c, wchar_t **v) {
     if (c < 2)
@@ -54,9 +36,7 @@ int wmain(int c, wchar_t **v) {
     one->v = 8;
     saveUser(*m);
     CloseHandle(h);
-    std::vector<BYTE> log;
-    readFile(g_gameDir + L"\\windseal_loader.log", log);
-    check("a save that fails is in the log", std::string(log.begin(), log.end()).find("couldn't save the settings") != std::string::npos);
+    check("a save that fails is in the log", text(g_gameDir + L"\\windseal_loader.log").find("couldn't save the settings") != std::string::npos);
     saveUser(*m);
     check("and works the next time", file().find(A + "one = 8\r\n") != std::string::npos);
     return bad;

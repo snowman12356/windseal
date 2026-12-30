@@ -115,6 +115,20 @@ struct Key {
     int at = -1;
     u64 releaseAt = 0;
     std::vector<float> before;
+
+    void set() {
+        before.clear();
+        for (auto &v : vars) {
+            before.push_back(v.first->v);
+            if (!v.second.empty())
+                v.first->v = v.second[0];
+        }
+    }
+
+    void unset() {
+        for (size_t i = 0; i < vars.size() && i < before.size(); i++)
+            vars[i].first->v = before[i];
+    }
 };
 
 struct Mods {

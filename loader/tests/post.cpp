@@ -1,22 +1,8 @@
 // "post" lines, broken register numbers and faults: what loader 0.8 put right. No game needed
 // cl /EHa /std:c++17 /utf-8 post.cpp ..\src\mods.cpp ..\src\common.cpp user32.lib, then: post <an empty folder>
 #include "../src/mods.h"
-#include <stdio.h>
+#include "check.h"
 void reloadMods() {}
-static int bad;
-
-static void check(const char *what, bool ok) {
-    printf("%s %s\n", ok ? "ok   " : "BREAK", what);
-    bad += !ok;
-}
-
-static void put(const std::wstring &file, const std::string &text) {
-    FILE *f;
-    if (!_wfopen_s(&f, file.c_str(), L"wb")) {
-        fwrite(text.data(), 1, text.size(), f);
-        fclose(f);
-    }
-}
 
 static SRWLOCK g_lock = SRWLOCK_INIT;
 static int g_own;

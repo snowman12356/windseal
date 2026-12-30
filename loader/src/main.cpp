@@ -40,17 +40,10 @@ static std::vector<std::wstring> settings(const char *k) {   // every line with 
     std::vector<BYTE> b;
     if (!readFile(g_gameDir + L"\\wwm_dx12.ini", b))
         return r;
-    std::string t = textOf(b);
-    for (size_t at = 0; at < t.size();) {
-        size_t e = t.find('\n', at);
-        if (e == std::string::npos)
-            e = t.size();
-        std::string l = trim(t.substr(at, e - at));
-        at = e + 1;
-        size_t q = l.find('=');
-        if (q != std::string::npos && lower(trim(l.substr(0, q))) == k)
-            r.push_back(widen(trim(l.substr(q + 1))));
-    }
+    std::string t = textOf(b), l, n, v;
+    for (size_t at = 0; nextLine(t, at, l);)
+        if (splitLine(l, n, v) && n == k)
+            r.push_back(widen(v));
     return r;
 }
 

@@ -275,6 +275,24 @@ std::string trim(const std::string &s) {
     return a == std::string::npos ? "" : s.substr(a, b - a + 1);
 }
 
+bool nextLine(const std::string &t, size_t &at, std::string &line) {
+    if (at >= t.size())
+        return false;
+    size_t e = std::min(t.find('\n', at), t.size());
+    line = trim(t.substr(at, e - at));
+    at = e + 1;
+    return true;
+}
+
+bool splitLine(const std::string &line, std::string &name, std::string &value) {
+    size_t q = line.find('=');
+    if (q == std::string::npos)
+        return false;
+    name = lower(trim(line.substr(0, q)));
+    value = trim(line.substr(q + 1));
+    return true;
+}
+
 // UTF-8, UTF-16 with or without its mark (then every other byte is empty), or this PC's older text format
 std::string textOf(const std::vector<BYTE> &b) {
     size_t n = b.size(), skip = 0, zero[2] = {};

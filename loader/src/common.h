@@ -42,6 +42,8 @@ std::string narrow(const std::wstring &w);
 std::wstring widen(const std::string &s);
 std::string lower(std::string s);
 std::string trim(const std::string &s);
+bool nextLine(const std::string &t, size_t &at, std::string &line);   // without the spaces around it; false after the last one
+bool splitLine(const std::string &line, std::string &name, std::string &value);   // "name = value", the name in small letters; false without a =
 std::string textOf(const std::vector<BYTE> &b);   // a text file in any format, as UTF-8
 bool readFile(const std::wstring &path, std::vector<BYTE> &out);   // when false, GetLastError says why
 HMODULE systemDll(const wchar_t *name);   // Windows' own, never a file of that name in the game folder

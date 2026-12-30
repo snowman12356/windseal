@@ -2,50 +2,14 @@
 // No game needed, no wwm.exe and no dxgi.dll: the loader's source is built into this program.
 // dxc -T vs_6_0 -E V -Fo tint_vs.bin and -T ps_6_0 -E P -Fo tint_ps.bin on tint.hlsl, then build like health.cpp. Run: tint <an empty folder> <the folder of the two>
 #include "../src/engine.cpp"
-#include <d3dcompiler.h>
-#include <stdio.h>
-#pragma comment(lib, "d3d12")
-#pragma comment(lib, "dxgi")
-#pragma comment(lib, "d3dcompiler")
-#pragma comment(lib, "user32")
-#pragma comment(lib, "ole32")
-#pragma comment(lib, "dxguid")
-static int bad;
-
-static void check(const std::string &what, bool ok, const std::string &extra = "") {
-    printf("%s %s%s\n", ok ? "ok   " : "BREAK", what.c_str(), extra.empty() ? "" : ("  [" + extra + "]").c_str());
-    bad += !ok;
-}
-
-#define CK(x)                                                                                                                                                  \
-    if (FAILED(x)) {                                                                                                                                           \
-        printf("BREAK line %d\n", __LINE__);                                                                                                                   \
-        ExitProcess(9);                                                                                                                                        \
-    }
+#include "check_gpu.h"
 
 static const UINT W = 64, H = 64;
-static ComPtr<ID3D12Device> d;
-static ComPtr<ID3D12CommandQueue> q;
-static ComPtr<ID3D12CommandAllocator> a;
-static ComPtr<ID3D12GraphicsCommandList> l;
-static ComPtr<ID3D12Fence> f;
 static ComPtr<ID3D12DescriptorHeap> rh, dh;
 static const UINT T = 7, COLOUR = 4;   // the fifth is the one with the colour
 static ComPtr<ID3D12Resource> rt[T], ds, rb, ib, vb;
-static UINT64 fv;
 static const DXGI_FORMAT FMT[T] = { DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,
                                    DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R16G16_FLOAT };
-
-static void run() {
-    CK(l->Close());
-    ID3D12CommandList *x = l.Get();
-    q->ExecuteCommandLists(1, &x);
-    q->Signal(f.Get(), ++fv);
-    while (f->GetCompletedValue() < fv)
-        Sleep(0);
-    a->Reset();
-    l->Reset(a.Get(), 0);
-}
 
 static ComPtr<ID3D12Resource> buffer(const void *p, UINT n) {
     ComPtr<ID3D12Resource> r;
@@ -190,11 +154,7 @@ int wmain(int c, wchar_t **v) {
     CK(D3D12CreateDevice(0, D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&d)));
     installDevice(d.Get());
     g_dev = d.Get();   // the game's window does this, long before anything can be picked
-    D3D12_COMMAND_QUEUE_DESC qd = {};
-    CK(d->CreateCommandQueue(&qd, IID_PPV_ARGS(&q)));
-    CK(d->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&a)));
-    CK(d->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, a.Get(), 0, IID_PPV_ARGS(&l)));
-    CK(d->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&f)));
+    makeQueue();
     D3D12_DESCRIPTOR_HEAP_DESC hr = { D3D12_DESCRIPTOR_HEAP_TYPE_RTV, T }, hz = { D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 1 };
     CK(d->CreateDescriptorHeap(&hr, IID_PPV_ARGS(&rh)));
     CK(d->CreateDescriptorHeap(&hz, IID_PPV_ARGS(&dh)));

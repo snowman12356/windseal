@@ -3,75 +3,23 @@
 // cl /EHa /O2 /Z7 /MT /std:c++17 /utf-8 health.cpp ..\src\common.cpp ..\src\mods.cpp ..\src\gpu.cpp ..\minhook\src\*.c ..\minhook\src\hde\hde64.c d3dcompiler.lib d3d12.lib,
 // then: health <an empty folder> fine | fault | hang | lost | picked. For picked, set WWMTOOL_TEST_MEMORY to a name of its own
 #include "../src/engine.cpp"
-#include <d3dcompiler.h>
-#include <stdio.h>
-#pragma comment(lib, "d3d12")
-#pragma comment(lib, "dxgi")
-#pragma comment(lib, "d3dcompiler")
-#pragma comment(lib, "user32")
-#pragma comment(lib, "ole32")
-#pragma comment(lib, "dxguid")
-static int bad;
+#include "check_gpu.h"
 
-static void check(const char *what, bool ok) {
-    printf("%s %s\n", ok ? "ok   " : "BREAK", what);
-    bad += !ok;
-}
+static std::string logText(const wchar_t *n = L"\\windseal_loader.log") { return text(g_gameDir + n); }
 
-static void put(const std::wstring &file, const std::string &text) {
-    FILE *f;
-    if (!_wfopen_s(&f, file.c_str(), L"wb")) {
-        fwrite(text.data(), 1, text.size(), f);
-        fclose(f);
-    }
-}
-
-static std::string logText(const wchar_t *n = L"\\windseal_loader.log") {
-    std::vector<BYTE> b;
-    readFile(g_gameDir + n, b);
-    return std::string(b.begin(), b.end());
-}
-
-#define CK(x)                                                                                                                                                  \
-    if (FAILED(x)) {                                                                                                                                           \
-        printf("BREAK line %d\n", __LINE__);                                                                                                                   \
-        ExitProcess(9);                                                                                                                                        \
-    }
-
-static ComPtr<ID3D12Device> d;
-static ComPtr<ID3D12CommandQueue> q;
-static ComPtr<ID3D12CommandAllocator> a;
-static ComPtr<ID3D12GraphicsCommandList> l;
-static ComPtr<ID3D12Fence> f;
 static ComPtr<IDXGISwapChain3> sc;
 static ComPtr<ID3D12DescriptorHeap> rh;
 static ComPtr<ID3D12RootSignature> rs;
 static ComPtr<ID3D12PipelineState> ps;
 static ComPtr<ID3D12Resource> ib, up;
-static UINT64 fv;
 static const UINT BYTES = 600;
-
-static void flush() {
-    CK(l->Close());
-    ID3D12CommandList *x = l.Get();
-    q->ExecuteCommandLists(1, &x);
-    q->Signal(f.Get(), ++fv);
-    while (f->GetCompletedValue() < fv)
-        Sleep(0);
-    a->Reset();
-    l->Reset(a.Get(), 0);
-}
 
 static void make() {
     ComPtr<IDXGIFactory4> fa;
     CK(D3D12CreateDevice(0, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&d)));
     installDevice(d.Get());
     CK(CreateDXGIFactory2(0, IID_PPV_ARGS(&fa)));
-    D3D12_COMMAND_QUEUE_DESC qd = {};
-    CK(d->CreateCommandQueue(&qd, IID_PPV_ARGS(&q)));
-    CK(d->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&a)));
-    CK(d->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, a.Get(), 0, IID_PPV_ARGS(&l)));
-    CK(d->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&f)));
+    makeQueue();
     HWND w = CreateWindowW(L"STATIC", L"health", WS_OVERLAPPEDWINDOW, 0, 0, 320, 200, 0, 0, 0, 0);
     DXGI_SWAP_CHAIN_DESC1 s = { 320, 200, DXGI_FORMAT_R8G8B8A8_UNORM, FALSE, { 1, 0 }, DXGI_USAGE_RENDER_TARGET_OUTPUT, 2, DXGI_SCALING_STRETCH, DXGI_SWAP_EFFECT_FLIP_DISCARD };
     ComPtr<IDXGISwapChain1> c;
@@ -107,7 +55,7 @@ static void make() {
     for (UINT i = 0; i < BYTES / 2; i++)
         m[i] = i % 3;
     l->CopyBufferRegion(ib.Get(), 0, up.Get(), 0, BYTES);
-    flush();
+    run();
 }
 
 static ComPtr<ID3D12Resource> rb;
@@ -132,7 +80,7 @@ static HRESULT picture(UINT *seen = nullptr) {   // seen: a pixel of what was re
     l->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     l->DrawIndexedInstanced(BYTES / 2, 1, 0, 0, 0);
     barrier(l.Get(), bb.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
-    flush();
+    run();
     HRESULT h = sc->Present(0, 0);
     if (seen) {
         if (!rb) {
@@ -145,7 +93,7 @@ static HRESULT picture(UINT *seen = nullptr) {   // seen: a pixel of what was re
         barrier(l.Get(), bb.Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_SOURCE);
         l->CopyTextureRegion(&to, 0, 0, 0, &from, 0);
         barrier(l.Get(), bb.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_PRESENT);
-        flush();
+        run();
         BYTE *z;
         CK(rb->Map(0, 0, (void **)&z));
         *seen = *(UINT *)(z + 80 * 1280 + 200 * 4) & 0xFFFFFF;
@@ -293,7 +241,5 @@ int wmain(int c, wchar_t **v) {
         check("which part of a mod never showed", has("1 not drawn yet"));
         check("nothing went wrong", !has("made a mistake") && !g_off);
     }
-    printf(bad ? "== %d BROKEN\n" : "== all fine\n", bad);
-    fflush(stdout);
-    ExitProcess(bad);
+    finish();
 }

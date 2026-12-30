@@ -74,14 +74,10 @@ static std::unordered_map<UINT, UINT> readMeshIds() {
     std::vector<BYTE> b;
     if (!readFile(g_modsDir + L"\\mesh_ids.ini", b))
         return r;
-    std::string t = textOf(b);
-    for (size_t at = 0; at < t.size();) {
-        size_t e = std::min(t.find('\n', at), t.size());
-        std::string l = trim(t.substr(at, e - at));
-        at = e + 1;
-        size_t q = l.find('=');
+    std::string t = textOf(b), l, n, v;
+    for (size_t at = 0; nextLine(t, at, l);) {
         UINT was, now;
-        if (q != std::string::npos && readId(trim(l.substr(0, q)), was) && readId(trim(l.substr(q + 1)), now))
+        if (splitLine(l, n, v) && readId(n, was) && readId(v, now))
             r[was] = now;
     }
     if (!r.empty())
@@ -121,12 +117,8 @@ struct Reader {
         RawSection *s = nullptr;
         int no = 0;
         bool top = true;
-        for (size_t at = 0; at < t.size();) {
-            size_t e = t.find('\n', at);
-            if (e == std::string::npos)
-                e = t.size();
-            std::string l = trim(t.substr(at, e - at));
-            at = e + 1;
+        std::string l;
+        for (size_t at = 0; nextLine(t, at, l);) {
             no++;
             if (l.empty() || l[0] == ';')
                 continue;
@@ -144,9 +136,9 @@ struct Reader {
                 continue;
             }
             if (top) {
-                size_t q = l.find('=');
-                if (q != std::string::npos && lower(trim(l.substr(0, q))) == "namespace")
-                    f->space = lower(trim(l.substr(q + 1)));
+                std::string n, v;
+                if (splitLine(l, n, v) && n == "namespace")
+                    f->space = lower(v);
                 continue;
             }
             if (s)
@@ -637,6 +629,13 @@ struct Reader {
         }
     }
 
+    bool bind(Cmd &c, const std::string &k, const std::string &v, const std::string &lv) {
+        c.res = resource(v);
+        if (!c.res && !starts(lv, "resource"))
+            warn("not supported", k + " = " + v);
+        return c.res != nullptr;
+    }
+
     void local(const std::string &n) {
         if (n.empty() || n[0] != '$')
             return;
@@ -694,10 +693,7 @@ struct Reader {
             c.idx = k == "ib" ? 0 : k[2] - '0';
             if (lv == "null")
                 return true;
-            c.res = resource(v);
-            if (!c.res && !starts(lv, "resource"))
-                warn("not supported", k + " = " + v);
-            return c.res != nullptr;
+            return bind(c, k, v, lv);
         }
         if (k.size() > 4 && k[2] == '-' && (k[1] == 's')) {
             c.stage = k[0];
@@ -725,10 +721,7 @@ struct Reader {
                     c.iniparams = true;
                     return true;
                 }
-                c.res = resource(v);
-                if (!c.res && !starts(lv, "resource"))
-                    warn("not supported", k + " = " + v);
-                return c.res != nullptr;
+                return bind(c, k, v, lv);
             }
         }
         if (k == "draw" || k == "drawindexed" || k == "drawinstanced" || k == "drawindexedinstanced" || k == "dispatch") {
@@ -867,10 +860,10 @@ struct Reader {
         k->name = r.name;
         for (auto &l : r.lines) {
             lineNo = l.no;
-            size_t q = l.text.find('=');
-            if (q == std::string::npos)
+            std::string n, v;
+            if (!splitLine(l.text, n, v))
                 continue;
-            std::string n = lower(trim(l.text.substr(0, q))), v = trim(l.text.substr(q + 1)), lv = lower(v);
+            std::string lv = lower(v);
             Key::Combo c;
             if (n == "key") {
                 if (combo(v, c))
@@ -943,10 +936,9 @@ struct Reader {
         for (size_t i = 0; i < raw.size(); i++)
             if (raw[i].kind == "include")
                 for (auto &l : raw[i].lines) {
-                    size_t q = l.text.find('=');
-                    if (q == std::string::npos)
+                    std::string k, v;
+                    if (!splitLine(l.text, k, v))
                         continue;
-                    std::string k = lower(trim(l.text.substr(0, q))), v = trim(l.text.substr(q + 1));
                     if (k == "include_recursive")
                         inc.push_back(v);
                     if (k == "exclude_recursive")
@@ -994,10 +986,9 @@ struct Reader {
                 auto x_ = std::make_unique<Resource>();
                 x_->name = r.name;
                 for (auto &l : r.lines) {
-                    size_t q = l.text.find('=');
-                    if (q == std::string::npos)
+                    std::string a, v;
+                    if (!splitLine(l.text, a, v))
                         continue;
-                    std::string a = lower(trim(l.text.substr(0, q))), v = trim(l.text.substr(q + 1));
                     if (a == "filename")
                         x_->file = r.file->dir + L"\\" + widen(v);
                     else if (a == "type") {
@@ -1082,9 +1073,9 @@ struct Reader {
             } else if (r.kind == "hunting") {
                 for (auto &l : r.lines) {
                     lineNo = l.no;
-                    size_t q = l.text.find('=');
+                    std::string n, v;
                     Key::Combo c;
-                    if (q != std::string::npos && lower(trim(l.text.substr(0, q))) == "reload_config" && combo(trim(l.text.substr(q + 1)), c))
+                    if (splitLine(l.text, n, v) && n == "reload_config" && combo(v, c))
                         m.reload.keys.push_back(c);
                 }
             } else if (r.kind == "shaderregex")
@@ -1145,13 +1136,8 @@ static std::map<std::string, std::string> readUser() {
     std::vector<BYTE> b;
     if (!readFile(userFile(), b))
         return r;
-    std::string t = textOf(b);
-    for (size_t at = 0; at < t.size();) {
-        size_t e = t.find('\n', at);
-        if (e == std::string::npos)
-            e = t.size();
-        std::string l = trim(t.substr(at, e - at));
-        at = e + 1;
+    std::string t = textOf(b), l;
+    for (size_t at = 0; nextLine(t, at, l);) {
         size_t q = l.rfind('=');
         if (l.size() < 4 || l[0] != '$' || q == std::string::npos)
             continue;
@@ -1263,12 +1249,7 @@ void pollKeys(Mods &m, bool mine, const std::function<void(Section *, bool post)
             if (d && !k.on && (!k.cond || k.cond->eval())) {
                 k.on = true;
                 pressed(k);
-                k.before.clear();
-                for (auto &v : k.vars) {
-                    k.before.push_back(v.first->v);
-                    if (!v.second.empty())
-                        v.first->v = v.second[0];
-                }
+                k.set();
                 for (auto *s : k.run)
                     run(s, false);
             }
@@ -1278,8 +1259,7 @@ void pollKeys(Mods &m, bool mine, const std::function<void(Section *, bool post)
                 if (now >= k.releaseAt) {
                     k.on = false;
                     k.releaseAt = 0;
-                    for (size_t i = 0; i < k.vars.size() && i < k.before.size(); i++)
-                        k.vars[i].first->v = k.before[i];
+                    k.unset();
                     for (auto *s : k.run)
                         run(s, true);
                 }
@@ -1321,15 +1301,9 @@ void pollKeys(Mods &m, bool mine, const std::function<void(Section *, bool post)
         } else if (k.type == Key::Toggle) {
             k.on = !k.on;
             if (k.on) {
-                k.before.clear();
-                for (auto &v : k.vars) {
-                    k.before.push_back(v.first->v);
-                    if (!v.second.empty())
-                        v.first->v = v.second[0];
-                }
+                k.set();
             } else
-                for (size_t i = 0; i < k.vars.size() && i < k.before.size(); i++)
-                    k.vars[i].first->v = k.before[i];
+                k.unset();
         } else
             for (auto &v : k.vars)
                 if (!v.second.empty())
