@@ -26,6 +26,7 @@ struct GpuShader {
 // every custom shader sees the same table: t0-t127, then b0-b13, then u0-u7
 enum { T_SRV = 0, T_CBV = 128, T_UAV = 142, T_ALL = 150 };
 
+static const UINT MOSTSTRIDE = 2048;   // of a vertex or structured buffer, says DirectX
 extern ID3D12Device *g_dev;
 extern ComPtr<ID3D12RootSignature> g_shaderRoot;
 extern UINT g_inc;

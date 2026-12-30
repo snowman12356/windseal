@@ -15,7 +15,10 @@ def play(n, dll):
         def ask(ib, name):
             o = os.path.join(d, 'out', name); os.makedirs(o); struct.pack_into('<520s', m, 48, o.encode('utf-16le')); p(36, ib); q = g(32) + 1; p(32, q); t = time.time()
             while time.time() - t < 12 and g(40) != q: time.sleep(.03)
-            return o, time.time() - t
+            s = time.time() - t
+            if g(4) >= 11:   # it saves in a folder of its own
+                for f in os.listdir(d + r'\wwm_dx12\export'): shutil.move(os.path.join(d, r'wwm_dx12\export', f), o)
+            return o, s
         out = {}
         for i in IDS:
             o, s = ask(i, '%08x' % i); out[i] = {'t' + f[1:19] if f[0] == 't' else f: hashlib.md5(open(os.path.join(o, f), 'rb').read()).hexdigest() for f in sorted(os.listdir(o))}; out[i]['raw'] = open(o + r'\mesh.wwmmesh', 'rb').read()

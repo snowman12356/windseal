@@ -1,7 +1,7 @@
 // What the log says when things go wrong: a fault while a mod draws, a hang, a lost graphics card, broken mod files, and that folders stay out of it.
 // No game needed, no wwm.exe and no dxgi.dll: the loader's source is built into this program
 // cl /EHa /O2 /Z7 /MT /std:c++17 /utf-8 health.cpp, every .cpp of ..\src but main.cpp, ..\minhook\src\*.c ..\minhook\src\hde\hde64.c d3dcompiler.lib d3d12.lib,
-// then: health <an empty folder> fine | fault | hang | lost | picked. For picked, set WWMTOOL_TEST_MEMORY to a name of its own
+// then: health <an empty folder> fine | fault | hang | lost | picked | wild | export. For picked and export, set WWMTOOL_TEST_MEMORY to a name of its own, starting with Local\Wwm
 #include "../src/engine.h"
 #include "../src/pulse.h"
 #include "../src/hunt.h"
@@ -115,7 +115,7 @@ int wmain(int c, wchar_t **v) {
         return 1;
     std::wstring how = v[2];
     g_gameDir = std::wstring(v[1]) + L"\\Jane Doe\\game";
-    g_modsDir = std::wstring(v[1]) + L"\\Jane Doe\\her mods";
+    g_modsDir = fullPath(std::wstring(v[1]) + L"\\Jane Doe\\her mods");
     for (auto &x : { std::wstring(v[1]) + L"\\Jane Doe", g_gameDir, g_modsDir, g_modsDir + L"\\Mods" })
         CreateDirectoryW(x.c_str(), 0);
     USHORT m[BYTES / 2];
@@ -127,6 +127,14 @@ int wmain(int c, wchar_t **v) {
     put(g_modsDir + L"\\d3dx.ini", "[Include]\ninclude_recursive = Mods\n");
     put(g_modsDir + L"\\Mods\\a.ini", std::string("[TextureOverrideCoat]\nhash = ") + h + "\nps-t0 = ResourceGone\n$nothing = 1\ndrawindexed = auto\nhandling = skip\n"
                                           "[TextureOverrideFar]\nhash = 12345678\nhandling = skip\n[ResourceGone]\nfilename = gone.dds\n[ResourceBad]\nfilename = a.ini\n");
+    if (how == L"wild") {   // numbers no graphics card can do anything with
+        put(g_modsDir + L"\\Mods\\c.hlsl", "[numthreads(1, 1, 1)] void main() {}");
+        put(g_modsDir + L"\\Mods\\wild.ini", std::string("[Constants]\nglobal $big = 0\nglobal $none = 0\n[TextureOverrideWild]\nhash = ") + h +
+                                                "\n$big = 1 / 0\n$none = $big - $big\ndrawindexed = 4000000000, 0, 0\ndrawindexed = $big, $big, $big\ndrawindexed = $none, $none, $none\n"
+                                                "drawindexed = -5, -5, -5\ndrawindexedinstanced = 300, 4000000000, 0, -900000000000, $big\ndraw = $big, 0\ndrawinstanced = 3, $big, $none, -1\n"
+                                                "[PresentA]\nrun = CustomShaderC\n[PresentB]\nrun = CommandListOn\n[CustomShaderC]\ncs = c.hlsl\ndispatch = 1000000000, 1, 1\ndispatch = 4, 1, 1\ndispatch = $big, $none, -1\n"
+                                                "[CommandListOn]\nrun = CommandListOn\nrun = CommandListOn\nrun = CommandListOn\nrun = CommandListOn\n");
+    }
     put(g_gameDir + L"\\windseal_loader.log", "the one before\n");
     MH_Initialize();
     {
@@ -208,6 +216,45 @@ int wmain(int c, wchar_t **v) {
         }
         g_h->on = 0;
         g_h->freeze = 0;
+    } else if (how == L"export") {
+        pictures(1500);
+        if (!g_h) {
+            puts("BREAK the shared memory isn't there");
+            ExitProcess(9);
+        }
+        std::wstring own = g_gameDir + L"\\wwm_dx12\\export", else_ = std::wstring(v[1]) + L"\\else";
+        CreateDirectoryW(else_.c_str(), 0);
+        auto there = [](const std::wstring &f) { return GetFileAttributesW(f.c_str()) != INVALID_FILE_ATTRIBUTES; };
+        auto ask = [&](UINT what) {   // as a program that wants it saved somewhere else
+            wcscpy_s(g_h->expDir, else_.c_str());
+            g_h->expIb = what;
+            UINT q = ++g_h->expSeq;
+            u64 t = GetTickCount64();
+            while (g_h->expDone != q && GetTickCount64() - t < 15000) {
+                g_h->appTick = GetTickCount();
+                picture();
+                Sleep(8);
+            }
+            return GetTickCount64() - t;
+        };
+        check("the loader says where it saves", g_h->version >= 11 && own == (const wchar_t *)g_h->expDir);
+        g_h->appTick = GetTickCount();
+        g_h->on = 1;
+        ask(ASK_WHO);
+        check("it's saved there, and not where someone else wants it", there(own + L"\\who.bin") && !there(else_ + L"\\who.bin"));
+        put(own + L"\\old.wwmmesh", "x");
+        put(own + L"\\mine.txt", "x");
+        u64 ms = ask(ASK_WHO);
+        check("who is where is told every 2 seconds at most", ms > 1200, std::to_string(ms) + " ms");
+        check("what the last one left is gone, and nothing else", !there(own + L"\\old.wwmmesh") && there(own + L"\\mine.txt"));
+        DeleteFileW((own + L"\\mine.txt").c_str());
+        DeleteFileW((own + L"\\who.bin").c_str());
+        RemoveDirectoryW(own.c_str());
+        put(else_ + L"\\who.bin", "precious");
+        _wsystem((L"mklink /J \"" + own + L"\" \"" + else_ + L"\" >nul").c_str());
+        ask(ASK_WHO);
+        check("a folder that leads elsewhere isn't written in", there(own + L"\\who.bin") && text(else_ + L"\\who.bin") == "precious");
+        g_h->on = 0;
     } else if (how == L"hang") {
         pictures(1500);
         Sleep(12500);
@@ -232,6 +279,13 @@ int wmain(int c, wchar_t **v) {
         check("and at what", has("! while: section") && has("[TextureOverrideCoat]") && has("drawing with a mod mesh") && has(h));
         check("and how it got there", has("! called from: "));
         check("the game goes on, without mods", SUCCEEDED(picture()) && g_off);
+    } else if (how == L"wild") {
+        check("the graphics card is fine", d->GetDeviceRemovedReason() == S_OK && SUCCEEDED(picture()));
+        check("a shader that wants too much is named", has("[CustomShaderC] wants 1000000000 x 1 x 1 groups"));
+        check("a list that never ends is named, and off", has("! [PresentB] never ends"));
+        check("nothing went wrong in the loader", !has("made a mistake") && !g_off);
+    } else if (how == L"export") {
+        check("nothing went wrong in the loader", !has("made a mistake") && !g_off);
     } else if (how == L"hang") {
         check("a hang is noticed, and isn't blamed on the loader", has("no new picture for 10 s. The loader isn't in the way"));
         check("and that it's over", has("pictures go on, after"));

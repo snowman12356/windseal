@@ -31,7 +31,7 @@ static void line(const char *s, int how = 0) {
         // the log of a start that went wrong has to survive the next start
         for (int i = KEEP; i > 0; i--)
             MoveFileExW(logFile(i - 1).c_str(), logFile(i).c_str(), MOVEFILE_REPLACE_EXISTING);
-        h = CreateFileW(logFile(0).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, CREATE_ALWAYS, 0, 0);
+        h = makeOwn(g_gameDir, L"windseal_loader.log", FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE);
     }
     if (h != INVALID_HANDLE_VALUE && (size < MOST || how)) {
         SYSTEMTIME t;
@@ -326,14 +326,14 @@ std::string textOf(const std::vector<BYTE> &b) {
     return t.empty() || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, t.data(), (int)t.size(), 0, 0) ? t : narrow(widen(t));
 }
 
-bool readFile(const std::wstring &path, std::vector<BYTE> &out) {
+bool readFile(const std::wstring &path, std::vector<BYTE> &out, u64 most) {
     HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, 0);
     if (h == INVALID_HANDLE_VALUE)
         return false;
     LARGE_INTEGER z;
     bool ok = GetFileSizeEx(h, &z) != 0;
     DWORD got = 0, why = ok ? 0 : GetLastError();
-    if (ok && z.QuadPart >= (1ll << 30)) {
+    if (ok && (u64)z.QuadPart >= most) {
         ok = false;
         why = ERROR_FILE_TOO_LARGE;
     }
@@ -349,6 +349,78 @@ bool readFile(const std::wstring &path, std::vector<BYTE> &out) {
     CloseHandle(h);
     SetLastError(why);   // for the log
     return ok;
+}
+
+std::wstring fullPath(const std::wstring &p) {
+    std::wstring r(p.size() + MAX_PATH, 0);
+    DWORD n = GetFullPathNameW(p.c_str(), (DWORD)r.size(), r.data(), nullptr);
+    if (n > r.size()) {
+        r.resize(n);
+        n = GetFullPathNameW(p.c_str(), (DWORD)r.size(), r.data(), nullptr);
+    }
+    r.resize(n < r.size() ? n : 0);
+    return r;
+}
+
+std::wstring modFile(const std::wstring &dir, const std::wstring &name) {
+    if (name.empty() || name.find(L':') != name.npos)   // another drive, or something hidden behind a file
+        return L"";
+    std::wstring f = fullPath(dir + L"\\" + name), in = fullPath(g_modsDir) + L"\\";
+    bool under = f.size() > in.size() && CompareStringOrdinal(f.c_str(), (int)in.size(), in.c_str(), (int)in.size(), TRUE) == CSTR_EQUAL;
+    return under && f.find(L"\\..") == f.npos ? f : L"";
+}
+
+// where an open file or folder really is, after all links
+static std::wstring realPath(HANDLE h) {
+    std::wstring r(1024, 0);
+    DWORD n = GetFinalPathNameByHandleW(h, r.data(), (DWORD)r.size(), VOLUME_NAME_NT);
+    if (n > r.size()) {
+        r.resize(n);
+        n = GetFinalPathNameByHandleW(h, r.data(), (DWORD)r.size(), VOLUME_NAME_NT);
+    }
+    r.resize(n < r.size() ? n : 0);
+    return r;
+}
+
+static bool inPlace(HANDLE h, const std::wstring &root, const std::wstring &rel) {
+    HANDLE d = CreateFileW(root.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
+    if (d == INVALID_HANDLE_VALUE)
+        return false;
+    std::wstring at = realPath(d), is = realPath(h);
+    CloseHandle(d);
+    if (at.empty())   // an odd kind of drive, which can't say. That's the same for everyone, so it can't be a trick
+        return true;
+    at += (at.back() == L'\\' ? L"" : L"\\") + rel;
+    return CompareStringOrdinal(at.c_str(), -1, is.c_str(), -1, TRUE) == CSTR_EQUAL;
+}
+
+HANDLE makeOwn(const std::wstring &root, const std::wstring &rel, DWORD share) {
+    HANDLE h = CreateFileW((root + L"\\" + rel).c_str(), GENERIC_WRITE | FILE_READ_ATTRIBUTES, share, 0, OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, 0);
+    if (h == INVALID_HANDLE_VALUE)
+        return h;
+    BY_HANDLE_FILE_INFORMATION i;
+    bool ok = GetFileInformationByHandle(h, &i) && !(i.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) && i.nNumberOfLinks <= 1 && inPlace(h, root, rel);
+    DWORD why = ok ? 0 : ERROR_CANT_ACCESS_FILE;
+    if (ok && !SetEndOfFile(h)) {   // only now is what was in it gone
+        ok = false;
+        why = GetLastError();
+    }
+    if (ok)
+        return h;
+    CloseHandle(h);
+    SetLastError(why);
+    return INVALID_HANDLE_VALUE;
+}
+
+void removeOwn(const std::wstring &root, const std::wstring &rel) {
+    HANDLE h = CreateFileW((root + L"\\" + rel).c_str(), DELETE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_EXISTING,
+                           FILE_FLAG_OPEN_REPARSE_POINT, 0);
+    if (h == INVALID_HANDLE_VALUE)
+        return;
+    FILE_DISPOSITION_INFO gone = { TRUE };
+    if (inPlace(h, root, rel))
+        SetFileInformationByHandle(h, FileDispositionInfo, &gone, sizeof gone);
+    CloseHandle(h);
 }
 
 u64 fileTime(const std::wstring &p) {

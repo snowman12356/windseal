@@ -194,21 +194,32 @@ static D3D12_RESOURCE_DESC bufDesc(u64 n, bool uav = false) {
              uav ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS : D3D12_RESOURCE_FLAG_NONE };
 }
 
-static bool submit() {
+static std::vector<ComPtr<ID3D12Resource>> s_late;   // what the graphics card may still be using, after it took too long
+
+static bool submit(std::initializer_list<ID3D12Resource *> used) {
     if (!works("closing an upload", s_list->Close()))
         return false;
     ID3D12CommandList *l = s_list.Get();
     s_q->ExecuteCommandLists(1, &l);
     s_q->Signal(s_f.Get(), ++s_fv);
     s_f->SetEventOnCompletion(s_fv, s_ev);
-    if (WaitForSingleObject(s_ev, 20000) == WAIT_OBJECT_0)
+    // looked at again after every wait: the event may still be from an upload that came too late
+    for (u64 t = GetTickCount64(), gone = 0; gone < 20000 && s_f->GetCompletedValue() < s_fv; gone = GetTickCount64() - t)
+        WaitForSingleObject(s_ev, (DWORD)(20000 - gone));
+    if (s_f->GetCompletedValue() >= s_fv)
         return true;
+    s_late.assign(used.begin(), used.end());
     warn("the graphics card didn't finish an upload in 20 s (%llu of %llu, device %s)", s_f->GetCompletedValue(), s_fv,
          errorText(g_dev->GetDeviceRemovedReason()).c_str());
     return false;
 }
 
 static bool begin() {
+    if (!s_late.empty()) {
+        if (s_f->GetCompletedValue() < s_fv)
+            return false;
+        s_late.clear();
+    }
     if (SUCCEEDED(s_al->Reset()) && SUCCEEDED(s_list->Reset(s_al.Get(), 0)))
         return true;
     s_list->Close();   // still open after something that was broken off
@@ -368,7 +379,7 @@ static std::shared_ptr<GpuRes> picture(const std::vector<BYTE> &b, std::string &
     D3D12_RESOURCE_BARRIER ba = {};
     ba.Transition = { g->res.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON };
     s_list->ResourceBarrier(1, &ba);
-    if (!submit()) {
+    if (!submit({ g->res.Get(), up.Get() })) {
         why = "the upload failed";
         return nullptr;
     }
@@ -442,9 +453,17 @@ static std::shared_ptr<GpuRes> buffer(const Resource &r, const std::vector<BYTE>
         why = "its format isn't known here: " + r.format;
         return nullptr;
     }
+    if (r.stride > MOSTSTRIDE) {
+        why = "its stride is " + std::to_string(r.stride) + ", and DirectX takes 2048 at most";
+        return nullptr;
+    }
     u64 n = b.size();
     if (!n)
         n = (u64)r.arraySize * (r.stride ? r.stride : el);
+    if (n > 1ull << 30) {
+        why = "it's bigger than 1 GB";
+        return nullptr;
+    }
     if (!n) {
         why = "it's empty";
         return nullptr;
@@ -462,14 +481,14 @@ static std::shared_ptr<GpuRes> buffer(const Resource &r, const std::vector<BYTE>
     else
         memcpy(z, b.data(), (size_t)n);
     s_list->CopyBufferRegion(g->res.Get(), 0, up.Get(), 0, n);
-    if (!submit()) {
+    if (!submit({ g->res.Get(), up.Get() })) {
         why = "the upload failed";
         return nullptr;
     }
     g->va = g->res->GetGPUVirtualAddress();
     bool st = r.type.find("structured") != std::string::npos, raw = r.type.find("byteaddress") != std::string::npos;
     UINT step = raw ? 4 : st || !el ? (r.stride ? r.stride : 4) : el;
-    if (step % 4 && !el)
+    if (step % 4 && (st || !el))
         return g;   // a vertex buffer no shader reads directly
     D3D12_SHADER_RESOURCE_VIEW_DESC v = {};
     v.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
@@ -542,44 +561,89 @@ void wantResource(Resource *r, std::shared_ptr<Mods> keep) {
     }, [r] { r->state = 3; }, "[" + r->name + "]");
 }
 
-// ---- custom shaders (.hlsl), with 3DMigoto's .bin files next to them as a cache ----
+// ---- custom shaders (.hlsl) ----
 // its own size is in it, so one that was cut off, such as on a full drive, shows
 bool wholeShader(const std::vector<BYTE> &b) { return b.size() > 32 && !memcmp(b.data(), "DXBC", 4) && *(const UINT *)&b[24] == b.size(); }
 
+// #include, only of files in the mods folder. DirectX's own way takes any path, also one on another computer, and asking there gives away who asks
+struct Includes : ID3DInclude {
+    const std::wstring home;
+    std::map<const void *, std::pair<std::wstring, std::vector<BYTE>>> open;   // text -> the folder it's from
+    int n = 0;
+
+    Includes(const std::wstring &dir) : home(dir) {}
+
+    HRESULT STDMETHODCALLTYPE Open(D3D_INCLUDE_TYPE, LPCSTR name, LPCVOID in, LPCVOID *text, UINT *size) override {
+        try {
+            auto from = open.find(in);
+            std::vector<BYTE> b;
+            if (++n > 1000)   // a file that includes itself
+                return E_FAIL;
+            for (auto &dir : { from == open.end() ? home : from->second.first, home }) {
+                std::wstring f = modFile(dir, widen(name));
+                if (f.empty()) {
+                    warnOnce(std::string("include") + name, "#include \"%.200s\" was left out: a mod can only use files in the mods folder", name);
+                    return E_ACCESSDENIED;
+                }
+                if (!readFile(f, b, TEXTMOST))
+                    continue;
+                *size = (UINT)b.size();
+                b.push_back(0);
+                *text = b.data();
+                open[*text] = { f.substr(0, f.find_last_of(L'\\')), std::move(b) };
+                return S_OK;
+            }
+        } catch (const std::exception &) {}   // no memory. It may not go through the compiler
+        return E_FAIL;
+    }
+
+    HRESULT STDMETHODCALLTYPE Close(LPCVOID text) override {
+        open.erase(text);
+        return S_OK;
+    }
+};
+
 static bool compile(const std::wstring &file, const char *model, const char *macro, std::vector<BYTE> &out) {
-    size_t dot = file.find_last_of(L'.');
-    std::wstring bin = file.substr(0, dot) + L"." + widen(model) + L".8000.bin";
-    u64 t = fileTime(file);
-    if (!t) {
+    if (!fileTime(file)) {
         warn("shader file missing: %s", narrow(file).c_str());
         return false;
     }
-    if (fileTime(bin) == t && readFile(bin, out) && wholeShader(out))
-        return true;
-    static auto fn = (pD3DCompile)GetProcAddress(systemDll(L"d3dcompiler_47.dll"), "D3DCompile");
+    static HMODULE dll = systemDll(L"d3dcompiler_47.dll");
+    static auto fn = dll ? (pD3DCompile)GetProcAddress(dll, "D3DCompile") : nullptr;
+    static auto flatten = dll ? (pD3DPreprocess)GetProcAddress(dll, "D3DPreprocess") : nullptr;
     std::vector<BYTE> src;
-    if (!fn || !readFile(file, src)) {
-        warn(fn ? "%s can't be read (Windows error %lu)" : "%s can't be turned into a shader: d3dcompiler_47.dll is missing", narrow(file).c_str(), GetLastError());
+    if (!fn || !flatten || !readFile(file, src, TEXTMOST)) {
+        warn(fn && flatten ? "%s can't be read (Windows error %lu)" : "%s can't be turned into a shader: d3dcompiler_47.dll is missing", narrow(file).c_str(), GetLastError());
         return false;
     }
     D3D_SHADER_MACRO m[2] = { { macro, "" }, {} };
-    ComPtr<ID3DBlob> b, e;
+    ComPtr<ID3DBlob> all, b, e;
     std::string name = narrow(file);
-    HRESULT hr = fn(src.data(), src.size(), name.c_str(), m, D3D_COMPILE_STANDARD_FILE_INCLUDE, "main", model, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &b, &e);
+    Includes inc(file.substr(0, file.find_last_of(L'\\')));
+    HRESULT hr = flatten(src.data(), src.size(), name.c_str(), m, &inc, &all, &e);
+    std::wstring bin;
+    if (SUCCEEDED(hr)) {
+        // made once and kept under what's in it, all its #includes too. What a mod brings ready-made isn't used: nobody can see what that does
+        char id[40];
+        sprintf_s(id, "%016llx%08x.", shaderHash(all->GetBufferPointer(), all->GetBufferSize()), crc32c(0, all->GetBufferPointer(), all->GetBufferSize()));
+        bin = L"wwm_dx12\\shaders\\" + widen(id) + widen(model);
+        if (readFile(g_gameDir + L"\\" + bin, out, TEXTMOST) && wholeShader(out))
+            return true;
+        e.Reset();
+        hr = fn(all->GetBufferPointer(), all->GetBufferSize(), name.c_str(), nullptr, nullptr, "main", model, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &b, &e);
+    }
     if (FAILED(hr)) {
         warn("shader error in %s: %.900s", name.c_str(), e ? (char *)e->GetBufferPointer() : "?");
         return false;
     }
     out.assign((BYTE *)b->GetBufferPointer(), (BYTE *)b->GetBufferPointer() + b->GetBufferSize());
-    std::wstring part = bin + L".part";
-    HANDLE h = CreateFileW(part.c_str(), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
-    if (h != INVALID_HANDLE_VALUE) {
+    CreateDirectoryW((g_gameDir + L"\\wwm_dx12").c_str(), 0);
+    CreateDirectoryW((g_gameDir + L"\\wwm_dx12\\shaders").c_str(), 0);
+    HANDLE h = makeOwn(g_gameDir, bin);
+    if (h != INVALID_HANDLE_VALUE) {   // cut off halfway it doesn't count, see wholeShader: then it's made again
         DWORD w = 0;
-        FILETIME ft = { (DWORD)t, (DWORD)(t >> 32) };
-        bool ok = WriteFile(h, out.data(), (DWORD)out.size(), &w, 0) && w == out.size() && SetFileTime(h, 0, 0, &ft);
+        WriteFile(h, out.data(), (DWORD)out.size(), &w, 0);
         CloseHandle(h);
-        if (!ok || !MoveFileExW(part.c_str(), bin.c_str(), MOVEFILE_REPLACE_EXISTING))
-            DeleteFileW(part.c_str());   // it's only there to save time: next start it's made again
     }
     return true;
 }

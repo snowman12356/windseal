@@ -14,5 +14,8 @@ d=os.path.abspath(sys.argv[2]); os.makedirs(d,exist_ok=True)
 for ib in (0xb08e2121,0xb612206f):
     e=os.path.join(d,'%08x'%ib); os.makedirs(e,exist_ok=True); struct.pack_into('<520s',m,48,e.encode('utf-16le')); p(36,ib); s=g(32)+1; p(32,s); t=time.time()
     while time.time()-t<8 and g(40)!=s: time.sleep(.05)
+    own=struct.unpack_from('<520s',m,48)[0].decode('utf-16le').split('\0')[0]   # since version 11 the loader has a folder of its own
+    if g(4)>=11:
+        for f in os.listdir(own): os.replace(os.path.join(own,f),os.path.join(e,f))
     print('export %08x done %s pictures %d'%(ib,g(40)==s,g(44)))
 q=g(568)+1; p(568,q); time.sleep(.6); print('reload answered',g(572)==q); stop=True; p(8,0)

@@ -22,7 +22,7 @@ struct Hunt {
     volatile UINT on, appTick, addTick, frame;
     volatile LONG rows, full;
     volatile UINT expSeq, expIb, expDone, expFiles;
-    wchar_t expDir[260];
+    wchar_t expDir[260];    // since version 11 the loader says here where it saves; what others write here is never read
     volatile UINT reloadSeq, reloadDone;
     volatile UINT freeze;   // 1 = hold the picture still, as long as Windseal is there
     volatile UINT look;     // 0 = what's marked blinks, 1 = it gets a colour: flag >> 3 & 7 says which, 0 = yellow, 1 = pink, then green, orange, blue, purple
@@ -50,6 +50,7 @@ static_assert(sizeof(Hidden) == 1032, "Windseal writes this layout");
 
 inline Hidden *g_hidden;
 static const UINT HN = 8192;
+static const wchar_t EXPORTS[] = L"wwm_dx12\\export";   // in the game folder. The only place exports go, whoever asks
 inline ULONGLONG g_until;
 inline UINT g_seq;
 
@@ -105,7 +106,7 @@ struct Taken {
 
 inline std::vector<Worn> g_worn;
 inline std::map<UINT, std::vector<Worn>> g_stood;   // the same for what has no bones: a few places for each, without a moment
-inline std::map<UINT, Taken> g_many;   // both under g_hl
+inline std::map<UINT, std::shared_ptr<Taken>> g_many;   // both under g_hl
 inline Lock g_hl;
 inline std::vector<Grab> g_grab;
 inline MeshGrab g_mesh;
@@ -137,6 +138,8 @@ inline int colourOf(UINT flag) { return std::min((int)(flag >> 3 & 7), COLOURS -
 inline std::atomic<int> g_show;   // while Freeze frame takes its pictures: 1 = what's marked is shown, 2 = left out. 0 = it blinks
 inline HWND (WINAPI *g_inFront)() = GetForegroundWindow;   // tests have none
 inline BOOL (WINAPI *g_toFront)(HWND) = SetForegroundWindow;
+bool isWindseal(DWORD process);
+inline bool (*g_isWindseal)(DWORD) = isWindseal;
 
 void know(St &s);
 bool readable(DXGI_FORMAT f);

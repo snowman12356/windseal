@@ -2,6 +2,7 @@
 #include "mods.h"
 #include <algorithm>
 #include <math.h>
+#include <unordered_set>
 
 Frame g_frame;
 float g_ini[1000][4];
@@ -72,7 +73,7 @@ static bool readId(const std::string &s, UINT &id) {
 static std::unordered_map<UINT, UINT> readMeshIds() {
     std::unordered_map<UINT, UINT> r;
     std::vector<BYTE> b;
-    if (!readFile(g_modsDir + L"\\mesh_ids.ini", b))
+    if (!readFile(g_modsDir + L"\\mesh_ids.ini", b, TEXTMOST))
         return r;
     std::string t = textOf(b), l, n, v;
     for (size_t at = 0; nextLine(t, at, l);) {
@@ -100,7 +101,7 @@ struct Reader {
     // ---- files -> raw sections ----
     void readIni(const std::wstring &path, const std::string &rel) {
         std::vector<BYTE> b;
-        if (!readFile(path, b)) {
+        if (!readFile(path, b, TEXTMOST)) {
             ::warn("can't read %s (Windows error %lu)", rel.c_str(), GetLastError());
             return;
         }
@@ -246,7 +247,7 @@ struct Reader {
 
     std::string x;
     size_t p = 0;
-    int deep = 0;
+    int deep = 0, parts = 0;
 
     struct Deeper {   // thousands of brackets in a damaged file would use up the stack
         int &n;
@@ -274,7 +275,9 @@ struct Reader {
         return true;
     }
 
-    static ExprP two(Expr::Op o, ExprP a, ExprP b) {
+    ExprP two(Expr::Op o, ExprP a, ExprP b) {
+        if (++parts > 1000)   // a sum is worked out from the inside, so one that never ends would use up the stack too
+            throw Bad();
         auto e = std::make_unique<Expr>();
         e->op = o;
         e->a = std::move(a);
@@ -418,6 +421,7 @@ struct Reader {
     ExprP expr(const std::string &t) {
         x = lower(t);
         p = 0;
+        parts = 0;
         try {
             auto e = level(0);
             ws();
@@ -446,6 +450,8 @@ struct Reader {
         }
         return r;
     }
+
+    static constexpr const char *OUTSIDE = "a mod can only use files in the mods folder, so this one is left out";
 
     // ---- commands ----
     std::vector<std::pair<Section *, std::string>> later;
@@ -760,8 +766,10 @@ struct Reader {
 
     bool shaderSetting(Shader &s, const std::string &k, const std::string &v) {
         auto file = [&](std::wstring &f) {
-            if (lower(v) != "null")
-                f = cur->file->dir + L"\\" + widen(v);
+            if (lower(v) != "null" && (f = modFile(cur->file->dir, widen(v))).empty()) {
+                warn(OUTSIDE, v);
+                s.state = 3;
+            }
         };
         if (k == "vs")
             file(s.vs);
@@ -903,31 +911,58 @@ struct Reader {
     }
 
     // ---- everything together ----
-    static bool after(const Section *s, int depth = 0) {   // whether there's really something to do after the draw
-        for (auto &c : s->post)
-            if (c.k == Cmd::RunList && c.half == 2) {
-                if (depth < 16 && after(c.list, depth + 1))
-                    return true;
-            } else if (c.k != Cmd::If && c.k != Cmd::ElseIf && c.k != Cmd::EndIf)
-                return true;
-        return false;
+    // Lists can run each other in circles, or thousands in a row, so none of this goes from one into the next by calling itself
+    void dropEmptyPosts() {   // "post" lines, or lists run after the draw, that come to nothing
+        std::unordered_map<const Section *, std::vector<const Section *>> usedBy;
+        std::unordered_set<const Section *> real;
+        std::vector<const Section *> todo;
+        auto each = [&](const std::function<void(Section *)> &f) {
+            for (auto &s : m.all)
+                f(s.get());
+            for (auto &l : m.lists)
+                f(l.second.get());
+        };
+        each([&](Section *s) {
+            for (auto &c : s->post)
+                if (c.k == Cmd::RunList && c.half == 2)
+                    usedBy[c.list].push_back(s);
+                else if (c.k != Cmd::If && c.k != Cmd::ElseIf && c.k != Cmd::EndIf && real.insert(s).second)
+                    todo.push_back(s);
+        });
+        while (!todo.empty()) {
+            const Section *s = todo.back();
+            todo.pop_back();
+            for (auto *u : usedBy[s])
+                if (real.insert(u).second)
+                    todo.push_back(u);
+        }
+        each([&](Section *s) {
+            if (!real.count(s))
+                s->post.clear();
+        });
     }
 
-    static void collectUses(Section *s, std::set<Section *> &seen, Section *top) {   // everything a section needs, also through the lists it runs
-        if (!seen.insert(s).second)
-            return;
-        for (auto *v : { &s->cmds, &s->post })
-            for (auto &c : *v) {
-                if (c.res)
-                    top->uses.push_back(c.res);
-                if (c.k == Cmd::RunList)
-                    collectUses(c.list, seen, top);
-                if (c.k == Cmd::RunShader) {
-                    top->shaders.push_back(c.shader);
-                    if (c.shader->list)
-                        collectUses(c.shader->list, seen, top);
+    static void collectUses(Section *top) {   // everything a section needs, also through the lists it runs
+        std::unordered_set<Section *> seen{ top };
+        std::vector<Section *> todo{ top };
+        auto also = [&](Section *s) {
+            if (s && seen.size() < 4096 && seen.insert(s).second)
+                todo.push_back(s);
+        };
+        for (size_t i = 0; i < todo.size(); i++) {
+            Section *s = todo[i];
+            for (auto *v : { &s->cmds, &s->post })
+                for (auto &c : *v) {
+                    if (c.res)
+                        top->uses.push_back(c.res);
+                    if (c.k == Cmd::RunList)
+                        also(c.list);
+                    if (c.k == Cmd::RunShader) {
+                        top->shaders.push_back(c.shader);
+                        also(c.shader->list);
+                    }
                 }
-            }
+        }
     }
 
     void run() {
@@ -989,9 +1024,12 @@ struct Reader {
                     std::string a, v;
                     if (!splitLine(l.text, a, v))
                         continue;
-                    if (a == "filename")
-                        x_->file = r.file->dir + L"\\" + widen(v);
-                    else if (a == "type") {
+                    if (a == "filename") {
+                        if ((x_->file = modFile(r.file->dir, widen(v))).empty() && !v.empty()) {
+                            warn(OUTSIDE, v);
+                            x_->state = 3;
+                        }
+                    } else if (a == "type") {
                         x_->type = lower(v);
                         x_->rw = starts(x_->type, "rw");
                     } else if (a == "format")
@@ -1083,16 +1121,9 @@ struct Reader {
         }
         if (m.reload.keys.empty())
             m.reload.keys.push_back({ { VK_F10 }, { 16, 17, 18 } });   // as in 3DMigoto
+        dropEmptyPosts();
         for (auto &s : m.all)
-            if (!after(s.get()))
-                s->post.clear();
-        for (auto &l : m.lists)
-            if (!after(l.second.get()))
-                l.second->post.clear();
-        for (auto &s : m.all) {
-            std::set<Section *> seen;
-            collectUses(s.get(), seen, s.get());
-        }
+            collectUses(s.get());
         auto order = [](Section *a, Section *b) {
             return a->priority < b->priority;
         };
@@ -1103,11 +1134,13 @@ struct Reader {
     }
 };
 
-static void runPlain(Section *s, int depth = 0, int half = 0) {   // variables only: for [Constants]
+static void runPlain(Section *s, int &steps, int depth = 0, int half = 0) {   // variables only: for [Constants]
     for (auto *v : { &s->cmds, &s->post }) {
         if (half == (v == &s->cmds ? 2 : 1))
             continue;
         for (size_t i = 0; i < v->size();) {
+            if (++steps > MOSTSTEPS)
+                return;
             auto &c = (*v)[i];
             if (c.k == Cmd::If || c.k == Cmd::ElseIf) {
                 i = c.e[0] && c.e[0]->eval() ? i + 1 : c.jump;
@@ -1122,7 +1155,7 @@ static void runPlain(Section *s, int depth = 0, int half = 0) {   // variables o
             if (c.k == Cmd::SetIni)
                 g_ini[c.idx][c.comp] = c.e[0]->eval();
             if (c.k == Cmd::RunList && depth < 16)
-                runPlain(c.list, depth + 1, c.half);
+                runPlain(c.list, steps, depth + 1, c.half);
             i++;
         }
     }
@@ -1134,7 +1167,7 @@ static std::wstring userFile() { return g_modsDir + L"\\d3dx_user.ini"; }
 // scanner has it: that isn't the same as nothing saved
 static bool readUser(std::map<std::string, std::string> &r) {
     std::vector<BYTE> b;
-    if (!readFile(userFile(), b)) {
+    if (!readFile(userFile(), b, TEXTMOST)) {
         DWORD e = GetLastError();
         return e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND;
     }
@@ -1161,8 +1194,12 @@ std::unique_ptr<Mods> loadMods() {
         Reader r{ *m };
         r.run();
     }
-    for (auto *s : m->constants)
-        runPlain(s);
+    for (auto *s : m->constants) {
+        int steps = 0;
+        runPlain(s, steps);
+        if (steps > MOSTSTEPS)
+            warn("[%s] never ends: its lists run each other over and over, so it was broken off", s->name.c_str());
+    }
     // saved presets win over what the mod starts with
     bool known = readUser(m->onDisk);
     for (int i = 0; !known && i < 5; i++) {
@@ -1212,7 +1249,7 @@ bool saveUser(Mods &m) {
     for (auto &v : all)
         t += "$\\" + v.first + " = " + v.second + "\r\n";
     std::wstring f = userFile(), n = f + L".part";   // not .new, which is what Windseal writes
-    HANDLE h = CreateFileW(n.c_str(), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
+    HANDLE h = makeOwn(g_modsDir, L"d3dx_user.ini.part");
     DWORD w = 0, why = 0;
     bool ok = h != INVALID_HANDLE_VALUE && WriteFile(h, t.data(), (DWORD)t.size(), &w, 0) && w == t.size();
     if (!ok)

@@ -38,7 +38,7 @@ static HRESULT WINAPI h_Dev(IUnknown *a, D3D_FEATURE_LEVEL l, REFIID i, void **o
 static std::vector<std::wstring> settings(const char *k) {   // every line with this name, in any text format, so that a path may be in any language
     std::vector<std::wstring> r;
     std::vector<BYTE> b;
-    if (!readFile(g_gameDir + L"\\wwm_dx12.ini", b))
+    if (!readFile(g_gameDir + L"\\wwm_dx12.ini", b, TEXTMOST))
         return r;
     std::string t = textOf(b), l, n, v;
     for (size_t at = 0; nextLine(t, at, l);)
@@ -54,6 +54,8 @@ static std::wstring setting(const char *k, const wchar_t *no) {
 
 static std::wstring modsDir() {
     std::wstring p = setting("mods_dir", L"");
+    if (!p.empty())
+        p = fullPath(p);
     while (!p.empty() && p.back() == L'\\')
         p.pop_back();
     return p;
@@ -130,19 +132,27 @@ static void waitReady() {
         warnOnce("late", "the game went on before the loader was ready: it may have missed the game's device or window, and mods with it");
 }
 
-extern "C" HRESULT WINAPI my_CreateDXGIFactory(REFIID i, void **o) {
+// Windows' own function of that name. Without it the game gets an error it can show, instead of a crash
+template <class F, class... A> static HRESULT windows(const char *name, A... a) {
     waitReady();
-    return ((HRESULT(WINAPI *)(REFIID, void **))GetProcAddress(realDxgi(), "CreateDXGIFactory"))(i, o);
+    HMODULE m = realDxgi();
+    auto f = m ? (F)GetProcAddress(m, name) : nullptr;
+    if (f)
+        return f(a...);
+    warnOnce(name, "Windows' own dxgi.dll %s, so the game can't start its graphics", m ? "doesn't have what the game asks for" : "can't be loaded");
+    return DXGI_ERROR_UNSUPPORTED;
+}
+
+extern "C" HRESULT WINAPI my_CreateDXGIFactory(REFIID i, void **o) {
+    return windows<HRESULT(WINAPI *)(const IID *, void **)>("CreateDXGIFactory", &i, o);
 }
 
 extern "C" HRESULT WINAPI my_CreateDXGIFactory1(REFIID i, void **o) {
-    waitReady();
-    return ((HRESULT(WINAPI *)(REFIID, void **))GetProcAddress(realDxgi(), "CreateDXGIFactory1"))(i, o);
+    return windows<HRESULT(WINAPI *)(const IID *, void **)>("CreateDXGIFactory1", &i, o);
 }
 
 extern "C" HRESULT WINAPI my_CreateDXGIFactory2(UINT f, REFIID i, void **o) {
-    waitReady();
-    return ((HRESULT(WINAPI *)(UINT, REFIID, void **))GetProcAddress(realDxgi(), "CreateDXGIFactory2"))(f, i, o);
+    return windows<HRESULT(WINAPI *)(UINT, const IID *, void **)>("CreateDXGIFactory2", f, &i, o);
 }
 
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, void *) {

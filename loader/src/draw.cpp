@@ -24,15 +24,14 @@ static bool ready(Section *s) {   // the game's own mesh is drawn until every fi
         if (x->state < 2)
             return false;
     bool bad = false;
-    std::function<void(Section *, int)> look = [&](Section *q, int depth) {
-        for (auto &c : q->cmds) {
+    std::vector<Section *> lists{ s };
+    for (size_t i = 0; i < lists.size(); i++)
+        for (auto &c : lists[i]->cmds) {
             if ((c.k == Cmd::BindIb || c.k == Cmd::BindVb) && c.res && c.res->state != 2)
                 bad = true;
-            if (c.k == Cmd::RunList && depth < 16)
-                look(c.list, depth + 1);
+            if (c.k == Cmd::RunList && lists.size() < 4096 && std::find(lists.begin(), lists.end(), c.list) == lists.end())
+                lists.push_back(c.list);
         }
-    };
-    look(s, 0);
     if (bad)
         warn("%s stays off: part of its mesh didn't load", s->name.c_str());
     else
@@ -83,7 +82,7 @@ bool Run::table(const ShaderBinds &b, Gpu *g) {
     return true;
 }
 
-void Run::shader(Shader *sh) {
+void Run::shader(Shader *sh, int depth) {
     auto g = sh->gpu;
     if (!g || sh->state != 2)
         return;
@@ -92,8 +91,8 @@ void Run::shader(Shader *sh) {
     cur = &b;
     Shader *ws = curShader;
     curShader = sh;
-    exec(sh->list->cmds, 1);
-    exec(sh->list->post, 1);
+    exec(sh->list->cmds, depth + 1);
+    exec(sh->list->post, depth + 1);
     cur = was;
     curShader = ws;
 }
@@ -116,10 +115,28 @@ void Run::bindShader(const Cmd &c) {
         cur->uav.push_back(g);
 }
 
+// A mod works these out itself, so they can be anything: below 0, endless, or no number at all. Numbers the graphics card would choke on stop the whole game
+static UINT whole(float f) { return f > 0 ? f < 4e9f ? (UINT)f : 4000000000u : 0; }
+static INT place(float f) { return f > -2e9f ? f < 2e9f ? (INT)f : 2000000000 : f <= -2e9f ? -2000000000 : 0; }
+
+// how many points a mod may draw in place of one mesh, all copies together. The biggest meshes have a million; with 268 million the card was busy for minutes
+static const UINT MOSTPOINTS = 1u << 24;
+
+void Run::sane(UINT &count, UINT &inst) {
+    UINT left = MOSTPOINTS - points, c0 = count, i0 = inst;
+    count = std::min(count, left);
+    inst = count ? std::min(inst, left / count) : 0;
+    points += count * inst;
+    if ((u64)c0 * i0 > (u64)count * inst)
+        warnOnce("points" + (curShader ? curShader->name : std::to_string(s ? s->id : 0)), "a mod wants to draw %u points %u times in place of mesh %08x: only a part of that is drawn", c0, i0, s ? s->id : 0);
+}
+
 void Run::exec(std::vector<Cmd> &v, int depth) {
     if (depth > 16)
         return;
     for (size_t i = 0; i < v.size();) {
+        if (++steps > MOSTSTEPS)
+            return;
         Cmd &c = v[i++];
         auto num = [&](int k) {
             return c.e[k] ? c.e[k]->eval() : 0.f;
@@ -140,7 +157,7 @@ void Run::exec(std::vector<Cmd> &v, int depth) {
             if (c.half != 1)
                 exec(c.list->post, depth + 1);
             break;
-        case Cmd::RunShader: shader(c.shader); break;
+        case Cmd::RunShader: shader(c.shader, depth); break;
         case Cmd::BindSrv:
             if (cur) {
                 bindShader(c);
@@ -183,9 +200,14 @@ void Run::exec(std::vector<Cmd> &v, int depth) {
             if (cur && jobs && curShader->gpu->compute) {
                 Job j;
                 j.g = curShader->gpu;
-                j.x = (UINT)num(0);
-                j.y = (UINT)num(1);
-                j.z = (UINT)num(2);
+                j.x = whole(num(0));
+                j.y = whole(num(1));
+                j.z = whole(num(2));
+                if (std::max({ j.x, j.y, j.z }) > D3D12_CS_DISPATCH_MAX_THREAD_GROUPS_PER_DIMENSION) {
+                    warnOnce("groups" + curShader->name, "[%s] wants %u x %u x %u groups, and DirectX takes 65535 at most each way, so it's left out", curShader->name.c_str(), j.x,
+                             j.y, j.z);
+                    break;
+                }
                 j.uav = cur->uav;
                 if (table(*cur, &j.table))
                     jobs->push_back(std::move(j));
@@ -198,7 +220,9 @@ void Run::exec(std::vector<Cmd> &v, int depth) {
         case Cmd::Draw:
             if (cur) {
                 if (over) {
-                    Overlay o = { curShader, curShader->gpu, {}, (UINT)num(0), (UINT)num(2) };
+                    Overlay o = { curShader, curShader->gpu, {}, whole(num(0)), whole(num(2)) };
+                    UINT one = 1;
+                    sane(o.count, one);
                     if (table(*cur, &o.table))
                         over->push_back(o);
                 } else
@@ -206,10 +230,11 @@ void Run::exec(std::vector<Cmd> &v, int depth) {
             } else if (c_ok()) {
                 Caller k = {};
                 k.k = Caller::Plain;
-                k.count = (UINT)num(0);
-                k.first = (UINT)num(2);
-                k.inst = c.e[3] ? (UINT)num(1) : insts();
-                k.inst0 = c.e[3] ? (UINT)num(3) : this->c->inst0;
+                k.count = whole(num(0));
+                k.first = whole(num(2));
+                k.inst = c.e[3] ? whole(num(1)) : insts();
+                k.inst0 = c.e[3] ? whole(num(3)) : this->c->inst0;
+                sane(k.count, k.inst);
                 go(k);
             }
             break;
@@ -217,11 +242,15 @@ void Run::exec(std::vector<Cmd> &v, int depth) {
             if (c_ok()) {
                 Caller k = {};
                 k.k = Caller::Indexed;
-                k.count = (UINT)num(0);
-                k.first = (UINT)num(2);
-                k.base = (INT)num(3);
-                k.inst = c.e[1] ? (UINT)num(1) : insts();
-                k.inst0 = c.e[4] ? (UINT)num(4) : this->c->inst0;
+                k.count = whole(num(0));
+                k.first = whole(num(2));
+                k.base = place(num(3));
+                k.inst = c.e[1] ? whole(num(1)) : insts();
+                k.inst0 = c.e[4] ? whole(num(4)) : this->c->inst0;
+                // no further than the index buffer goes: past its end there are only zeros, which draw nothing
+                UINT has = indices();
+                k.count = k.first < has ? std::min(k.count, has - k.first) : 0;
+                sane(k.count, k.inst);
                 go(k);
             }
             break;
@@ -231,13 +260,16 @@ void Run::exec(std::vector<Cmd> &v, int depth) {
                 k.k = Caller::Indexed;
                 k.inst = insts();
                 k.inst0 = this->c->inst0;
-                k.count =
-                    ib ? (UINT)(ib->size / (ib->fmt == DXGI_FORMAT_R16_UINT ? 2 : 4)) : s->ib.SizeInBytes / (s->ib.Format == DXGI_FORMAT_R16_UINT ? 2 : 4);
+                k.count = indices();
                 go(k);
             }
             break;
         }
     }
+}
+
+UINT Run::indices() const {   // how many the index buffer has that is in use now
+    return ib ? (UINT)(ib->size / (ib->fmt == DXGI_FORMAT_R16_UINT ? 2 : 4)) : s->ib.SizeInBytes / (s->ib.Format == DXGI_FORMAT_R16_UINT ? 2 : 4);
 }
 
 void Run::go(const Caller &k) {
@@ -441,6 +473,11 @@ static bool drawMods(List *l, St &s, const Caller &c, int tint) {
                 }
                 Doing part("section", x->name.c_str());
                 r.exec(x->cmds, 0);
+                if (r.endless()) {
+                    warn("%s never ends: its lists run each other over and over. It stays off", x->name.c_str());
+                    x->ready = 3;
+                    r.steps = 0;   // the others go on
+                }
                 if (!x->post.empty())
                     ran.push_back(x);
                 any = true;
@@ -450,8 +487,12 @@ static bool drawMods(List *l, St &s, const Caller &c, int tint) {
     const bool skip = r.skip;
     if (!skip)
         r.go(c);
-    for (Section *x : ran)
+    for (Section *x : ran) {
+        r.steps = 0;
         r.exec(x->post, 0);
+        if (r.endless())
+            x->ready = 3;
+    }
     r.back();
     s.n[T_MOD] += r.drawn;
     s.n[T_DROPPED] += r.dropped;

@@ -45,7 +45,15 @@ std::string trim(const std::string &s);
 bool nextLine(const std::string &t, size_t &at, std::string &line);   // without the spaces around it; false after the last one
 bool splitLine(const std::string &line, std::string &name, std::string &value);   // "name = value", the name in small letters; false without a =
 std::string textOf(const std::vector<BYTE> &b);   // a text file in any format, as UTF-8
-bool readFile(const std::wstring &path, std::vector<BYTE> &out);   // when false, GetLastError says why
+static const u64 TEXTMOST = 16u << 20;   // no .ini or shader is that long
+bool readFile(const std::wstring &path, std::vector<BYTE> &out, u64 most = 1ull << 30);   // when false, GetLastError says why
+std::wstring fullPath(const std::wstring &path);   // whole and tidy, without .. or the wrong kind of slash
+// a file that a mod names, as a whole path. Empty when it isn't in the mods folder: a mod has no business anywhere else on this PC
+std::wstring modFile(const std::wstring &dir, const std::wstring &name);
+// The game may run with more rights than the program that can write in these folders. So a file is only written, or deleted, when it really is
+// where it seems to be: not a link, and not in a folder that leads somewhere else. rel: the file, seen from root
+HANDLE makeOwn(const std::wstring &root, const std::wstring &rel, DWORD share = 0);   // empty, to write in; when it fails, GetLastError says why
+void removeOwn(const std::wstring &root, const std::wstring &rel);
 HMODULE systemDll(const wchar_t *name);   // Windows' own, never a file of that name in the game folder
 u64 fileTime(const std::wstring &path);   // 0 = not there
 

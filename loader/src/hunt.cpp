@@ -159,19 +159,47 @@ static DWORD WINAPI huntThread(void *) {
     return 0;
 }
 
+// any program can write in the shared memory, and the game may see keys that Windows keeps from that program. So only keys nobody types text
+// or numbers with are watched, and only for Windseal
+static bool forOverlay(UINT k) {
+    return (k >= VK_F1 && k <= VK_F24) || (k >= VK_PRIOR && k <= VK_DOWN) || k == VK_INSERT || k == VK_DELETE || k == VK_PAUSE || k == VK_CAPITAL || k == VK_SCROLL ||
+           k == VK_NUMLOCK || k == VK_TAB || (k >= VK_SHIFT && k <= VK_MENU);
+}
+
+bool isWindseal(DWORD process) {
+    static DWORD last;
+    static bool yes;
+    static u64 at;
+    if (process == last && GetTickCount64() - at < 2000)
+        return yes;
+    last = process;
+    at = GetTickCount64();
+    yes = false;
+    if (HANDLE h = process ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process) : nullptr) {
+        wchar_t f[1024];
+        DWORD n = 1024;
+        if (QueryFullProcessImageNameW(h, 0, f, &n))
+            if (auto *b = wcsrchr(f, L'\\'))
+                yes = !_wcsicmp(b + 1, L"Windseal.exe");
+        CloseHandle(h);
+    }
+    return yes;
+}
+
 void overlayKeys() {   // once for each picture
-    if (!g_h || !g_h->app)
+    DWORD app = g_h ? g_h->app : 0;
+    if (!app || !g_isWindseal(app))
         return;
     static bool was[2];
     HWND w = g_inFront();
     DWORD p = 0;
     if (w)
         GetWindowThreadProcessId(w, &p);
-    bool here = p == GetCurrentProcessId() || p == g_h->app;
+    bool here = p == GetCurrentProcessId() || p == app;
     UINT down = 0;
     for (int i = 0; i < 2; i++) {
         UINT k = g_h->key[i];
-        bool d = here && k && k < 256 && g_keyDown((int)k);
+        bool d = here && forOverlay(k) && g_keyDown((int)k);
         if (d && !was[i])
             InterlockedIncrement(&g_h->pressed[i]);
         was[i] = d;
@@ -183,8 +211,41 @@ void overlayKeys() {   // once for each picture
         return;
     DWORD of = 0;
     GetWindowThreadProcessId(want, &of);
-    if (of == g_h->app && !g_toFront(want))   // never anyone else's window
+    if (of == app && !g_toFront(want))   // never anyone else's window
         sayOnce("front", "Windows didn't let the overlay come to the front");
+}
+
+// who may use the shared memory: whoever the game runs as, and whoever is signed in. Those are two when someone else's password let the game start
+static std::wstring sidOf(HANDLE process) {
+    std::wstring r;
+    HANDLE t;
+    if (!process || !OpenProcessToken(process, TOKEN_QUERY, &t))
+        return r;
+    alignas(8) BYTE b[256];
+    DWORD n;
+    wchar_t *s = nullptr;
+    if (GetTokenInformation(t, TokenUser, b, sizeof b, &n) && ConvertSidToStringSidW(((TOKEN_USER *)b)->User.Sid, &s)) {
+        r = s;
+        LocalFree(s);
+    }
+    CloseHandle(t);
+    return r;
+}
+
+static std::wstring whoMay() {
+    std::wstring me = sidOf(GetCurrentProcess()), desk;
+    DWORD p = 0;
+    if (HWND w = GetShellWindow())
+        GetWindowThreadProcessId(w, &p);
+    if (HANDLE h = p ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, p) : nullptr) {
+        desk = sidOf(h);
+        CloseHandle(h);
+    }
+    std::wstring r = L"D:(A;;GA;;;BA)(A;;GA;;;SY)";
+    for (auto &x : { me, desk })
+        if (!x.empty())
+            r += L"(A;;GA;;;" + x + L")";
+    return r + L"S:(ML;;NW;;;ME)";
 }
 
 void huntStart() {
@@ -192,11 +253,12 @@ void huntStart() {
     D3D12_RESOURCE_DESC rd = { D3D12_RESOURCE_DIMENSION_BUFFER, 0, ARGS * 32, 1, 1, 1, DXGI_FORMAT_UNKNOWN, { 1, 0 }, D3D12_TEXTURE_LAYOUT_ROW_MAJOR };
     if (SUCCEEDED(g_dev->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, 0, IID_PPV_ARGS(&g_argBuf))))
         g_argBuf->Map(0, 0, (void **)&g_argMap);
-    wchar_t name[128] = L"Local\\WwmHuntV1";
-    GetEnvironmentVariableW(L"WWMTOOL_TEST_MEMORY", name, 128);
+    wchar_t name[128] = L"Local\\WwmHuntV1", other[100];   // tests give every game one of its own; it has to be one of ours, and fit
+    DWORD len = GetEnvironmentVariableW(L"WWMTOOL_TEST_MEMORY", other, 100);
+    if (len && len < 100 && !wcsncmp(other, L"Local\\Wwm", 9))
+        wcscpy_s(name, other);
     SECURITY_ATTRIBUTES sa = { sizeof sa };
-    ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:(A;;GA;;;IU)(A;;GA;;;BA)(A;;GA;;;SY)S:(ML;;NW;;;ME)", SDDL_REVISION_1, &sa.lpSecurityDescriptor,
-                                                         0);
+    ConvertStringSecurityDescriptorToSecurityDescriptorW(whoMay().c_str(), SDDL_REVISION_1, &sa.lpSecurityDescriptor, 0);
     HANDLE m = CreateFileMappingW(INVALID_HANDLE_VALUE, sa.lpSecurityDescriptor ? &sa : 0, PAGE_READWRITE, 0, sizeof(Hunt), name);
     Hunt *h = m ? (Hunt *)MapViewOfFile(m, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Hunt)) : nullptr;
     if (!h) {
@@ -217,7 +279,8 @@ void huntStart() {
     h->app = 0;
     h->pressed[0] = h->pressed[1] = h->front = 0;
     h->down = 0;
-    h->version = g_hidden ? 10 : 6;   // 8: what's marked also blinks in a frozen picture. 9: or turns yellow or pink. 10: the overlay's keys
+    wcsncpy_s(h->expDir, (g_gameDir + L"\\" + EXPORTS).c_str(), _TRUNCATE);
+    h->version = g_hidden ? 11 : 6;   // 8: what's marked also blinks in a frozen picture. 9: or turns yellow or pink. 10: the overlay's keys. 11: saves in a folder of its own
     h->magic = 0x544E5548;
     g_h = h;
     CloseHandle(CreateThread(0, 0, huntThread, 0, 0, 0));

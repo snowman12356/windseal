@@ -368,6 +368,15 @@ int wmain(int c, wchar_t **v) {
     check("without Windseal no key is watched", !hunt.pressed[0]);
     hunt.app = GetCurrentProcessId();
     hunt.key[0] = VK_INSERT;
+    press(VK_INSERT);
+    check("nor for a program that isn't Windseal", !hunt.pressed[0]);
+    g_isWindseal = [](DWORD) { return true; };
+    for (int k : { (int)'A', (int)'7', VK_SPACE, VK_RETURN, VK_NUMPAD3, VK_OEM_1 }) {
+        hunt.key[0] = k;
+        press(k);
+    }
+    check("nor one that people type with", !hunt.pressed[0]);
+    hunt.key[0] = VK_INSERT;
     hunt.key[1] = VK_CAPITAL;
     press(VK_INSERT);
     press(VK_INSERT);

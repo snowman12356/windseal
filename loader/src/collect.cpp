@@ -22,7 +22,13 @@ static void askId(const D3D12_INDEX_BUFFER_VIEW &v) {
         Buf *b = bufAt(v.BufferLocation);
         if (!b || known(b) || b->read.size() > 20000)
             return;
-        a = { b->res, v.BufferLocation - b->va, ++turn, g_now, v.SizeInBytes, step };
+        if (!hold(a.res, b->res))
+            return;
+        a.off = v.BufferLocation - b->va;
+        a.turn = ++turn;
+        a.frame = g_now;
+        a.size = v.SizeInBytes;
+        a.step = step;
         b->read[a.off] = { a.size, step, 0, a.turn };
     }
     Wr w(g_al);
@@ -76,7 +82,8 @@ bool picAt(St &s, UINT t, Grab *g) {
         auto l = g_live.find(w.res);
         if (l == g_live.end() || l->second != w.gen)
             return false;
-        g->res = w.res;
+        if (!hold(g->res, w.res))
+            return false;
     }
     g->fmt = (DXGI_FORMAT)w.fmt;
     g->mip = w.mip;
@@ -383,7 +390,10 @@ void grabMesh(St &s, const Caller &c, MeshGrab &to) {
         Buf *b = bufAt(va);
         if (!b)
             return false;
-        g.res.push_back(b->res);
+        ComPtr<ID3D12Resource> r_;
+        if (!hold(r_, b->res))
+            return false;
+        g.res.push_back(std::move(r_));
         g.off.push_back(va - b->va);
         *got = (UINT)std::min<u64>(bytes, b->width - (va - b->va));
         if (b->heap == D3D12_HEAP_TYPE_UPLOAD)
@@ -420,12 +430,15 @@ void grabMesh(St &s, const Caller &c, MeshGrab &to) {
 }
 
 void grabMany(St &s, const Caller &c) {
-    Taken *t;
+    std::shared_ptr<Taken> t;
     {
         Wr w(g_hl);
         if (g_many.size() >= 64 && !g_many.count(s.id))
             return;
-        t = &g_many[s.id];
+        auto &at = g_many[s.id];
+        if (!at)
+            at = std::make_shared<Taken>();
+        t = at;
     }
     grabMesh(s, c, t->mesh);
     if (s.pipe->ps) {

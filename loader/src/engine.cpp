@@ -109,7 +109,10 @@ static void runMods(std::vector<Overlay> &over, std::vector<Job> &jobs) {
     if (fw)
         GetWindowThreadProcessId(fw, &fp);
     pollKeys(m, fp == GetCurrentProcessId(), [&](Section *s, bool post) { r.exec(post ? s->post : s->cmds, 0); });
+    r.steps = 0;
     for (auto *s : m.present) {
+        if (s->ready == 3)
+            continue;
         for (auto *x : s->uses)
             if (!x->state)
                 wantResource(x, g_mods);
@@ -118,6 +121,11 @@ static void runMods(std::vector<Overlay> &over, std::vector<Job> &jobs) {
                 wantShader(x, g_mods);
         r.exec(s->cmds, 0);
         r.exec(s->post, 0);
+        if (r.endless()) {
+            warn("[%s] never ends: its lists run each other over and over. It stays off", s->name.c_str());
+            s->ready = 3;
+        }
+        r.steps = 0;
     }
     size_t i = 0;
     bool ch = false;

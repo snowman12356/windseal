@@ -16,9 +16,9 @@ It hides nothing from the game or its anti-cheat. Modding can get an account ban
 - `src\pulse.cpp` how it's going, for the log
 - `src\hunt.cpp` finding for Windseal, over the shared memory `Local\WwmHuntV1` (its layout is in `hunt.h`); `src\collect.cpp` notes what's asked for while the
   game draws, `src\save.cpp` saves it, `src\freeze.cpp` holds the picture still
-- `src\gpu.cpp` loads pictures, meshes and shaders in the background
-- `build.bat <folder>` builds dxgi.dll there; `built\` holds the last tested one
-- `tests\` (this and `built\` aren't in the download) the stand-in game on the game's own DirectX files, a picture compare, a mod reader test, tests of the saved settings (`saved.cpp`), and of `post` lines, damaged mods and faults (`post.cpp`), what the log says when things go wrong (`health.cpp`), small mods
+- `src\gpu.cpp` loads pictures, meshes and shaders in the background; finished shaders are kept in `wwm_dx12\shaders` in the game folder
+- `build.bat <folder>` builds dxgi.dll there (Windseal's own `loader.ps1` does that and writes its checksum down); `built\` holds the last tested one
+- `tests\` (this and `built\` aren't in the download) the stand-in game on the game's own DirectX files, a picture compare, a mod reader test, tests of the saved settings (`saved.cpp`), and of `post` lines, damaged mods and faults (`post.cpp`), of what mods and other programs may not do (`limits.cpp`), what the log says when things go wrong (`health.cpp`), small mods
 
 ## Settings
 Reads `wwm_dx12.ini` (`mods_dir`, `mods_on`, `debug`, `load_dll`), in UTF-8, UTF-16 or this PC's own text format, and so for mods' `.ini` files. Writes `windseal_loader.log` in the game folder.
@@ -26,6 +26,16 @@ Reads `wwm_dx12.ini` (`mods_dir`, `mods_on`, `debug`, `load_dll`), in UTF-8, UTF
 `mesh_ids.ini`, next to `d3dx.ini`, lists meshes that got a new ID in a game update: `old = new`, 8 characters each. It counts for the
 `hash` of every `[TextureOverride]`, one step only. Windseal writes it; it's read again on F10.
 F10 reloads all mods; `[Hunting] reload_config` in `d3dx.ini` changes the key.
+
+## Limits
+The game runs as administrator, and mods come from anyone. So:
+- A mod names files only inside `mods_dir` (`modFile` in `common.cpp`), also in `#include`. `..\Other mod\a.dds` is fine, anything outside is left out and logged.
+- `.bin` shaders that come with a mod aren't used: the loader makes its own from the `.hlsl`.
+- One draw or picture runs at most 100,000 commands, and draws at most 16 million points in place of a mesh; an expression has at most 1,000 parts, an `.ini` 16 MB,
+  a stride 2,048 bytes. A section that never ends is switched off and named in the log.
+- The loader writes only in `wwm_dx12` in the game folder, its log, and `d3dx_user.ini`, and never through a link (`makeOwn`).
+- The shared memory is only for the person who is signed in and who the game runs as. Since version 11 of its layout `expDir` is where the loader says it saves,
+  not where it's told to; `ASK_WHO` answers every 2 seconds at most; only keys nobody types with are watched, and only for a `Windseal.exe`.
 
 ## Works
 Texture swaps, model swaps, hiding by mesh or shader, `handling = skip`, `draw`/`drawindexed` (also `from_caller`, `auto`),

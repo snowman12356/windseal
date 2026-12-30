@@ -61,12 +61,13 @@ struct Run {
     UINT vbSet = 0;
     bool ibSet = false, iaChanged = false;
     u64 patched = 0;
-    int drawn = 0, dropped = 0;
+    int drawn = 0, dropped = 0, steps = 0;
+    bool endless() const { return steps > MOSTSTEPS; }   // broken off: see MOSTSTEPS
     std::vector<Overlay> *over = nullptr;
     std::vector<Job> *jobs = nullptr;
 
     bool table(const ShaderBinds &b, Gpu *g);
-    void shader(Shader *sh);
+    void shader(Shader *sh, int depth);
     ShaderBinds *cur = nullptr;
     Shader *curShader = nullptr;
 
@@ -77,6 +78,9 @@ struct Run {
     UINT insts() { return c->k == Caller::Indirect ? 1 : std::max(1u, c->inst); }
 
     void go(const Caller &k);
+    UINT indices() const;
+    UINT points = 0;
+    void sane(UINT &count, UINT &inst);   // no more than a graphics card can do in a moment
     void same(const Caller &k);
     bool tables();
     void back();   // the game's own state, as if nothing happened

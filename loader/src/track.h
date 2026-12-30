@@ -65,6 +65,17 @@ inline Lock g_vl;
 inline std::map<SIZE_T, Views *> g_views;
 inline std::atomic<u64> g_viewsEpoch{ 1 };
 inline Lock g_tl;
+
+// While a thing of the game's is being destroyed, it's still in our lists until texGone or bufGone gets the lock, and nobody may take hold of
+// it then. DirectX counts who holds it, and the count gives it away: it starts again from 0, or from a number nobody reaches (3221225473 in 2026)
+inline bool hold(ComPtr<ID3D12Resource> &to, ID3D12Resource *r) {   // under the lock of the list it's from
+    ULONG n = r->AddRef();
+    if (n < 2 || n > 1u << 30)
+        return false;
+    to.Attach(r);
+    return true;
+}
+
 inline std::unordered_map<ID3D12Resource *, UINT> g_live;
 
 inline Views *viewsAt(SIZE_T c) {

@@ -14,8 +14,14 @@ static ComPtr<ID3D12CommandQueue> h_q;
 static ComPtr<ID3D12Fence> h_f;
 static ComPtr<ID3D12RootSignature> h_rs;
 static u64 h_fv;
+static std::vector<ComPtr<IUnknown>> h_late;   // what the graphics card may still be using, after it took too long
 
 static bool huntReady() {
+    if (!h_late.empty()) {
+        if (h_f->GetCompletedValue() < h_fv)
+            return false;
+        h_late.clear();
+    }
     if (h_rs)
         return true;
     static bool failed;
@@ -42,7 +48,8 @@ static bool huntReady() {
     return true;
 }
 
-static bool finish(List *l) {
+// used: everything the list needs. It may only be let go once the graphics card is done
+static bool finish(List *l, const std::vector<IUnknown *> &used) {
     if (!works("closing an export", l->Close()))
         return false;
     ID3D12CommandList *x = l;
@@ -53,9 +60,12 @@ static bool finish(List *l) {
         g_h->addTick = GetTickCount();
     }
     bool ok = h_f->GetCompletedValue() >= h_fv;
-    if (!ok)
+    if (!ok) {
+        h_late.assign(used.begin(), used.end());
+        h_late.push_back(l);
         warn("the graphics card didn't finish an export (%llu of %llu, device %s)", h_f->GetCompletedValue(), h_fv,
              errorText(g_dev->GetDeviceRemovedReason()).c_str());
+    }
     return ok;
 }
 
@@ -64,7 +74,7 @@ static bool cantWrite(const std::wstring &path, DWORD e) {   // always false
     return false;
 }
 
-static bool savePicture(const Grab &g, const wchar_t *path, bool thumb = false) {
+static bool savePicture(const Grab &g, const std::wstring &path, bool thumb = false) {   // path: seen from the game folder
     ID3D12Device *d = g_dev;
     D3D12_RESOURCE_DESC rd = g.res->GetDesc();
     UINT w = std::max(1u, (UINT)rd.Width >> g.mip), h = std::max(1u, rd.Height >> g.mip);
@@ -135,9 +145,9 @@ static bool savePicture(const Grab &g, const wchar_t *path, bool thumb = false) 
     a.PlacedFootprint = { 0, { rf, w, h, 1, pitch } };
     l->CopyTextureRegion(&a, 0, 0, 0, &c, 0);
     BYTE *z = 0;
-    if (!finish(l.Get()) || FAILED(rb->Map(0, 0, (void **)&z)) || !z)
+    if (!finish(l.Get(), { g.res.Get(), rt.Get(), rb.Get(), sh.Get(), rh.Get(), ps.Get(), al.Get() }) || FAILED(rb->Map(0, 0, (void **)&z)) || !z)
         return false;
-    HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
+    HANDLE f = makeOwn(g_gameDir, path);
     if (f == INVALID_HANDLE_VALUE)
         return cantWrite(path, GetLastError());
     DWORD n;
@@ -161,7 +171,7 @@ static HRESULT readBack(u64 bytes, ComPtr<ID3D12Resource> &b, ComPtr<ID3D12Comma
     return FAILED(h) ? h : g_dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, a.Get(), 0, IID_PPV_ARGS(&l));
 }
 
-static bool saveMesh(const MeshGrab &m, const wchar_t *path) {
+static bool saveMesh(const MeshGrab &m, const std::wstring &path) {
     u64 total = m.ibBytes;
     for (auto &x : m.s)
         total += (x.bytes + 255) & ~255u;
@@ -182,9 +192,12 @@ static bool saveMesh(const MeshGrab &m, const wchar_t *path) {
         p += (n + 255) & ~255u;
     }
     BYTE *z = 0;
-    if (!finish(l.Get()) || FAILED(b->Map(0, 0, (void **)&z)) || !z)
+    std::vector<IUnknown *> used = { b.Get(), a.Get() };
+    for (auto &x : m.res)
+        used.push_back(x.Get());
+    if (!finish(l.Get(), used) || FAILED(b->Map(0, 0, (void **)&z)) || !z)
         return false;
-    HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
+    HANDLE f = makeOwn(g_gameDir, path);
     if (f == INVALID_HANDLE_VALUE)
         return cantWrite(path, GetLastError());
     bool ok = true;
@@ -241,7 +254,10 @@ void readIds() {
         at += (x.size + 15) & ~15u;
     }
     BYTE *z = nullptr;
-    if (!finish(c.Get()) || FAILED(b->Map(0, 0, (void **)&z)) || !z) {
+    std::vector<IUnknown *> used = { b.Get(), a.Get() };
+    for (auto &x : l)
+        used.push_back(x.res.Get());
+    if (!finish(c.Get(), used) || FAILED(b->Map(0, 0, (void **)&z)) || !z) {
         warn("%zu meshes stay without an ID: reading them back failed", l.size());
         return;
     }
@@ -267,6 +283,31 @@ void readIds() {
         say("%u meshes read back so far", all);
 }
 
+static void ownFolder(const std::wstring &dir) {
+    CreateDirectoryW((g_gameDir + L"\\wwm_dx12").c_str(), 0);
+    CreateDirectoryW((g_gameDir + L"\\" + dir).c_str(), 0);
+}
+
+static void emptyExports() {   // what the last export left. Windseal takes it away itself where it may
+    ownFolder(EXPORTS);
+    std::vector<std::wstring> l;
+    WIN32_FIND_DATAW d;
+    HANDLE h = FindFirstFileW((g_gameDir + L"\\" + EXPORTS + L"\\*").c_str(), &d);
+    if (h == INVALID_HANDLE_VALUE)
+        return;
+    do
+        if (!(d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+            l.push_back(d.cFileName);
+    while (FindNextFileW(h, &d));
+    FindClose(h);
+    for (auto &x : l) {
+        size_t dot = x.find_last_of(L'.');
+        std::wstring e = dot == x.npos ? L"" : x.substr(dot);
+        if (e == L".wwmtex" || e == L".wwmmesh" || x == L"who.bin")
+            removeOwn(g_gameDir, std::wstring(EXPORTS) + L"\\" + x);
+    }
+}
+
 void previews() {
     std::vector<Prev> p;
     {
@@ -280,16 +321,14 @@ void previews() {
     if (p.empty())
         return;
     bool ok = huntReady();
-    std::wstring dir = g_gameDir + L"\\wwm_dx12";
-    CreateDirectoryW(dir.c_str(), 0);
-    dir += L"\\previews";
-    CreateDirectoryW(dir.c_str(), 0);
+    std::wstring dir = L"wwm_dx12\\previews";
+    ownFolder(dir);
     for (auto &x : p) {
         wchar_t n[32];
         swprintf_s(n, L"\\%08x", x.ib);
         std::wstring a = dir + n + L".part", b = dir + n + L".wwmtex";
-        if (ok && savePicture(x.g, a.c_str(), true))
-            MoveFileExW(a.c_str(), b.c_str(), MOVEFILE_REPLACE_EXISTING);
+        if (ok && savePicture(x.g, a, true))
+            MoveFileExW((g_gameDir + L"\\" + a).c_str(), (g_gameDir + L"\\" + b).c_str(), MOVEFILE_REPLACE_EXISTING);
         g_h->addTick = GetTickCount();
     }
 }
@@ -310,7 +349,12 @@ static void waitFor(int n) {
     }
 }
 
-static void exportWho(const wchar_t *dir) {
+static void exportWho() {
+    // for picking someone out, not for following them: one answer every 2 seconds
+    static u64 last;
+    while (last && GetTickCount64() - last < 2000)
+        waitFor(1);
+    last = GetTickCount64();
     {
         Wr w(g_hl);
         g_worn.clear();
@@ -331,9 +375,10 @@ static void exportWho(const wchar_t *dir) {
         g_stood.clear();
     }
     g_h->expFiles = 0;
-    HANDLE f = CreateFileW((std::wstring(dir) + L"\\who.bin").c_str(), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
+    const std::wstring to = std::wstring(EXPORTS) + L"\\who.bin";
+    HANDLE f = makeOwn(g_gameDir, to);
     if (f == INVALID_HANDLE_VALUE) {
-        cantWrite(std::wstring(dir) + L"\\who.bin", GetLastError());
+        cantWrite(to, GetLastError());
         return;
     }
     DWORD n;
@@ -346,7 +391,7 @@ static void exportWho(const wchar_t *dir) {
     sayBlind();
 }
 
-static void exportMany(const wchar_t *dir) {
+static void exportMany() {
     {
         Wr w(g_hl);
         g_many.clear();
@@ -359,9 +404,11 @@ static void exportMany(const wchar_t *dir) {
     g_until = 0;
     waitFor(4);
     std::map<UINT, Taken> l;
-    {
+    {   // copies: one of the game's threads may still be busy with the last one
         Wr w(g_hl);
-        l.swap(g_many);
+        for (auto &x : g_many)
+            l[x.first] = *x.second;
+        g_many.clear();
     }
     bool can = huntReady();
     UINT ok = 0;
@@ -370,15 +417,15 @@ static void exportMany(const wchar_t *dir) {
         addParts(t.mesh, x.first);
         wchar_t n[32];
         swprintf_s(n, L"\\%08x", x.first);
-        std::wstring p = std::wstring(dir) + n;
-        if (!can || !t.mesh.have || !saveMesh(t.mesh, (p + L".wwmmesh").c_str()))
+        std::wstring p = std::wstring(EXPORTS) + n;
+        if (!can || !t.mesh.have || !saveMesh(t.mesh, p + L".wwmmesh"))
             continue;
         ok++;
         if (t.havePic) {
             auto d = t.pic.res->GetDesc();
             while (t.pic.mip + 1 < d.MipLevels && std::max((UINT)d.Width, d.Height) >> t.pic.mip > 512)
                 t.pic.mip++;
-            savePicture(t.pic, (p + L".wwmtex").c_str());
+            savePicture(t.pic, p + L".wwmtex");
         }
         g_h->addTick = GetTickCount();
     }
@@ -390,10 +437,10 @@ static void exportMany(const wchar_t *dir) {
 }
 
 void exportOne() {
-    if (g_h->expIb == ASK_WHO || g_h->expIb == ASK_MANY) {
-        wchar_t to[260];
-        wcsncpy_s(to, (const wchar_t *)g_h->expDir, 259);
-        g_h->expIb == ASK_WHO ? exportWho(to) : exportMany(to);
+    emptyExports();
+    const UINT what = g_h->expIb;
+    if (what == ASK_WHO || what == ASK_MANY) {
+        what == ASK_WHO ? exportWho() : exportMany();
         return;
     }
     {
@@ -403,8 +450,6 @@ void exportOne() {
     }
     g_argN = 0;
     g_noMesh = "";
-    wchar_t dir[260];
-    wcsncpy_s(dir, (const wchar_t *)g_h->expDir, 259);
     u64 t0 = GetTickCount64();
     g_until = t0 + 1200;
     waitFor(26);
@@ -425,13 +470,13 @@ void exportOne() {
     for (auto &x : g) {
         wchar_t n[80];
         swprintf_s(n, L"\\t%02u_%016llx_%d.wwmtex", x.t, x.ps, i++);
-        if (can && savePicture(x, (std::wstring(dir) + n).c_str()))
+        if (can && savePicture(x, std::wstring(EXPORTS) + n))
             ok++;
         g_h->addTick = GetTickCount();
     }
-    bool sm = can && m.have && saveMesh(m, (std::wstring(dir) + L"\\mesh.wwmmesh").c_str());
+    bool sm = can && m.have && saveMesh(m, std::wstring(EXPORTS) + L"\\mesh.wwmmesh");
     const char *no = g_noMesh;
-    say("export of %08x: %zu pictures found, %u saved; mesh %s%s%s, %zu parts; %llu ms", g_h->expIb, g.size(), ok,
+    say("export of %08x: %zu pictures found, %u saved; mesh %s%s%s, %zu parts; %llu ms", what, g.size(), ok,
         sm       ? "saved"
         : m.have ? "not saved"
                  : "not found",

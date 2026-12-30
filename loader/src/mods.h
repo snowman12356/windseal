@@ -146,6 +146,7 @@ struct Mods {
     int files = 0;
 };
 
+static const int MOSTSTEPS = 100000;   // commands a mod may run for one draw or one picture. Lists can run each other, or themselves, without an end
 std::unique_ptr<Mods> loadMods();
 bool saveUser(Mods &m);   // false: not now, try again in a moment
 extern bool (*g_keyDown)(int vk);   // whether a key is down now; only asked while the game is in front
