@@ -178,12 +178,8 @@ public sealed class LibraryPage : Page {
                 Asset got = null;
                 if (Directory.Exists(part))
                     await Task.Run(() => Mods.Delete(part));
-                await Live.Reading.WaitAsync();
-                int n;
                 Library.Reading = part;   // deleting something meanwhile leaves this one alone
-                try {
-                    n = Live.Active ? await hunter.Export(ib, part) : -1;
-                } finally { Live.Reading.Release(); }
+                int n = await Live.Grab.Ask(ib, part);
                 if (n >= 0)
                     try {
                         await Behind(() => got = Library.Add(s, ib, part));

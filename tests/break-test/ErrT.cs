@@ -115,6 +115,48 @@ public static partial class Drive {
         });
     }
 
+    // Live.Busy, and the parts of Grab that need no game
+    static void Run_busy() {
+        New("a");
+        Gui(async f => {
+            var live = f.Live;
+            T("not busy at first", !live.Busy);
+            var a = live.Working();
+            var b = live.Working();
+            a.Dispose();
+            T("two at once: the first to end doesn't end it for the other", live.Busy);
+            a.Dispose();
+            T("ended twice counts once", live.Busy);
+            b.Dispose();
+            T("both done", !live.Busy);
+            try {
+                using (live.Working())
+                    throw new IOException("on purpose");
+            } catch (IOException) { }
+            T("something that goes wrong ends it too", !live.Busy);
+
+            // finding switched off while one waits for its turn
+            bool on = true;
+            using var one = new SemaphoreSlim(0);
+            var g = new Grab(null, one, () => on);
+            var ask = g.Ask(1, Path.Combine(Root, "nowhere"));
+            on = false;
+            one.Release();
+            T("switched off while waiting: nothing is asked of the game", await ask == -1 && !Directory.Exists(Path.Combine(Root, "nowhere")));
+            T("and the next one gets its turn", one.CurrentCount == 1);
+            var set = Path.Combine(Root, "set");
+            Directory.CreateDirectory(set);
+            T("a set without anything in it is empty", Grab.Empty(set) && !Grab.Empty(set + " that isn't there"));
+            T("reading it stops too", await g.ToSet(new() { 5 }, set, a => { a(); return Task.CompletedTask; }, _ => { }) == null);
+            foreach (uint i in new uint[] { 1, 4 })
+                File.WriteAllText(Path.Combine(set, i.ToString("x8") + "_t00.png"), "x");
+            T("and with pictures it isn't", !Grab.Empty(set));
+            // 1 was read; 2 looks the same but is off screen, 3 was added as its twin, 9 is known to look the same; 4 is something else
+            var groups = Grab.Groups(set, new() { 1, 2, 3, 4 }, new() { 2 }, new HashSet<uint> { 3 }, new() { 9 }, (x, y) => x != 4 && y != 4);
+            T("what looks the same goes along with the one that was read", groups.Count == 1 && groups[0].SequenceEqual(new uint[] { 1, 2, 3, 9 }), string.Join(" | ", groups.Select(x => string.Join(",", x))));
+        });
+    }
+
     // the list of mods with many of them: the window stays free, and what takes reading comes in behind it
     static void Run_manymods() {
         var b = New("a");

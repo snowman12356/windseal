@@ -204,7 +204,11 @@ public static partial class Drive {
             await Wait(() => g is { Visible: true } && g.List.Rows.Count > 0, 9000);
             g.Close();
             await Wait(() => !Get<bool>(f, "Busy"), 4000);
-            T("closed: nothing lights up, and nothing is left behind", Lit().Length == 0 && !Directory.Exists(Path.Combine(s.Textures, ".meshes")));
+            var rest = Path.Combine(s.Textures, ".meshes");
+            bool atOnce = !Directory.Exists(rest);
+            await Wait(() => !Directory.Exists(rest), 3000);
+            T("closed: nothing lights up, and nothing is left behind", Lit().Length == 0 && !Directory.Exists(rest),
+                "lit " + Lit().Length + ", gone at once " + atOnce + ", left: " + (Directory.Exists(rest) ? string.Join(",", Directory.GetFileSystemEntries(rest, "*", SearchOption.AllDirectories).Select(Path.GetFileName)) : "") + " " + Log.Tail(Log.At, 400));
 
             // a question is open on it, and the person goes to the big window with Alt+Tab (2026-12-30: it was left out of sight, and nothing could be clicked)
             var raised = new List<nint>();

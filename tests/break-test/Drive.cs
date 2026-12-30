@@ -51,6 +51,10 @@ public static partial class Drive {
     static F Get<F>(object x, string n) {
         if (x is not MainForm)
             return (F)x.GetType().GetField(n, All).GetValue(x);
+        // a value that's worked out, such as Busy, is a property
+        foreach (var part in Within(x))
+            if (part.GetType().GetProperty(n, All | BindingFlags.DeclaredOnly) is { } p && p.PropertyType == typeof(F) && part.GetType().GetField(n, All | BindingFlags.DeclaredOnly) == null)
+                return (F)p.GetValue(part);
         var (o, f) = Field(x, n);
         return (F)f.GetValue(o);
     }

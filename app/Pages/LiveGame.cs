@@ -16,8 +16,30 @@ public sealed class LiveGame : Part {
 
     public bool Active;
     public HashSet<uint> Blink = new();
-    public bool Busy;
     public readonly SemaphoreSlim Reading = new(1);
+    Grab grab;
+    public Grab Grab => grab ??= new(hunter, Reading, () => Active);
+
+    // While something is read that the window has to wait for. It's counted, so when two overlap, the first one to end doesn't end it for the
+    // other; and "using" ends it, also when something goes wrong. From the window's own thread only
+    int working;
+    public bool Busy => working > 0;
+    public IDisposable Working() => new Turn(this);
+
+    sealed class Turn : IDisposable {
+        LiveGame of;
+
+        public Turn(LiveGame g) {
+            of = g;
+            of.working++;
+        }
+
+        public void Dispose() {
+            if (of != null)
+                of.working--;
+            of = null;
+        }
+    }
 
     // starts reading from the game if that isn't on yet; false when the game has to be started first
     public bool GoLive() {

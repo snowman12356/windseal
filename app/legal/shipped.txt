@@ -74,6 +74,7 @@ Source\Core\Dds.cs
 Source\Core\Extras.cs
 Source\Core\Game.cs
 Source\Core\GameWindow.cs
+Source\Core\Grab.cs
 Source\Core\Hiding.cs
 Source\Core\Hunter.cs
 Source\Core\IniFile.cs

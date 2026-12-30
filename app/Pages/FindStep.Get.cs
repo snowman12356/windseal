@@ -1,4 +1,3 @@
-using System.Numerics;
 namespace WwmTool;
 
 // Getting what was found: its pictures and shape, a whole outfit or character, or hiding it
@@ -8,15 +7,15 @@ public sealed partial class FindStep {
     // what's drawn now, sampled for a while so nothing that flickers in and out is missed
     async Task<List<HashSet<uint>>> Watch(int ms) {
         var l = new List<HashSet<uint>>();
-        Live.Busy = true;
         main1.Enabled = false;
         try {
+            using var busy = Live.Working();
             for (int t = 0; t < ms && Live.Active; t += 150) {
                 l.Add(hunter.Meshes(true).Where(m => m.Known).Select(m => m.Ib).ToHashSet());
                 hint.Text = "Looking… stand still";
                 await Task.Delay(150);
             }
-        } finally { Live.Busy = false; main1.Enabled = true; }
+        } finally { main1.Enabled = true; }
         return l;
     }
 
@@ -30,7 +29,7 @@ public sealed partial class FindStep {
             Tick();
             return;
         }
-        var got = OutfitOf(without, saw);
+        var got = Grab.OutfitOf(without, saw);
         if (got.Count == 0)
             throw new UserError("Nothing new showed up. Make sure the outfit is on and your character is in view, then press It's on now again. If you wore the same one before, press Cancel and start over.");
         fit = 0;
@@ -47,9 +46,6 @@ public sealed partial class FindStep {
         justFit = true;
         Tick();
     }
-
-    public static List<uint> OutfitOf(HashSet<uint> off, List<HashSet<uint>> on) =>
-        on.SelectMany(x => x).GroupBy(x => x).Where(g => !off.Contains(g.Key) && g.Count() * 4 >= on.Count * 3).Select(g => g.Key).ToList();
 
     static string Tidy(string n) {
         n = string.Concat(n.Split(Path.GetInvalidFileNameChars()));
@@ -73,51 +69,21 @@ public sealed partial class FindStep {
         Live.Found(l);
         var d = SetDir(l);
         main1.Enabled = ex.Enabled = false;
-        Live.Busy = true;
-        var miss = new List<uint>();
         Live.Blink.Clear();
         hunter.Blink(_ => false);
-        bool whole = false;
+        List<uint> miss = null;
         try {
-            for (int k = 0; k < l.Count; k++) {
-                hint.Text = "Reading pictures" + (l.Count > 1 ? ", " + (k + 1) + " of " + l.Count : "") + ". Keep it on screen…";
-                var tmp = Path.Combine(d, ".part");
-                await Live.Reading.WaitAsync();
-                int n;
-                try {
-                    n = Live.Active ? await hunter.Export(l[k], tmp) : -1;
-                } finally { Live.Reading.Release(); }
-                if (!Live.Active)
-                    return;
-                if (n < 0)
-                    throw new UserError("The game stopped answering.");
-                if (n == 0 && !File.Exists(Path.Combine(tmp, "mesh.wwmmesh")))
-                    miss.Add(l[k]);
-                else {
-                    var m = l[k].ToString("x8");
-                    await Work(() => TextureFile.Convert(tmp, m, d));
-                }
-                if (n >= 0)
-                    Shapes.Keep(d, tmp, l[k].ToString("x8"));
-                if (Directory.Exists(tmp))
-                    Directory.Delete(tmp, true);
-            }
-            whole = Live.Active;
+            using (Live.Working())
+                miss = await Live.Grab.ToSet(l, d, Work, k => hint.Text = "Reading pictures" + (l.Count > 1 ? ", " + (k + 1) + " of " + l.Count : "") + ". Keep it on screen…");
         } finally {
-            Live.Busy = false;
             main1.Enabled = true;
-            bool empty = Directory.Exists(d) && !Directory.EnumerateFiles(d).Any() && !Directory.Exists(Path.Combine(d, "shape"));
-            if (!whole || empty)
+            if (miss == null || Grab.Empty(d))
                 SafeFile.Remove(d);
             Tick();
         }
-        if (!whole)
+        if (miss == null)
             return;
-        // a thing that's off screen now can't be read, but goes along with the one that has the same picture
-        var groups = new List<List<uint>>();
-        foreach (var i in l.Where(i => !miss.Contains(i) && !twins.Contains(i) && File.Exists(Path.Combine(d, i.ToString("x8") + "_t00.png"))))
-            if (!groups.Any(g => g.Contains(i)) && l.Where(q => q != i && (twins.Contains(q) || miss.Contains(q))).Concat(along ?? new()).Where(q => Previews.SameLook(i, q)).Distinct().ToList() is { Count: > 0 } go)
-                groups.Add(go.Prepend(i).ToList());
+        var groups = Grab.Groups(d, l, miss, twins, along ?? new(), Previews.SameLook);
         if (groups.Count > 0) {
             Sets.SaveSame(d, groups.Select(g => g.Select(i => i.ToString("x8")).ToList()).ToList());
             var off = miss.Where(i => groups.Any(g => g.Contains(i))).ToList();
@@ -172,46 +138,6 @@ public sealed partial class FindStep {
 
     readonly HashSet<uint> mine = new();   // what your own character had on, so that Grab NPC can leave you out
 
-    async Task<int> Ask(uint what, string dir) {
-        await Live.Reading.WaitAsync();
-        try {
-            return Live.Active ? await hunter.Export(what, dir) : -1;
-        } finally { Live.Reading.Release(); }
-    }
-
-    // one mesh the loader saved, with its small picture; null when it isn't there
-    static (GameMesh m, string png)? Piece(string dir, uint ib) {
-        string id = ib.ToString("x8"), f = Path.Combine(dir, id), png = f + ".png";
-        if (!File.Exists(f + ".wwmmesh"))
-            return null;
-        var m = GameMesh.Load(f + ".wwmmesh", id);
-        if (!File.Exists(png) && File.Exists(f + ".wwmtex"))
-            using (var b = TextureFile.Small(f + ".wwmtex"))
-                b?.Save(png);
-        return (m, File.Exists(png) ? png : null);
-    }
-
-    // the shapes of these, all at once, each with one small picture. What isn't drawn right now is left out
-    async Task<Dictionary<uint, (Hiding.Thing, string)>> Shapes_(List<uint> l, string dir) {
-        var r = new Dictionary<uint, (Hiding.Thing, string)>();
-        Live.Busy = true;
-        try {
-            hunter.Together(l.ToHashSet());
-            try {
-                if (await Ask(Hunter.Many, dir) < 0)
-                    return r;
-            } finally { hunter.Together(new()); }
-            await Task.Run(() => {
-                foreach (var i in l)
-                    try {
-                        if (Piece(dir, i) is { } p)
-                            r[i] = (Hiding.Split(p.m), p.png);
-                    } catch (Exception e) when (e is not OutOfMemoryException) { Log.Error("Left out a shape that can't be read, " + i.ToString("x8"), e); }
-            });
-        } finally { Live.Busy = false; }
-        return r;
-    }
-
     // one mesh, or some: a list of what's on screen with the one you click in 3D
     async Task OneMesh() {
         if (!Live.Active)
@@ -224,27 +150,21 @@ public sealed partial class FindStep {
         Mark(new());
         hint.Text = "Looking at what's around you…";
         async Task<(Dictionary<uint, float>, HashSet<uint>)> Around() {
-            var dir = Path.Combine(tmp, "around");
-            Live.Busy = true;
-            try {
-                if (await Ask(Hunter.Who, dir) < 0)
-                    return (new(), new());
-                var r = await Task.Run(() => People.Around(People.Read(Path.Combine(dir, "who.bin")), mine));
-                Log.Write("what's around: " + r.far.Count + " meshes have a place, the nearest at " + (r.far.Count == 0 ? "?" : r.far.Values.Min().ToString("0.0")) + " m");
-                return r;
-            } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-                Log.Error("Couldn't read what's around", e);
-                return (new(), new());
-            } finally { Live.Busy = false; }
+            using var busy = Live.Working();
+            return await Live.Grab.Around(Path.Combine(tmp, "around"), mine);
+        }
+        int k = 0;
+        async Task<Dictionary<uint, (Hiding.Thing, string)>> Read(List<uint> l) {
+            using var busy = Live.Working();
+            return await Live.Grab.ShapesOf(l, Path.Combine(tmp, (k++).ToString()));
         }
         try {
-            int k = 0;
             var near = await Around();
             if (!Live.Active)
                 return;
             using var win = new MeshWindow(new() {
                 Now = () => Live.Active ? hunter.Meshes(true) : new(), Picture = Previews.thumbs.GetValueOrDefault, Pictures = l => { if (Live.Active) Previews.Pictures(l); }, Label = s.Label,
-                Mod = i => mods.FirstOrDefault(m => m.On && m.Meshes.Contains(i))?.Name, Read = l => Shapes_(l, Path.Combine(tmp, (k++).ToString())),
+                Mod = i => mods.FirstOrDefault(m => m.On && m.Meshes.Contains(i))?.Name, Read = Read,
                 Show = PointOut, Hidden = i => hunter.Hidden.Contains(i), HideNow = hunter.CanHide ? (l, on) => Try(() => HideNow(l, on)) : null, Colour = hunter.InColour, Around = Around
             }, near);
             main.Over.Beside(win);
@@ -255,8 +175,7 @@ public sealed partial class FindStep {
             wish = win.Want;
             want = win.Picked;
         } finally {
-            await Live.Reading.WaitAsync();   // a shape may still be on its way into that folder
-            Live.Reading.Release();
+            await Live.Grab.Quiet();   // a shape may still be on its way into that folder
             SafeFile.Remove(tmp);
         }
         if (!Live.Active)
@@ -274,104 +193,18 @@ public sealed partial class FindStep {
         if (!Live.Active)
             return false;
         var tmp = Path.Combine(s.Textures, ".character");
-        Live.Busy = true;
         me.Enabled = grab.Enabled = false;
-        List<uint> want = null, far = null;
-        var wish = CharacterWindow.Wish.Nothing;
+        CharacterWindow.Wish wish;
+        List<uint> want, far;
         try {
-            if (Directory.Exists(tmp))
-                Mods.Delete(tmp);
-            hint.Text = "Looking at who's there…";
-            var earlier = Previews.Earlier();
-            if (await Ask(Hunter.Who, tmp) < 0)
-                throw new UserError("The game stopped answering.");
-            var who = await Task.Run(() => People.Sort(People.Read(Path.Combine(tmp, "who.bin"))));
-            if (only != null) {
-                who = People.Wearing(who, only) is { } you ? new() { you } : new();
-                if (who.Count == 0) {
-                    Log.Write("nobody seen wears the new things: " + only.Count);
-                    return false;
-                }
-            }
-            if (who.Count == 0)
-                throw new UserError(npc ? "Nobody found. Stand near them, keep them on screen and try again."
-                    : "Nobody found. Open your character screen, or stand where you can see yourself, and try again.");
-            if (npc)
-                who = People.Others(who, mine);
-            var dirs = who.Select((p, i) => (p, i)).ToDictionary(x => x.p, x => Path.Combine(tmp, x.i.ToString()));
-            for (int k = 0; wish is CharacterWindow.Wish.Nothing or CharacterWindow.Wish.Other; k = (k + 1) % who.Count) {
-                var p = who[k];
-                var dir = dirs[p];
-                var show = only == null ? p.Wears : p.Wears.Where(x => only.Contains(x.Ib)).ToList();
-                Live.Busy = true;
-                if (!Directory.Exists(dir)) {
-                    hint.Text = "Reading " + show.Count + (show.Count == 1 ? " piece" : " pieces") + ". Keep it on screen…";
-                    hunter.Together(show.Select(x => x.Ib).ToHashSet());
-                    try {
-                        if (await Ask(Hunter.Many, dir) < 0)
-                            throw new UserError("The game stopped answering.");
-                    } finally { hunter.Together(new()); }
-                }
-                var things = new List<(Hiding.Thing, string)>();
-                var at = new List<(Matrix4x4 at, Vector3 mid)>();
-                var boxes = new List<(Vector3 lo, Vector3 hi)>();
-                await Work(() => {
-                    foreach (var w in show)
-                        try {
-                            if (Piece(dir, w.Ib) is not { } got)
-                                continue;
-                            var box = Box(got.m);
-                            things.Add((Hiding.Split(got.m), got.png));
-                            at.Add((w.At, (box.lo + box.hi) / 2));
-                            boxes.Add(box);
-                        } catch (Exception e) when (e is not OutOfMemoryException) { Log.Error("Left out a piece that can't be read, " + w.Ib.ToString("x8"), e); }
-                });
-                if (!Live.Active)
-                    return false;
-                var places = People.Places(p.Spot, at);
-                if (things.Count == 0 || npc && !Human()) {
-                    who.Remove(p);
-                    if (who.Count == 0 && only != null)
-                        return false;
-                    if (who.Count == 0)
-                        throw new UserError(npc ? "Nobody found. Stand near them, keep them on screen and try again."
-                            : "That character couldn't be read. Stand still, keep it on screen and try again.");
-                    k--;
-                    continue;
-                }
-                bool Human() {   // by the body alone: a long spear says nothing
-                    var body = Enumerable.Range(0, places.Count).Where(i => places[i].IsIdentity).ToList();
-                    if (body.Count == 0)
-                        return true;
-                    var size = body.Select(i => boxes[i].hi).Aggregate(Vector3.Max) - body.Select(i => boxes[i].lo).Aggregate(Vector3.Min);
-                    return People.Human(size, new Vector3(at[body[0]].at.M21, at[body[0]].at.M22, at[body[0]].at.M23).Length());
-                }
-                await earlier;
-                worn = p.Wears.Select(x => x.Ib).ToList();
-                Live.Busy = false;
-                using var win = new CharacterWindow(things, places, who.Count > 1, x => s.Names.GetValueOrDefault(x.ToString("x8")),
-                    npc ? "Grab NPC" : only != null ? "Grab my outfit" : "Get my character", x => hunter.Hidden.Contains(x), hunter.CanHide ? (l, hide) => Try(() => HideNow(l, hide)) : null, PointOut, Far, hunter.InColour);
-                try {
-                    main.Over.Beside(win);
-                    if (win.ShowDialog(main.Front) != DialogResult.OK)
-                        return false;
-                } finally { PointOut(new()); }
-                wish = win.Want;
-                want = win.Picked;
-                far = win.Along;
-                if (!npc && wish != CharacterWindow.Wish.Other) {
-                    mine.Clear();
-                    mine.UnionWith(p.Wears.Select(x => x.Ib));
-                }
-            }
+            (wish, want, far) = await Dressed(npc, only, tmp);
         } finally {
-            Live.Busy = false;
             worn = new();
             me.Enabled = grab.Enabled = true;
             SafeFile.Remove(tmp);
             Tick();
         }
-        if (!Live.Active)
+        if (wish == CharacterWindow.Wish.Nothing || !Live.Active)
             return false;
         if (wish == CharacterWindow.Wish.Hide)
             await HideIt(want.Concat(far).ToList());
@@ -380,14 +213,70 @@ public sealed partial class FindStep {
         return true;
     }
 
-    static (Vector3 lo, Vector3 hi) Box(GameMesh m) {
-        Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
-        foreach (var i in m.Index.Distinct())
-            if (i < m.Count && m.Pos((int)i) is var p && float.IsFinite(p.LengthSquared())) {
-                lo = Vector3.Min(lo, p);
-                hi = Vector3.Max(hi, p);
+    // shows one person after the other until something is picked. Nothing: it was closed, or there was nobody to show
+    async Task<(CharacterWindow.Wish wish, List<uint> want, List<uint> far)> Dressed(bool npc, List<uint> only, string tmp) {
+        const string nobody = "Nobody found. Stand near them, keep them on screen and try again.";
+        List<People.Person> who;
+        Task earlier;
+        using (Live.Working()) {
+            if (Directory.Exists(tmp))
+                Mods.Delete(tmp);
+            hint.Text = "Looking at who's there…";
+            earlier = Previews.Earlier();
+            who = await Live.Grab.Who(tmp);
+        }
+        if (only != null) {
+            who = People.Wearing(who, only) is { } you ? new() { you } : new();
+            if (who.Count == 0) {
+                Log.Write("nobody seen wears the new things: " + only.Count);
+                return default;
             }
-        return lo.X <= hi.X ? (lo, hi) : default;
+        }
+        if (who.Count == 0)
+            throw new UserError(npc ? nobody : "Nobody found. Open your character screen, or stand where you can see yourself, and try again.");
+        if (npc)
+            who = People.Others(who, mine);
+        var dirs = who.Select((p, i) => (p, i)).ToDictionary(x => x.p, x => Path.Combine(tmp, x.i.ToString()));
+        for (int k = 0; ; k = (k + 1) % who.Count) {
+            var p = who[k];
+            var show = only == null ? p.Wears : p.Wears.Where(x => only.Contains(x.Ib)).ToList();
+            Grab.Look look = null;
+            using (Live.Working()) {
+                if (!Directory.Exists(dirs[p])) {
+                    hint.Text = "Reading " + show.Count + (show.Count == 1 ? " piece" : " pieces") + ". Keep it on screen…";
+                    await Live.Grab.Clothes(show, dirs[p]);
+                }
+                await Work(() => look = Grab.Dress(p, show, dirs[p]));
+                if (!Live.Active)
+                    return default;
+                if (look.Things.Count > 0 && (!npc || look.Human))
+                    await earlier;
+            }
+            if (look.Things.Count == 0 || npc && !look.Human) {
+                who.Remove(p);
+                if (who.Count == 0 && only != null)
+                    return default;
+                if (who.Count == 0)
+                    throw new UserError(npc ? nobody : "That character couldn't be read. Stand still, keep it on screen and try again.");
+                k--;
+                continue;
+            }
+            worn = p.Wears.Select(x => x.Ib).ToList();
+            using var win = new CharacterWindow(look.Things, look.Places, who.Count > 1, x => s.Names.GetValueOrDefault(x.ToString("x8")),
+                npc ? "Grab NPC" : only != null ? "Grab my outfit" : "Get my character", x => hunter.Hidden.Contains(x), hunter.CanHide ? (l, hide) => Try(() => HideNow(l, hide)) : null, PointOut, Far, hunter.InColour);
+            try {
+                main.Over.Beside(win);
+                if (win.ShowDialog(main.Front) != DialogResult.OK)
+                    return default;
+            } finally { PointOut(new()); }
+            if (win.Want == CharacterWindow.Wish.Other)
+                continue;
+            if (!npc) {
+                mine.Clear();
+                mine.UnionWith(p.Wears.Select(x => x.Ib));
+            }
+            return (win.Want, win.Picked, win.Along);
+        }
     }
 
     // whole things, straight from step 1

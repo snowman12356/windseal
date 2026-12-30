@@ -248,7 +248,7 @@ public static partial class Drive {
         }
         {
             HashSet<uint> S(params uint[] x) => x.ToHashSet();
-            var g = FindStep.OutfitOf(S(1, 2, 3), new() { S(1, 2, 8, 9), S(1, 8, 9, 50), S(1, 3, 8, 9), S(2, 8, 9), S(1, 8) });
+            var g = Grab.OutfitOf(S(1, 2, 3), new() { S(1, 2, 8, 9), S(1, 8, 9, 50), S(1, 3, 8, 9), S(2, 8, 9), S(1, 8) });
             T("outfit = new and steady, passers-by ignored", g.OrderBy(x => x).SequenceEqual(new uint[] { 8, 9 }), string.Join(",", g));
         }
     }
