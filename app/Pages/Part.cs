@@ -30,6 +30,7 @@ public abstract class Part {
     protected void Try(Action a, [CallerArgumentExpression(nameof(a))] string what = null) => main.Try(a, what);
     protected void TryAsync(Func<Task> a, [CallerArgumentExpression(nameof(a))] string what = null) => main.TryAsync(a, what);
     protected Task Work(Action a) => main.Work(a);
+    protected Task Quick(Action a) => main.Quick(a);   // the window goes on taking clicks
     protected Task Behind(Action a) => main.Behind(a);
     protected static Task Now(Action a) => MainForm.Now(a);
 

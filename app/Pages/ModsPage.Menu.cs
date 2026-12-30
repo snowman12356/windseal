@@ -2,16 +2,40 @@ using System.Text.RegularExpressions;
 namespace WwmTool;
 
 public sealed partial class ModsPage {
-    Task Flip() => Switch(Sel());
+    Task Flip() => Switch(mg.CurrentRow?.Tag as Mod ?? throw new UserError("Pick a mod in the list first."));
 
+    readonly SemaphoreSlim switches = new(1);
+
+    // Clicks that come while this is at work count too, on this mod or another: they're done one after the other. So each looks up again what the
+    // mod is by then
     public async Task Switch(Mod m) {
-        await Alter(() => {
-            if (!m.On) {
-                Mods.Ready();
-                IniText.Fix(m);
+        using var busy = main.Hold();   // from the first click to the last
+        await switches.WaitAsync();
+        try {
+            bool live = hunter is { CanReload: true };
+            string dir = null;
+            try {
+                await Quick(() => {
+                    var l = Mods.List(s);
+                    var now = l.FirstOrDefault(x => x.Dir.Equals(m.Dir, StringComparison.OrdinalIgnoreCase)) ?? l.FirstOrDefault(x => Order.Key(x).Equals(Order.Key(m), StringComparison.OrdinalIgnoreCase))
+                        ?? throw new UserError("\"" + m.Name + "\" isn't there any more.");
+                    if (!now.On) {
+                        Mods.Ready();
+                        IniText.Fix(now);
+                    }
+                    dir = Mods.Set(s, now, !now.On);
+                    if (live)
+                        Mods.Fix(s);
+                    Order.Apply(s);
+                });
+            } finally {
+                while (mg.Dragging)   // the list is made anew
+                    await Task.Delay(30);
+                LoadMods(dir);
             }
-            return Mods.Set(s, m, !m.On);
-        });
+            if (live)
+                await Tell();
+        } finally { switches.Release(); }
     }
 
     async Task RenameMod() {
