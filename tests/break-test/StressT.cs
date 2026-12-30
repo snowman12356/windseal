@@ -1569,6 +1569,7 @@ public static partial class Drive {
             async Task DeleteAll() {
                 f.Go("Library");
                 await Task.Delay(400);
+                await Wait(() => wall.Items.Count == Directory.GetDirectories(s.Library).Count(d => !d.EndsWith(".part")));   // a slow drive takes longer
                 Call(wall, "OnKeyDown", new KeyEventArgs(Keys.Control | Keys.A));
                 await Task.Delay(50);
                 await Clicks(Get<AntdUI.Button>(f, "libDelete"));

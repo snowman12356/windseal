@@ -61,9 +61,11 @@ public static partial class Drive {
                     Get<int>(f, "stepNow") == 1 && Mods.List(s).Count == 0 && !Directory.Exists(Path.Combine(s.Textures, ".character")));
                 T("nothing was marked or blinking after it",
                     hunter.Rows().All(r => r.Flag == 0), string.Join(",", hunter.Rows().Select(r => r.Flag).Distinct()));
-                await Go(c => { if (turn < 3) B(c, "Someone else").PerformClick(); else c.Close(); });
-                T("someone else, and back to the first",
-                    bad == null && seen.Count == 3 && seen[1].Split('+').Length == 1 && seen[2] == seen[0], bad?.ToString() ?? string.Join(" | ", seen));
+                await Go(c => {
+                    T("the third mesh stands alone, so it's nobody", !Buttons(c).Any(x => x.Text == "Someone else"));
+                    c.Close();
+                });
+                T("only one person was shown", bad == null && seen.Count == 1, bad?.ToString() ?? string.Join(" | ", seen));
                 await Go(c => {
                     var v = c.View;
                     T("one click picks a whole thing", v.Parts == 3);

@@ -27,7 +27,7 @@ $canLive = (Test-Path "$standin\wwm.exe") -and (Test-Path $Loader) -and $Game -a
 if (!$Suites) { $Suites = $quiet; if ($canLive) { $Suites = $live + $quiet } else { 'The live suites are left out: they need tests\ui\standin, loader\built\dxgi.dll and the game''s D3D12 folder.' } }
 
 New-Item -ItemType Directory $Work -Force | Out-Null; $Work = (Resolve-Path $Work).Path; $bin = "$Work\bin"
-$log = dotnet build "$Drive\drive.csproj" -c Release "-p:AppSrc=$((Resolve-Path $App).Path)" "-p:BaseIntermediateOutputPath=$Work\obj\" -o $bin 2>&1
+$log = dotnet build "$Drive\drive.csproj" -c Release "-p:AppSrc=$((Resolve-Path $App).Path)" "-p:BaseIntermediateOutputPath=$Work/obj/" -o $bin 2>&1
 if ($LASTEXITCODE) { $log | Select-Object -Last 20; exit 1 }
 
 # every suite has a folder, a desktop, a stand-in game and shared memory of its own, so they can't get in each other's way
