@@ -126,12 +126,16 @@ public static class Library {
         Mods.StillInUse(left);
     }
 
-    // pictures nothing points to any more, and what a stopped run left behind
+    // the folder the game is saving a thing into right now, or null. That one is no leftover
+    public static volatile string Reading;
+
+    // pictures nothing points to any more, and what a stopped run left behind. It may not run beside Add, which makes both
     public static void Sweep(Settings s) {
         if (!Directory.Exists(s.Library))
             return;
         foreach (var d in Directory.GetDirectories(s.Library, "*.part"))
-            SafeFile.Remove(d);
+            if (!d.Equals(Reading, StringComparison.OrdinalIgnoreCase))
+                SafeFile.Remove(d);
         var shared = Path.Combine(s.Library, Shared);
         if (Directory.Exists(shared))
             foreach (var f in Directory.GetFiles(shared))

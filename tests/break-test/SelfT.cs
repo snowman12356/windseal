@@ -264,6 +264,18 @@ public static partial class Drive {
         T("shapes written", Shapes.Write(new Settings(), d) == 2);
         File.Copy(Shapes.Out(d), Shapes.Back(d));
         T("the same shape isn't a change", Shapes.Changed(d, Shapes.Back(d)).Count == 0);
+        // a .glb of your own over the shape Blender sent
+        var sent = File.ReadAllBytes(Shapes.Back(d));
+        var mineGlb = Path.Combine(Root, "mine.glb");
+        File.WriteAllBytes(mineGlb, sent.Concat(new byte[4]).ToArray());
+        string[] Kept() => Directory.GetFiles(d, "edited shape 2*.glb");
+        Shapes.Take(d, mineGlb);
+        T("a dropped .glb keeps the shape that was there", Kept().Length == 1 && File.ReadAllBytes(Kept()[0]).AsSpan().SequenceEqual(sent) && new FileInfo(Shapes.Back(d)).Length == sent.Length + 4);
+        Shapes.Take(d, mineGlb);
+        T("the same one again keeps nothing more", Kept().Length == 1);
+        T("a file that's no shape changes nothing", Err(() => Shapes.Take(d, Path.Combine(d, "nothing.glb"))) != null && new FileInfo(Shapes.Back(d)).Length == sent.Length + 4);
+        File.Delete(Kept()[0]);
+        File.WriteAllBytes(Shapes.Back(d), sent);
         var t = Path.Combine(d, "built");
         Directory.CreateDirectory(t);
         foreach (var (m, e) in Shapes.Load(d).Join(GameMesh.ReadGlb(Shapes.Back(d)), m => m.Id, e => e.Id, (m, e) => (m, e))) {

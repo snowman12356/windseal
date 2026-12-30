@@ -150,7 +150,7 @@ public sealed class LibraryPage : Page {
         try {
             await before;   // two at a time would delete each other's files
             var have = assets.Select(a => Convert.ToUInt32(a.Id, 16)).ToHashSet();   // a changed mesh is collected again
-            await Task.Run(() => { Directory.CreateDirectory(s.Library); Library.Sweep(s); });
+            await Behind(() => { Directory.CreateDirectory(s.Library); Library.Sweep(s); });
             while (collecting && mine == run && Live.Active) {
                 if (!hunter.Connected) {
                     why = "The game closed.";
@@ -180,12 +180,13 @@ public sealed class LibraryPage : Page {
                     await Task.Run(() => Mods.Delete(part));
                 await Live.Reading.WaitAsync();
                 int n;
+                Library.Reading = part;   // deleting something meanwhile leaves this one alone
                 try {
                     n = Live.Active ? await hunter.Export(ib, part) : -1;
                 } finally { Live.Reading.Release(); }
                 if (n >= 0)
                     try {
-                        got = await Task.Run(() => Library.Add(s, ib, part));
+                        await Behind(() => got = Library.Add(s, ib, part));
                     } catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or ExternalException) {
                         Log.Error("Couldn't add " + ib.ToString("x8") + " to the library", e);
                         if (!Library.Room(s))
@@ -201,6 +202,7 @@ public sealed class LibraryPage : Page {
                     SafeFile.Remove(part);
             }
         } finally {
+            Library.Reading = null;
             done.SetResult();
             if (mine == run)
                 collecting = false;

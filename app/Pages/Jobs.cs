@@ -39,6 +39,14 @@ public sealed class Jobs : IMessageFilter {
         }
     }
 
+    // the same queue, for work nobody asked for by a click, such as collecting: the window goes on taking clicks
+    public async Task Behind(Action job) {
+        await one.WaitAsync();
+        try {
+            await Task.Run(job);
+        } finally { one.Release(); }
+    }
+
     // mouse and keyboard only, and only for this window: moving it, painting and its small question windows go on as usual
     public bool PreFilterMessage(ref Message m) => m.Msg is >= 0x100 and <= 0x109 or >= 0x200 and <= 0x20E && Control.FromChildHandle(m.HWnd)?.FindForm() == window;
 }

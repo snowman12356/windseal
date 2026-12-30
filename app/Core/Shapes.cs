@@ -58,6 +58,18 @@ public static class Shapes {
         return r;
     }
 
+    // an edited shape from somewhere else. The one that was here, which Blender may have sent, is kept beside it
+    public static void Take(string set, string glb) {
+        GameMesh.ReadGlb(glb);
+        var at = Back(set);
+        if (Path.GetFullPath(glb).Equals(Path.GetFullPath(at), StringComparison.OrdinalIgnoreCase))
+            return;
+        var now = File.ReadAllBytes(glb);
+        if (File.Exists(at) && !File.ReadAllBytes(at).AsSpan().SequenceEqual(now))
+            File.Copy(at, Mods.Unique(Path.Combine(set, "edited shape " + File.GetLastWriteTime(at).ToString("yyyy-MM-dd HH.mm.ss") + ".glb")));
+        SafeFile.Write(at, now);
+    }
+
     // a dry run, so problems show up before anything is made
     public static (int changed, List<string> notes) Try(string set, string glb) {
         var n = new List<string>();

@@ -222,6 +222,29 @@ public static partial class Drive {
                 File.SetAttributes(f, FileAttributes.Normal);
             Directory.Delete(d, true);
         }
+        // the game's settings file can't be written, and a scanner has a file open in whatever was restored so far
+        File.WriteAllText(b.M(@"Hat\mine.txt"), "newer than the backup");
+        using (new FileStream(Path.Combine(b.W, "wwm_dx12.ini"), FileMode.Open, FileAccess.Read, FileShare.Read)) {
+            FileStream scan = null;
+            bool stop = false;
+            var t = new Thread(() => {
+                while (!stop)
+                    if (Directory.GetDirectories(b.Dir, "mods.old*").Length > 0)
+                        try {
+                            scan = new FileStream(b.M(@"Hat\hat.dds"), FileMode.Open, FileAccess.Read, FileShare.Read);
+                            return;
+                        } catch (IOException) { }
+            });
+            t.Start();
+            e = Err(() => Backups.Restore(s, one));
+            stop = true;
+            t.Join();
+            scan?.Dispose();
+        }
+        T("a restore that fails leaves your mods as they were", e != null && File.Exists(b.M(@"Hat\mine.txt")) && Mods.List(s).Count == 3, e);
+        T("and nothing beside them", !Directory.GetDirectories(b.Dir, "mods*").Any(d => d != b.Mods), string.Join(",", Directory.GetDirectories(b.Dir, "mods*").Select(Path.GetFileName)));
+        T("and the game's settings", LoaderIni.ModsDir(b.W) == b.Mods, LoaderIni.ModsDir(b.W));
+        File.Delete(b.M(@"Hat\mine.txt"));
         s.BackupsDir = b.Mods + " backups";
         e = Err(() => Backups.Make(s, "beside"));
         T("a backups folder beside the mods folder is allowed", e == null, e);

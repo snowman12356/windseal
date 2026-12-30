@@ -196,6 +196,16 @@ public static partial class Drive {
             Stored() + " stored");
         Library.Delete(s, new() { two });
         T("deleting both leaves none", Stored() == 0, Stored() + " stored");
+        // deleted while the game saves another thing
+        string now = Path.Combine(s.Library, "00000003.part"), old = Path.Combine(s.Library, "00000004.part");
+        Directory.CreateDirectory(now);
+        Directory.CreateDirectory(old);
+        Library.Reading = now;
+        Library.Delete(s, new());
+        T("what's being collected stays, what a stopped run left goes", Directory.Exists(now) && !Directory.Exists(old));
+        Library.Reading = null;
+        Library.Sweep(s);
+        T("and it goes once nobody is at it", !Directory.Exists(now));
     }
 
     // 3,000 things: opening, searching and scrolling have to stay quick

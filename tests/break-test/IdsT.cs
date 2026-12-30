@@ -53,6 +53,19 @@ public static partial class Drive {
             T("a packed mod carries the new ID", r.ReadToEnd() == was["Hat two"].Replace("0A1B2C3D", "abcdef01"));
         T("only in this mod: the old ID in the file is found by its new one", Mods.SwapId(Find(b, "Hat two"), 0xabcdef01, 0x55556666, MeshIds.Read(s)) == 1
             && Now("Hat two") == "55556666" && Now("Hat") == "abcdef01");
+        // only the ID changes, whatever the text is saved as
+        foreach (var (n, enc) in new (string, System.Text.Encoding)[] { ("UTF-8", new System.Text.UTF8Encoding(false)), ("UTF-8 with a mark", new System.Text.UTF8Encoding(true)), ("UTF-16", System.Text.Encoding.Unicode) }) {
+            var text = "; 衣服 é\r\n[TextureOverride_F]\r\nhash = 0f0f0f0f\r\nps-t0 = Resource_F\r\n[Resource_F]\r\nfilename = 衣服.dds\r\n";
+            var d = Mod(b, "Format", "");
+            var f = Path.Combine(d, "Format.ini");
+            File.WriteAllText(f, text, enc);
+            var bytes = File.ReadAllBytes(f);
+            int c1 = Mods.SwapId(Find(b, "Format"), 0x0f0f0f0f, 0x0e0e0e0e);
+            T("only in this mod, saved as " + n + ": the names in the file stay whole", c1 == 1 && IniText.Read(f) == text.Replace("0f0f0f0f", "0e0e0e0e"), IniText.Read(f));
+            var kept = Directory.GetFiles(Path.Combine(Settings.Home, "Ini history", "Format"), "*.ini", SearchOption.AllDirectories).Max(StringComparer.Ordinal);
+            T("and the copy in Ini history is the file as it was", File.ReadAllBytes(kept).AsSpan().SequenceEqual(bytes));
+            Mods.Delete(d);
+        }
         T("an ID from the list can't be the new one", Friendly(Err(() => Mods.SwapId(Find(b, "Hat two"), 0x55556666, 0x0a1b2c3d, MeshIds.Read(s)))));
         var set = Set(b, "0a1b2c3d");
         foreach (var n in new[] { "Hat", "Shape" })

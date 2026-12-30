@@ -61,6 +61,8 @@ public static partial class Mods {
     static readonly Regex Matching = new(@"^(hash|match_\w+|filter_index|iteration|analyse_options|stereomode|format|width|height|width_multiply|height_multiply|override_byte_stride|override_vertex_count|uav_byte_stride|expand_region_copy|deny_cpu_read|allow_duplicate_hash|depth_filter|partner|model)\s*=",
         RegexOptions.IgnoreCase);
 
+    static readonly Encoding Plain = new UTF8Encoding(false);
+
     // the file as it was goes to Ini history first, so "Last version" in the .ini editor undoes this
     // a is the ID it has now, which the .ini may still have as an older one
     public static int SwapId(Mod m, uint a, uint b, Dictionary<uint, uint> ids = null) {
@@ -70,7 +72,10 @@ public static partial class Mods {
         int n = 0;
         var todo = new List<(string file, byte[] was, byte[] now)>();
         foreach (var f in m.Inis) {
-            var t = File.ReadAllText(f, Encoding.Latin1);
+            // byte for byte, so that only the ID changes, whatever format the text is in. The ones with two bytes a letter become UTF-8
+            var was = File.ReadAllBytes(f);
+            var enc = IniText.IsWide(was) ? Plain : Encoding.Latin1;
+            var t = enc == Plain ? IniText.Text(was) : enc.GetString(was);
             var u = MeshIds.Swap(t, x => {
                 if ((ids?.Now(x) ?? x) != a)
                     return x;
@@ -79,7 +84,7 @@ public static partial class Mods {
             });
             if (u == t)
                 continue;
-            todo.Add((f, Encoding.Latin1.GetBytes(t), Encoding.Latin1.GetBytes(u)));
+            todo.Add((f, was, enc.GetBytes(u)));
         }
         int done = 0;
         try {

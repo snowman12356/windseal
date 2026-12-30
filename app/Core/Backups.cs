@@ -80,7 +80,8 @@ public static class Backups {
         ? Directory.GetDirectories(s.Backup).Where(d => !d.EndsWith(".part") && File.Exists(Path.Combine(d, "mods", "d3dx.ini"))).OrderByDescending(x => x).ToList()
         : new();
 
-    // all of it or nothing: when a step fails, the mods and the game's files go back to how they were
+    // All of it or nothing. The backup is copied beside the mods folder first, and only when that and the game's files are done do the two
+    // folders change places. So nothing half-made ever has to be deleted before your mods can come back
     public static void Restore(Settings s, string b) {
         Game.NeedClosed();
         if (!File.Exists(Path.Combine(b, "mods", "d3dx.ini")))
@@ -91,23 +92,31 @@ public static class Backups {
         if (had)
             Make(s, "before restore");
         var before = GameFiles.Select(f => Path.Combine(s.Win64r, f)).ToDictionary(p => p, p => File.Exists(p) ? File.ReadAllBytes(p) : null);
-        var old = Mods.Unique(s.ModsDir.TrimEnd('\\') + ".old");
-        if (had)
-            Directory.Move(s.ModsDir, old);
+        string old = Mods.Unique(s.ModsDir.TrimEnd('\\') + ".old"), next = Mods.Unique(s.ModsDir.TrimEnd('\\') + ".new");
         try {
-            Mods.CopyDir(Path.Combine(b, "mods"), s.ModsDir);
+            Mods.CopyDir(Path.Combine(b, "mods"), next);
             PutGameFiles(s, b);
+            Swap(s.ModsDir, old, next, had);
         } catch {
             foreach (var (p, was) in before)
                 SafeFile.Quietly("put back " + p, () => PutBack(p, was));
-            if (Directory.Exists(s.ModsDir))
-                Mods.Delete(s.ModsDir);
-            if (had)
-                Directory.Move(old, s.ModsDir);
+            SafeFile.Remove(next);
             throw;
         }
         if (had)
             SafeFile.Remove(old);
+    }
+
+    static void Swap(string at, string old, string next, bool had) {
+        if (had)
+            Directory.Move(at, old);
+        try {
+            Directory.Move(next, at);
+        } catch (Exception e) {
+            if (had && !SafeFile.Quietly("put back " + at, () => Directory.Move(old, at)))
+                throw new Exception("The restore stopped halfway. Your mods are safe, in this folder:\n" + old + "\n\nRename it back to \"" + Path.GetFileName(at.TrimEnd('\\')) + "\".", e);
+            throw;
+        }
     }
 
     internal static void PutBack(string p, byte[] was) {

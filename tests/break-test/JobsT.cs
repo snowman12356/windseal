@@ -27,6 +27,14 @@ public static partial class Drive {
             }
             await all;
             T("one at a time, in order", most == 1 && order.SequenceEqual(new[] { 0, 1, 2, 3 }), most + ": " + string.Join(",", order));
+            bool behind = false;
+            var quiet = jobs.Behind(() => { Thread.Sleep(150); behind = true; });
+            await Task.Delay(30);
+            T("work behind the window takes no clicks away", !jobs.Working && !f.UseWaitCursor && !behind);
+            bool after = false;
+            await jobs.Run(() => after = behind);
+            await quiet;
+            T("and a job you ask for waits for it", after);
             T("free again", !jobs.Working && !f.UseWaitCursor);
             var e = "";
             try {

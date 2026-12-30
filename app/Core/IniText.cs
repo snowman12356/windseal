@@ -20,6 +20,8 @@ public static class IniText {
 
     public static bool Good(byte[] b) => Wide(b) == null && Try(b, Strict) != null;
 
+    public static bool IsWide(byte[] b) => Wide(b) != null;
+
     // UTF-16 and UTF-32, which start with a mark. Without it, every other byte of a UTF-16 .ini is empty
     static (Encoding e, int skip)? Wide(byte[] b) {
         if (b.Length >= 4 && b[0] == 0xFF && b[1] == 0xFE && b[2] == 0 && b[3] == 0)

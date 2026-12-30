@@ -257,6 +257,7 @@ public sealed class MainForm : Form {
 
     readonly Jobs jobs;
     public Task Work(Action a) => jobs.Run(a);
+    public Task Behind(Action a) => jobs.Behind(a);
 
     public static Task Now(Action a) {
         a();

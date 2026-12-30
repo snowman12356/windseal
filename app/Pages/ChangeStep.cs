@@ -27,7 +27,7 @@ public sealed partial class ChangeStep : Part {
         sets.SelectedIndexChanged += (_, _) => LoadGallery((sets.SelectedValue as SetItem)?.Dir);
         var view = Ui.Stack(Ui.Bar(sets, Ui.InkBtn("Next  →", (_, _) => Make.Step(3), true), allPics,
             Ui.InkBtn("Open folder", (_, _) => Try(() => { Directory.CreateDirectory(s.Textures); Shell.Open(Directory.Exists(setDir) ? setDir : s.Textures); })),
-            Ui.InkBtn("Remove these", (_, _) => Try(RemoveSet)), Ui.InkBtn("Start over", (_, _) => Try(Make.StartOver))),
+            Ui.InkBtn("Remove these", (_, _) => TryAsync(RemoveSet)), Ui.InkBtn("Start over", (_, _) => Try(Make.StartOver))),
             shapeBar = Ui.Bar(hideParts = Ui.InkBtn("Hide parts…", (_, _) => Try(HideParts)), Ui.InkBtn("Edit its shape in Blender", (_, _) => Try(OpenBlender)),
                 glbBtn = Ui.InkBtn("Use a .glb file…",
                     (_, _) => {
@@ -51,7 +51,7 @@ public sealed partial class ChangeStep : Part {
     }
 
     // the whole picture set goes to the Recycle Bin, so a wrong click can be undone
-    void RemoveSet() {
+    async Task RemoveSet() {
         var dir = setDir ?? throw new Exception("There's no picture set to remove.");
         if (!Directory.Exists(dir)) {
             LoadGallery(null);
@@ -64,7 +64,7 @@ public sealed partial class ChangeStep : Part {
             return;
         LoadGallery(null);
         try {
-            Bin.Send(dir);
+            await Work(() => Bin.Send(dir));
         } finally { LoadSets(null); }
     }
 
@@ -90,9 +90,7 @@ public sealed partial class ChangeStep : Part {
     public void TakeShape(string f) {
         if (setDir == null || !Directory.Exists(Path.Combine(setDir, "shape")))
             throw new Exception("Pick the set this shape belongs to in step 2 first.");
-        GameMesh.ReadGlb(f);
-        if (!Path.GetFullPath(f).Equals(Shapes.Back(setDir), StringComparison.OrdinalIgnoreCase))
-            File.Copy(f, Shapes.Back(setDir), true);
+        Shapes.Take(setDir, f);
         Make.stepNow = 2;
         Go("Make a mod");
         shapeSeen = default;
@@ -264,7 +262,9 @@ public sealed partial class ChangeStep : Part {
             } finally { Live.Reading.Release(); }
             if (!File.Exists(Path.Combine(tmp, "mesh.wwmmesh")))
                 return;
-            await Task.Run(() => {
+            await Behind(() => {
+                if (!Directory.Exists(d))   // removed in the meantime
+                    return;
                 TextureFile.Convert(tmp, id, d);
                 Shapes.Keep(d, tmp, id);
                 Shapes.WriteFar(s, d);
