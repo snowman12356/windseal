@@ -28,6 +28,24 @@ public sealed partial class FindStep : Part {
         slim = on;
         hg.Columns[3].Visible = !on;
         ask.Padding = new(0, LogicalToDeviceUnits(on ? 4 : 30), 0, LogicalToDeviceUnits(8));
+        // there it is a slim list, one thing under the other
+        acts.FlowDirection = on ? FlowDirection.TopDown : FlowDirection.LeftToRight;
+        acts.WrapContents = !on;
+        foreach (InkButton b in row) {
+            b.As = on ? InkButton.Shape.Row : InkButton.Shape.Frame;
+            SizeOne(b);
+        }
+    }
+
+    FlowLayoutPanel acts;
+
+    void SizeOne(Control b) {
+        int U(int n) => LogicalToDeviceUnits(n);
+        b.Margin = slim ? new(0, 0, 0, U(1)) : new(0, 0, U(10), U(8));
+        b.Size = slim ? new(Math.Max(U(120), acts.ClientSize.Width), U(42))
+            : new(Math.Max(U(130), TextRenderer.MeasureText(b.Text, b.Font).Width + U(44)), U(46));
+        if (slim)
+            b.Height = U(38);
     }
 
     // Windows shuffles what's in a row when it moves to another window
@@ -45,9 +63,19 @@ public sealed partial class FindStep : Part {
     HashSet<uint> baseline;
     Finder finder;
     readonly Label ask = Ui.Txt("", false, 14f, true), hint = Ui.Txt("", true, 10f);
+    readonly WaitBar busy = new() { Below = 14 };
+
+    // what it's reading from the game right now, where it can't be missed. Buttons takes it away once that's over
+    void Busy(string what, int at = 0, int of = 0) {
+        busy.Say(what, at, of);
+        hint.Text = what;
+        hint.Visible = false;
+    }
+
     public int fit;
     Button wear, main1, yes, no, stop1, onlyNew, bl, name, copy, ex, hideGot, hideSel, nowGot, nowSel, showAll, freeze, me, grab, mesh, every, clear, same;
     FlowLayoutPanel adv;
+    readonly Label overlayTip = new() { AutoSize = true, ForeColor = Ui.Hot, Font = new Font("Segoe UI Semibold", 11.5f) };   // that there's an overlay
     public readonly CheckBox full = new();   // on while the list of meshes is open. Not on the page itself
     public readonly CheckBox flash = Ui.Chk("Show what I select", true), now = Ui.Chk("On screen now", true);
     readonly CheckBox more = Ui.Chk("More options");
@@ -55,6 +83,8 @@ public sealed partial class FindStep : Part {
     public Panel View() {
         ask.Padding = new(0, LogicalToDeviceUnits(30), 0, LogicalToDeviceUnits(8));
         hint.Padding = new(0, 0, 0, LogicalToDeviceUnits(16));
+        // an empty line takes no room; words put there later, such as how far a grab is, bring it back
+        hint.TextChanged += (_, _) => hint.Visible = hint.Text != "" && !busy.On;
         main1 = Ui.InkBtn("Start", (_, _) => TryAsync(Main1), true);
         yes = Ui.InkBtn("Yes, it's blinking", (_, _) => { finder.Answer(true); StepOn(); }, true);
         no = Ui.InkBtn("No", (_, _) => { finder.Answer(false); StepOn(); });
@@ -103,22 +133,30 @@ public sealed partial class FindStep : Part {
         both.Controls.Add(hg);
         both.Controls.Add(side);
         side.Width = LogicalToDeviceUnits(262);
-        var acts = Ui.Bar(me = Ui.InkBtn("Get my character", (_, _) => TryAsync(() => Character(false)), true),
+        acts = Ui.Bar(me = Ui.InkBtn("Get my character", (_, _) => TryAsync(() => Character(false)), true),
             grab = Ui.InkBtn("Grab NPC", (_, _) => TryAsync(() => Character(true))), wear, mesh, every, main1, hideGot, nowGot, yes, no, freeze, showAll, stop1);
         // the buttons of this row are all one height, and as wide as their words need
         foreach (var b in new[] { me, grab, wear, mesh, every, main1, hideGot, nowGot, yes, no, freeze, showAll, stop1 }) {
             b.AutoSizeMode = AntdUI.TAutoSize.None;
-            b.Margin = new(0, 0, LogicalToDeviceUnits(10), LogicalToDeviceUnits(8));
-            void Fit(object o, EventArgs e) =>
-                b.Size = new(Math.Max(LogicalToDeviceUnits(130), TextRenderer.MeasureText(b.Text, b.Font).Width + LogicalToDeviceUnits(44)),
-                    LogicalToDeviceUnits(46));
-            b.TextChanged += Fit;
-            Fit(null, null);
+            b.TextChanged += (_, _) => SizeOne(b);
+            SizeOne(b);
         }
+        acts.SizeChanged += (_, _) => {
+            if (slim)
+                foreach (var b in row)
+                    SizeOne(b);
+        };
         acts.Padding = new(0, 0, 0, LogicalToDeviceUnits(14));
         row = acts.Controls.Cast<Control>().ToArray();
         row2 = adv.Controls.Cast<Control>().ToArray();
-        return Ui.Stack(ask, hint, acts, adv, both);
+        overlayTip.Padding = new(LogicalToDeviceUnits(16), LogicalToDeviceUnits(11), LogicalToDeviceUnits(16), LogicalToDeviceUnits(11));
+        overlayTip.Paint += (_, e) => {
+            using var edge = new Pen(Ui.Hot, LogicalToDeviceUnits(1));
+            e.Graphics.DrawRectangle(edge, 0, 0, overlayTip.Width - 1, overlayTip.Height - 1);
+        };
+        var told = Ui.Bar(overlayTip);
+        told.Padding = new(0, 0, 0, LogicalToDeviceUnits(14));
+        return Ui.Stack(ask, busy, hint, acts, told, adv, both);
     }
 
     async Task Main1() {
@@ -208,6 +246,10 @@ public sealed partial class FindStep : Part {
         name.Visible = copy.Visible = flash.Visible = onlyNew.Visible = now.Visible = bl.Visible = more.Checked;
         adv.Visible = hg.Visible = Live.Active && full.Checked && !f && fit == 0;
         side.Visible = adv.Visible && !slim;
+        // only on the big window's first view of this step: not on the overlay itself, and not when it has no key or the loader can't tell
+        var key = KeyNames.Say(s.OverlayKey);
+        overlayTip.Parent.Visible = !slim && !f && fit == 0 && !list && key != "" && !(hunter is { Connected: true, CanKeys: false });
+        overlayTip.Text = "Easier in the game: press " + key + " to get all of this as an overlay on top of it.";
         onlyNew.Text = baseline == null ? "Show only new things" : "Show everything";
         clear.Visible = sel;
         int alike = sel && list && !asking ? Same(Chosen()).Count : 0;
@@ -237,9 +279,16 @@ public sealed partial class FindStep : Part {
         ask.Text = !Live.Active ? "Find what to change" : fit == 1 ? "Take the outfit off" : fit == 2 ? "Now put the outfit on" : justFit && !f && full.Checked
             ? "Is this your outfit?" : !f && full.Checked ? "Pick a mesh" : !f ? "Look at it in the game" : end ? got
             ? "Found it" + (s.Names.TryGetValue(finder.Left[0].ToString("x8"), out var q) ? ": " + q : "") : "Lost it" : "Is it blinking?";
+        // the list speaks for itself: on its first view the overlay has no heading and no paragraph over it
+        bool bare = slim && Live.Active && !f && fit == 0 && !list && hunter.CanPeople && hunter.Frozen != true && !hunter.Full;
+        ask.Visible = !bare;
         var use = got ? mods.FirstOrDefault(m => m.On && m.Meshes.Contains(finder.Left[0])) : null;
+        if (!Live.Busy && busy.On) {
+            busy.Done();
+            hint.Visible = hint.Text != "";
+        }
         if (!Live.Busy)
-            hint.Text = still ? StillHint() : !Live.Active ? "Load your character, then press Start." : fit > 0 ? "Close the game's menus first." : justFit && !f && full.Checked
+            hint.Text = bare ? "" : still ? StillHint() : !Live.Active ? "Load your character, then press Start." : fit > 0 ? "Close the game's menus first." : justFit && !f && full.Checked
                 ? (hunter.InColour ? "It has a colour in the game now." : "It's blinking.") + " Ctrl+click to add or remove parts." : !f && full.Checked ? hunter.InColour ? "What you click turns yellow in the game, or pink if a mod changes it." : "What you click blinks in the game." : me.Visible
                 ? "For yourself, open your character screen. For an NPC, walk up to them from afar. \"Something else…\" makes the game flash." + (hunter.Full ? " List full: press Cancel, then Start." : "") : !f
                 ? "Warning: parts of the game will flash." + (hunter.Full ? " List full: press Cancel, then Start." : "") : end ? got

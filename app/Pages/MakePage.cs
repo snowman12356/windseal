@@ -56,6 +56,11 @@ public sealed class MakePage : Page {
     public void Step(int n) {
         if (n != 1)
             main.Over.ToBig();   // the rest needs the big window
+        if (n != 2 && Change.Lit != null) {
+            Change.Unlight();
+            if (n == 1)
+                Find.Again();   // what's picked there shows again
+        }
         stepNow = n;
         for (int i = 0; i < 3; i++) {
             if (i > 0 || lent == null)
@@ -82,6 +87,7 @@ public sealed class MakePage : Page {
             Change.LookAtShape();
             Change.LookAtPictures();
             Change.LookAtFar();
+            Change.LookAtLit();
         }
         if (stepNow == 1 && lent == null)
             LookForThings();

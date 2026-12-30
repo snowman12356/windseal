@@ -1,11 +1,12 @@
 namespace WwmTool;
 
 // A slim panel over the game: step 1 of Make a mod, and your mods with their switches. One key opens and closes it. While you play it only shows, and
-// clicks go through it to the game; hold the other key and the mouse is on it. An ordinary window on top of the game's, nothing inside the game
+// clicks go through it to the game; hold the other key and the mouse is on it. Its edges make it larger or smaller. An ordinary window on top of
+// the game's, nothing inside the game
 public sealed class OverlayWindow : InkWindow {
     readonly MainForm main;
     readonly Panel find = new(), list;
-    readonly AntdUI.Button tabFind, tabMods;
+    readonly InkButton tabFind, tabMods;
     readonly DataGridView mg = Ui.Grid(("", 22), ("Mod", 54), ("", 24));
     readonly Label tell = Ui.Txt("", true, 10f);
     string shown = "", picked = "";   // picked: the mod whose things are shown in the game
@@ -30,31 +31,55 @@ public sealed class OverlayWindow : InkWindow {
         ShowInTaskbar = false;
         TopMost = true;
         DoubleBuffered = true;
-        Padding = new(U(16), U(12), U(16), U(10));
+        ResizeRedraw = true;
+        MaximizeBox = false;
+        Padding = new(U(10), U(8), U(10), U(8));
         off = new(U(16), U(60));
-        var name = new Label {
-            Text = "Windseal", Font = TitleFont.At(17f), ForeColor = Ui.Hot, Dock = DockStyle.Top, Height = U(38), TextAlign = ContentAlignment.MiddleLeft, Cursor = Cursors.SizeAll
-        };
-        name.MouseDown += Drag;
+        InkButton Tab(string words, bool mods) {
+            var b = (InkButton)Ui.InkBtn(words, (_, _) => Turn(mods));
+            b.As = InkButton.Shape.Tab;
+            b.AutoSizeMode = AntdUI.TAutoSize.None;
+            b.Margin = new(0, 0, U(6), 0);
+            b.Size = new(TextRenderer.MeasureText(words, new Font("Segoe UI Semibold", 11f)).Width + U(12), U(38));
+            return b;
+        }
+        tabFind = Tab("Make a mod", false);
+        tabMods = Tab("My mods", true);
+        var tabs = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new(0), Cursor = Cursors.SizeAll };
+        tabs.Controls.AddRange(new Control[] { tabFind, tabMods });
+        foreach (Control c in tabs.Controls)
+            c.Cursor = Cursors.Hand;
+        tabs.MouseDown += Drag;
         var shut = new Label {
             Text = "✕", ForeColor = Ui.Dim, Cursor = Cursors.Hand, TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Right, Width = U(34), Font = new Font("Segoe UI", 12f),
             AccessibleName = "Close the overlay"
         };
         shut.Click += (_, _) => Shut();
+        // the tabs, a thin line under them, and the empty part of this strip moves the panel
+        var head = new Panel { Dock = DockStyle.Top, Height = U(46), Padding = new(0, 0, 0, U(8)) };
+        head.Controls.Add(tabs);
+        head.Controls.Add(shut);
+        head.Paint += (_, e) => {
+            using var rule = new Pen(Ui.Line, 1);
+            e.Graphics.DrawLine(rule, U(4), head.Height - U(5), head.Width - U(4), head.Height - U(5));
+        };
         var big = new LinkLabel {
-            Text = "Open Windseal", AutoSize = false, Dock = DockStyle.Right, Width = U(120), Font = new Font("Segoe UI", 9.5f), LinkColor = Ui.Hot, ActiveLinkColor = Ui.Fg,
-            LinkBehavior = LinkBehavior.HoverUnderline, TextAlign = ContentAlignment.MiddleRight, Cursor = Cursors.Default
+            Text = "Open Windseal", AutoSize = false, Dock = DockStyle.Right, Width = U(108), Font = new Font("Segoe UI", 9f), LinkColor = Ui.Dim, ActiveLinkColor = Ui.Fg,
+            LinkBehavior = LinkBehavior.HoverUnderline, TextAlign = ContentAlignment.TopRight
         };
         big.LinkClicked += (_, _) => ToBig();
-        name.Controls.Add(big);
-        name.Controls.Add(shut);
-        tabFind = Ui.InkBtn("Make a mod", (_, _) => Turn(false));
-        tabMods = Ui.InkBtn("My mods", (_, _) => Turn(true));
-        var tabs = Ui.Bar(tabFind, tabMods);
-        tabs.Padding = new(0, U(4), 0, U(8));
         mg.MultiSelect = false;
         mg.ColumnHeadersVisible = false;
         mg.RowTemplate.Height = U(40);
+        mg.CellBorderStyle = DataGridViewCellBorderStyle.None;
+        mg.BackgroundColor = mg.DefaultCellStyle.BackColor = Ui.Bg;
+        mg.DefaultCellStyle.SelectionBackColor = Color.FromArgb(70, 32, 28);
+        foreach (var st in new[] { mg.RowsDefaultCellStyle, mg.AlternatingRowsDefaultCellStyle, mg.RowTemplate.DefaultCellStyle }) {
+            st.BackColor = Ui.Bg;
+            st.SelectionBackColor = Color.FromArgb(70, 32, 28);
+        }
+        foreach (DataGridViewColumn c in mg.Columns)
+            c.DefaultCellStyle.BackColor = Ui.Bg;
         mg.Columns[2].DefaultCellStyle.ForeColor = mg.Columns[2].DefaultCellStyle.SelectionForeColor = Ui.Hot;
         mg.Columns[2].DefaultCellStyle.Font = new Font("Segoe UI", 9f);
         mg.Columns[2].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
@@ -72,19 +97,32 @@ public sealed class OverlayWindow : InkWindow {
             else
                 main.Try(() => PointOut(x));
         };
-        var again = Ui.Bar(Ui.InkBtn("Refresh mods", (_, _) => main.TryAsync(RefreshMods)));
+        var reload = (InkButton)Ui.InkBtn("Refresh mods", (_, _) => main.TryAsync(RefreshMods));
+        reload.As = InkButton.Shape.Row;
+        reload.AutoSizeMode = AntdUI.TAutoSize.None;
+        reload.Height = U(42);
         tell.Padding = new(0, U(4), 0, U(4));
-        list = Ui.Stack(tell, again, mg);
+        reload.Dock = DockStyle.Bottom;
+        list = Ui.Stack(tell, mg);
+        list.Controls.Add(reload);
         var pages = new Panel();
         foreach (var c in new[] { find, list }) {
             c.Dock = DockStyle.Fill;
             pages.Controls.Add(c);
         }
-        var body = Ui.Stack(name, tabs, pages);
+        var body = Ui.Stack(head, pages);
         body.Dock = DockStyle.Fill;
-        var foot = Ui.Stack(note, keys);
+        var foot = new Panel();
+        note.Dock = DockStyle.Top;
         foot.Dock = DockStyle.Bottom;
         foot.Height = U(62);
+        var under = new Panel { Dock = DockStyle.Fill };
+        under.Controls.Add(keys);
+        under.Controls.Add(big);
+        keys.Dock = DockStyle.Fill;
+        foot.Controls.Add(under);
+        foot.Controls.Add(note);
+        under.BringToFront();
         note.AutoSize = keys.AutoSize = false;
         note.Height = U(38);
         Controls.Add(body);
@@ -105,10 +143,16 @@ public sealed class OverlayWindow : InkWindow {
         }
     }
 
-    protected override void OnPaint(PaintEventArgs e) {
-        base.OnPaint(e);
-        using var edge = new Pen(mouse ? Ui.Hot : Ui.Line, U(1));
-        e.Graphics.DrawRectangle(edge, 0, 0, Width - 1, Height - 1);
+    [System.Runtime.InteropServices.DllImport("dwmapi")] static extern int DwmSetWindowAttribute(nint h, int what, ref int value, int size);
+
+    // Windows rounds the corners and draws the edge: faint while you play, gold while the mouse is on it
+    void Rim() {
+        if (!IsHandleCreated)
+            return;
+        var c = mouse ? Ui.Hot : Ui.Line;
+        int round = 2, edge = c.R | c.G << 8 | c.B << 16;
+        DwmSetWindowAttribute(Handle, 33, ref round, 4);
+        DwmSetWindowAttribute(Handle, 34, ref edge, 4);
     }
 
     // ---- your mods
@@ -116,8 +160,8 @@ public sealed class OverlayWindow : InkWindow {
     void Turn(bool mods) {
         list.Visible = mods;
         find.Visible = !mods;
-        tabMods.DefaultBorderColor = mods ? Ui.Hot : Ui.Line;
-        tabFind.DefaultBorderColor = mods ? Ui.Line : Ui.Hot;
+        tabMods.Picked = mods;
+        tabFind.Picked = !mods;
         if (!Open)
             return;
         Say("");
@@ -258,7 +302,9 @@ public sealed class OverlayWindow : InkWindow {
             return;
         Open = true;
         Say("");
-        Size = new(Math.Min(U(470), at.Width - U(20)), Math.Min(U(860), at.Height - U(90)));
+        MinimumSize = new(Math.Min(U(260), at.Width - U(20)), Math.Min(U(440), at.Height - U(90)));   // all of step 1's buttons still fit
+        int wide = main.s.OverlayWide, high = main.s.OverlayHigh;
+        Size = new(Math.Min(U(wide > 0 ? wide : 350), at.Width - U(20)), Math.Min(U(high > 0 ? high : 720), at.Height - U(high > 0 ? 20 : 90)));
         Put(at);
         main.Make.Lend(find);
         Words();
@@ -277,7 +323,7 @@ public sealed class OverlayWindow : InkWindow {
 
     void Words() {
         string open = KeyNames.Say(main.s.OverlayKey), take = KeyNames.Say(main.s.MouseKey);
-        keys.Text = (mouse ? "Click the game to play on" : take == "" ? open + ": use the mouse here" : "Hold " + take + ": use the mouse here") + (open == "" ? "" : mouse ? ".  " + open + ": close" : "");
+        keys.Text = mouse && open != "" && Width < U(340) ? open + ": close" : (mouse ? "Click the game to play on" : take == "" ? open + ": use the mouse here" : "Hold " + take + ": use the mouse here") + (open == "" ? "" : mouse ? ".  " + open + ": close" : "");
     }
 
     void Put(Rectangle at) => Location = new(Math.Clamp(at.Right - Width - off.X, at.Left, Math.Max(at.Left, at.Right - Width)), Math.Clamp(at.Top + off.Y, at.Top, Math.Max(at.Top, at.Bottom - Height)));
@@ -288,6 +334,7 @@ public sealed class OverlayWindow : InkWindow {
         Opacity = on ? .97 : .8;
         if (IsHandleCreated)
             UpdateStyles();
+        Rim();
         Words();
         Invalidate();
     }
@@ -400,6 +447,51 @@ public sealed class OverlayWindow : InkWindow {
         f.Location = new(Math.Max(at.Left, Left - f.Width - U(10) >= at.Left ? Left - f.Width - U(10) : Right + U(10)), Math.Clamp(Top, at.Top, Math.Max(at.Top, at.Bottom - f.Height)));
     }
 
+    // ---- its size
+
+    const int HitTest = 0x84, SizeStart = 0x231, SizeEnd = 0x232;
+    Size sized;
+
+    // there's no frame, so Windows has to be told where the edges and corners are
+    protected override void WndProc(ref Message m) {
+        base.WndProc(ref m);
+        if (m.Msg == HitTest && mouse) {
+            var p = PointToClient(new Point((short)(long)m.LParam, (short)((long)m.LParam >> 16)));
+            if (Edge(p) is int e && e != 0)
+                m.Result = e;
+        } else if (m.Msg == SizeStart) {
+            dragging = true;
+            sized = Size;
+        } else if (m.Msg == SizeEnd) {
+            dragging = false;
+            if (Size != sized)
+                Keep();
+        }
+    }
+
+    // Windows' own numbers: 10 left, 11 right, 12 top, 15 bottom, and their corners in between. 0 = not on an edge
+    public int Edge(Point p) {
+        int grip = U(8), corner = U(16);
+        bool near(int at, int end, int by) => at >= 0 && at < end && (at < by || at >= end - by);
+        if (!ClientRectangle.Contains(p) || !near(p.X, Width, grip) && !near(p.Y, Height, grip))
+            return 0;
+        int x = near(p.X, Width, corner) ? p.X < corner ? 1 : 2 : 0, y = near(p.Y, Height, corner) ? p.Y < corner ? 3 : 6 : 0;
+        return x + y == 0 ? 0 : 9 + x + y;
+    }
+
+    // it was dragged to this size: it stays where it is, and is that large the next time
+    public void Keep() {
+        var at = GameWindow.Place(game);
+        if (!at.IsEmpty) {
+            Size = new(Math.Min(Width, at.Width), Math.Min(Height, at.Height));
+            off = new(at.Right - Right, Top - at.Top);
+            Put(at);
+        }
+        main.s.OverlayWide = (int)Math.Round(Width * 96.0 / DeviceDpi);
+        main.s.OverlayHigh = (int)Math.Round(Height * 96.0 / DeviceDpi);
+        main.Try(main.s.Save);
+    }
+
     // ---- moving it
 
     bool dragging;
@@ -426,6 +518,8 @@ public sealed class OverlayWindow : InkWindow {
 
     protected override void OnLayout(LayoutEventArgs e) {
         base.OnLayout(e);
+        if (main != null && main.s != null)
+            Words();
         if (find is { Width: > 100 })
             MainForm.Wrap(find, find.Width - 12);
     }

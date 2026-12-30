@@ -81,6 +81,7 @@ Source\Controls\Tiles.cs
 Source\Controls\ToolCard.cs
 Source\Controls\Ui.cs
 Source\Controls\UiParts.cs
+Source\Controls\WaitBar.cs
 Source\Core\Backups.cs
 Source\Core\Conflicts.cs
 Source\Core\Crashes.cs
@@ -97,6 +98,7 @@ Source\Core\KeyNames.cs
 Source\Core\Legal.cs
 Source\Core\Library.cs
 Source\Core\LoaderIni.cs
+Source\Core\FarLod.cs
 Source\Core\Lods.cs
 Source\Core\Log.cs
 Source\Core\LogFolder.cs
@@ -163,6 +165,7 @@ Source\Program.cs
 Source\Windows\AskWindow.cs
 Source\Windows\CharacterWindow.cs
 Source\Windows\ConflictWindow.cs
+Source\Windows\FarWindow.cs
 Source\Windows\HideWindow.cs
 Source\Windows\IniEditor.cs
 Source\Windows\InkWindow.cs

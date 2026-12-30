@@ -15,6 +15,10 @@ public class Tiles : Control {
     int anchor = -1;
     public Func<Asset, string> Title = a => a.Id;
     public Func<Asset, string> Mark = _ => null;
+    public Func<Asset, string> Under = a => a.Triangles.ToString("N0") + " triangles";   // the second line of one without a mark
+    public Func<Asset, Bitmap> Picture;   // where the small pictures come from, when it isn't the thing's own file. They stay the giver's
+    public bool Each;                     // a click adds one or takes it away, without Ctrl
+    public HashSet<string> Chosen => picked.ToHashSet();
     public event Action Picked, Opened;
 
     public Tiles() {
@@ -39,10 +43,12 @@ public class Tiles : Control {
     public List<Asset> Items => items;
     public List<Asset> Selected => items.Where(a => picked.Contains(a.Id)).ToList();
 
-    public void Set(List<Asset> list) {
+    // keep: what's picked stays picked, also when it isn't in the list
+    public void Set(List<Asset> list, bool keep = false) {
         items = list;
         int had = picked.Count;
-        picked.IntersectWith(list.Select(a => a.Id));
+        if (!keep)
+            picked.IntersectWith(list.Select(a => a.Id));
         if (anchor >= list.Count)
             anchor = -1;
         Range();
@@ -57,6 +63,11 @@ public class Tiles : Control {
         Invalidate();
         Picked?.Invoke();
     }
+
+    public void Top_() => Scroll(0);
+
+    // the ones in view
+    public IEnumerable<Asset> Seen() => items.Where((_, i) => Box(i) is var r && r.Bottom > 0 && r.Top < Height);
 
     public void Forget(string id) {
         if (thumbs.Remove(id, out var b))
@@ -101,7 +112,7 @@ public class Tiles : Control {
     protected override void OnMouseDown(MouseEventArgs e) {
         base.OnMouseDown(e);
         Focus();
-        Choose(Index(e.Location), ModifierKeys);
+        Choose(Index(e.Location), Each ? Keys.Control : ModifierKeys);
     }
 
     void Choose(int i, Keys k) {
@@ -141,6 +152,8 @@ public class Tiles : Control {
             Pick(items.Select(a => a.Id));
             return;
         }
+        if (Each)   // the arrows would pick one after the other
+            return;
         if (e.KeyCode == Keys.Enter) {
             if (picked.Count > 0)
                 Opened?.Invoke();
@@ -204,12 +217,12 @@ public class Tiles : Control {
                     g.DrawPath(pen, path);
                 }
             g.SmoothingMode = was;
-            if (Thumb(a) is { } b)
+            if ((Picture != null ? Picture(a) : Thumb(a)) is { } b)
                 g.DrawImage(b, r.X + pad, r.Y + pad, pic, pic);
             var flags = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
             TextRenderer.DrawText(g, Title(a), Font, new Rectangle(r.X + pad, r.Y + pad + pic + (int)(3 * K), pic, (int)(18 * K)), Ui.Fg, flags);
             var mark = Mark(a);
-            TextRenderer.DrawText(g, mark ?? a.Triangles.ToString("N0") + " triangles", Font,
+            TextRenderer.DrawText(g, mark ?? Under(a), Font,
                 new Rectangle(r.X + pad, r.Y + pad + pic + (int)(20 * K), pic, (int)(18 * K)), mark != null ? Ui.Hot : Ui.Dim, flags);
         }
     }

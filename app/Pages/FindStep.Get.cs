@@ -12,7 +12,7 @@ public sealed partial class FindStep {
             using var busy = Live.Working();
             for (int t = 0; t < ms && Live.Active; t += 150) {
                 l.Add(hunter.Meshes(true).Where(m => m.Known).Select(m => m.Ib).ToHashSet());
-                hint.Text = "Looking… stand still";
+                Busy("Looking… Stand still.");
                 await Task.Delay(150);
             }
         } finally { main1.Enabled = true; }
@@ -30,6 +30,16 @@ public sealed partial class FindStep {
             return;
         }
         var got = Grab.OutfitOf(without, saw);
+        // a piece may still be loading when the button is pressed: go on looking until nothing more comes
+        for (int i = 0; i < 4; i++) {
+            saw = saw.TakeLast(10).Concat(await Watch(1000)).ToList();
+            if (!Live.Active || fit == 0)
+                return;
+            var more = Grab.OutfitOf(without, saw).Except(got).ToList();
+            if (more.Count == 0 && got.Count > 0)
+                break;
+            got.AddRange(more);
+        }
         if (got.Count == 0)
             throw new UserError("Nothing new showed up. Make sure the outfit is on and your character is in view, then press It's on now again. If you wore the same one before, press Cancel and start over.");
         fit = 0;
@@ -52,29 +62,30 @@ public sealed partial class FindStep {
         return IniText.Halves(IniText.Cut(n, 60)).Trim().TrimEnd('.', ' ');
     }
 
-    public string SetDir(List<uint> l) {
+    public string SetDir(List<uint> l, string under = null) {
         var first = s.Label(l[0]);
-        return Mods.Unique(Path.Combine(s.Textures,
+        return Mods.Unique(Path.Combine(under ?? s.Textures,
             l[0].ToString("x8") + (l.Count > 1 ? " + " + (l.Count - 1) + " more" : first != l[0].ToString("x8") ? " " + Tidy(first) : "")));
     }
 
     public const int Most = 40;   // at once. More than one character ever has on
 
     // along: not read, but they get the colour picture of the one that looks the same
-    async Task Export(List<uint> l, List<uint> along = null) {
+    // to: a folder of the person's own, for files to keep. Step 2 works only on what's in Windseal's pictures folder, so this step stays
+    async Task Export(List<uint> l, List<uint> along = null, string to = null) {
         if (l.Count == 0)
             throw new UserError("Pick something in the list first.");
         if (l.Count > Most)
             throw new UserError("That's a lot at once. Pick up to " + Most + " things.");
         Live.Found(l);
-        var d = SetDir(l);
+        var d = SetDir(l, to);
         main1.Enabled = ex.Enabled = false;
         Live.Blink.Clear();
         hunter.Blink(_ => false);
         List<uint> miss = null;
         try {
             using (Live.Working())
-                miss = await Live.Grab.ToSet(l, d, Work, k => hint.Text = "Reading pictures" + (l.Count > 1 ? ", " + (k + 1) + " of " + l.Count : "") + ". Keep it on screen…");
+                miss = await Live.Grab.ToSet(l, d, Work, k => Busy("Reading its pictures and shape. Keep it on screen…", k, l.Count > 1 ? l.Count : 0));
         } finally {
             main1.Enabled = true;
             if (miss == null || Grab.Empty(d))
@@ -91,13 +102,28 @@ public sealed partial class FindStep {
             if (off.Count > 0)
                 Say("Not on screen, so it only gets the colour picture: " + string.Join(", ", off.Select(s.Label)) + ".");
         }
-        try {
-            await Work(() => { Shapes.Write(s, d); Shapes.WriteFar(s, d); });
-        } catch (Exception e) { Say("No shape: " + Plain.Words(e)); }
+        string bad = null;
+        using (Live.Working()) {
+            Busy("Getting it ready…");
+            await Work(() => Sets.Sort(s, d));   // close and LOD each in a folder, when there are both
+            try {
+                await Work(() => { Shapes.Write(s, d); Shapes.WriteFar(s, d); });
+            } catch (Exception e) { bad = Plain.Words(e); }
+        }
+        Tick();
+        if (bad != null)
+            Say("No shape: " + bad);
         if (miss.Count == l.Count)
             throw new UserError("No pictures were found. Keep it on screen and try again. Some things, like effects, don't have any that can be read.");
         if (miss.Count > 0)
             Say("No pictures were found for " + string.Join(", ", miss.Select(s.Label)) + ".");
+        if (to != null) {
+            if (main.Over.Open)   // over the game, a folder window would be in the way
+                Say("Exported to " + Path.GetFileName(d) + ".");
+            else
+                Shell.Open(d);
+            return;
+        }
         finder = null;
         Live.Blink.Clear();
         hunter.Blink(_ => false);
@@ -146,11 +172,12 @@ public sealed partial class FindStep {
         if (Directory.Exists(tmp))
             Mods.Delete(tmp);
         List<uint> want;
+        string to;
         CharacterWindow.Wish wish;
         Mark(new());
-        hint.Text = "Looking at what's around you…";
         async Task<(Dictionary<uint, float>, HashSet<uint>)> Around() {
             using var busy = Live.Working();
+            Busy("Looking at what's around you…");
             return await Live.Grab.Around(Path.Combine(tmp, "around"), mine);
         }
         int k = 0;
@@ -160,6 +187,7 @@ public sealed partial class FindStep {
         }
         try {
             var near = await Around();
+            Tick();
             if (!Live.Active)
                 return;
             using var win = new MeshWindow(new() {
@@ -174,6 +202,7 @@ public sealed partial class FindStep {
             } finally { PointOut(new()); }
             wish = win.Want;
             want = win.Picked;
+            to = win.To;
         } finally {
             await Live.Grab.Quiet();   // a shape may still be on its way into that folder
             SafeFile.Remove(tmp);
@@ -185,7 +214,7 @@ public sealed partial class FindStep {
         else if (wish == CharacterWindow.Wish.Hide)
             await HideIt(want);
         else
-            await Export(want);
+            await Export(want, to: to);
     }
 
     // only: your outfit, so nothing else you have on is shown. False when nothing came of it: closed, or nobody wears it
@@ -196,8 +225,9 @@ public sealed partial class FindStep {
         me.Enabled = grab.Enabled = false;
         CharacterWindow.Wish wish;
         List<uint> want, far;
+        string to;
         try {
-            (wish, want, far) = await Dressed(npc, only, tmp);
+            (wish, want, far, to) = await Dressed(npc, only, tmp);
         } finally {
             worn = new();
             me.Enabled = grab.Enabled = true;
@@ -209,21 +239,21 @@ public sealed partial class FindStep {
         if (wish == CharacterWindow.Wish.Hide)
             await HideIt(want.Concat(far).ToList());
         else
-            await Export(want, far);
+            await Export(want, far, to);
         return true;
     }
 
     // shows one person after the other until something is picked. Nothing: it was closed, or there was nobody to show
-    async Task<(CharacterWindow.Wish wish, List<uint> want, List<uint> far)> Dressed(bool npc, List<uint> only, string tmp) {
+    async Task<(CharacterWindow.Wish wish, List<uint> want, List<uint> far, string to)> Dressed(bool npc, List<uint> only, string tmp) {
         const string nobody = "Nobody found. Stand near them, keep them on screen and try again.";
         List<People.Person> who;
         Task earlier;
         using (Live.Working()) {
             if (Directory.Exists(tmp))
                 Mods.Delete(tmp);
-            hint.Text = "Looking at who's there…";
+            Busy("Looking at who's there…");
             earlier = Previews.Earlier();
-            who = await Live.Grab.Who(tmp);
+            who = await Live.Grab.Who(tmp, !npc);
         }
         if (only != null) {
             who = People.Wearing(who, only) is { } you ? new() { you } : new();
@@ -232,6 +262,8 @@ public sealed partial class FindStep {
                 return default;
             }
         }
+        if (only != null && only.Except(who[0].Wears.Select(x => x.Ib)).ToList() is { Count: > 0 } not)
+            Log.Write("new on screen, but not worn: " + string.Join(" ", not.Select(x => x.ToString("x8"))));
         if (who.Count == 0)
             throw new UserError(npc ? nobody : "Nobody found. Open your character screen, or stand where you can see yourself, and try again.");
         if (npc)
@@ -243,7 +275,7 @@ public sealed partial class FindStep {
             Grab.Look look = null;
             using (Live.Working()) {
                 if (!Directory.Exists(dirs[p])) {
-                    hint.Text = "Reading " + show.Count + (show.Count == 1 ? " piece" : " pieces") + ". Keep it on screen…";
+                    Busy("Reading " + show.Count + (show.Count == 1 ? " piece" : " pieces") + ". Keep it on screen…");
                     await Live.Grab.Clothes(show, dirs[p]);
                 }
                 await Work(() => look = Grab.Dress(p, show, dirs[p]));
@@ -262,6 +294,7 @@ public sealed partial class FindStep {
                 continue;
             }
             worn = p.Wears.Select(x => x.Ib).ToList();
+            Tick();   // nothing is read while the window is open
             using var win = new CharacterWindow(look.Things, look.Places, who.Count > 1, x => s.Names.GetValueOrDefault(x.ToString("x8")),
                 npc ? "Grab NPC" : only != null ? "Grab my outfit" : "Get my character", x => hunter.Hidden.Contains(x), hunter.CanHide ? (l, hide) => Try(() => HideNow(l, hide)) : null, PointOut, Far, hunter.InColour);
             try {
@@ -275,7 +308,7 @@ public sealed partial class FindStep {
                 mine.Clear();
                 mine.UnionWith(p.Wears.Select(x => x.Ib));
             }
-            return (win.Want, win.Picked, win.Along);
+            return (win.Want, win.Picked, win.Along, win.To);
         }
     }
 

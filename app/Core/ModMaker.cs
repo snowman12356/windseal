@@ -81,36 +81,69 @@ public static class ModMaker {
                     }
                 }
             }
+            // and the far LOD, where it's known what's where on it
+            var farWork = FarLod.Carry(s, setDir, by, shape, mine, hide, tmp, notes);
+            // what's also seen from afar gets folders of its own: close, LOD and far LOD
+            var same = Sets.Same(setDir);
+            var lods = Lods.Far(setDir);
+            var farLod = FarLod.All(setDir);
+            var where = Sets.Layout(s, by.Keys, same, farLod, by.Keys.Any(m => lods.Contains(m) || farLod.Contains(m)));
             Hiding.Free(s, by.Keys);
             var ids = MeshIds.Read(s);
             foreach (var m in shape.Keys.Concat(hide.Keys).Where(m => ids.Now(m) != m))
                 notes?.Add("The game has changed " + s.Label(m) + " since you got this shape. If it looks wrong, get it again in step 1.");
             var ini = new StringBuilder("; made with Windseal\n");
             var res = new StringBuilder();
-            foreach (var (m, d) in by) {
+            foreach (var (m, d) in by.OrderBy(q => where[q.Key], StringComparer.Ordinal).ThenBy(q => q.Key)) {
                 var x = by.Count == 1 ? id : id + "_" + m.ToString("x8");
-                ini.Append("\n" + (s.Names.TryGetValue(m.ToString("x8"), out var n) ? "; " + n + "\n" : "") + "[TextureOverride_" + x + "]\nhash = "
-                    + ids.Now(m).ToString("x8") + "\n");
+                var dir = Path.Combine(src, where[m]);
+                var pre = where[m] == "" ? "" : where[m] + "\\";   // as the .ini names what's in that folder
+                Directory.CreateDirectory(dir);
+                void Res(string l) => res.Append(l.Replace("\nfilename = ", "\nfilename = " + pre));
+                ini.Append("\n" + (pre == "" ? "" : "; " + where[m] + "\n") + (s.Names.TryGetValue(m.ToString("x8"), out var n) ? "; " + n + "\n" : "")
+                    + "[TextureOverride_" + x + "]\nhash = " + ids.Now(m).ToString("x8") + "\n");
                 var tex = new StringBuilder();
                 foreach (var (t, (p, srgb)) in d) {
                     var f = (by.Count == 1 ? "" : m.ToString("x8") + "_") + "t" + t.ToString("00") + ".dds";
-                    TextureFile.ToDds(p, p[..^4] + "_alpha.png", srgb, Path.Combine(src, f));
+                    TextureFile.ToDds(p, p[..^4] + "_alpha.png", srgb, Path.Combine(dir, f));
                     tex.Append("ps-t" + t + " = Resource_" + x + "_t" + t + "\n");
-                    res.Append("\n[Resource_" + x + "_t" + t + "]\nfilename = " + f + "\n");
+                    Res("\n[Resource_" + x + "_t" + t + "]\nfilename = " + f + "\n");
                 }
                 foreach (var ((_, t), o) in from.Where(q => q.Key.m == m))
                     tex.Append("ps-t" + t + " = Resource_" + id + "_" + o.ToString("x8") + "_t" + t + "\n");
-                if (skip.Contains(m))
+                if (farWork.TryGetValue(m, out var work)) {
+                    // the far LOD without what's no longer there, then the new shapes in its place
+                    if (work.Gone.Count > 0) {
+                        var (over, rs) = Hiding.Build(work.Thing, work.Gone, tex.ToString(), dir, x);
+                        ini.Append(over);
+                        Res(rs);
+                    } else
+                        ini.Append(tex);
+                    foreach (var (near, e, pieces) in work.Redraw) {
+                        var k = near.ToString("x8");
+                        var (over, rs, nt) = work.Thing.M.Build(e, dir, x + "_" + k, true, FarLod.Points(work.Thing, pieces), m.ToString("x8") + "_" + k);
+                        var colour = "Resource_" + id + "_" + k + "_t0";
+                        if (!by[near].ContainsKey(0)) {   // its square isn't used by a new shape, so it needs the picture by itself
+                            var p = Sets.Find(setDir, k + "_t00.png");
+                            colour = "Resource_" + x + "_" + k + "_t0";
+                            TextureFile.ToDds(p, p[..^4] + "_alpha.png", PictureNote.Of(p).Srgb, Path.Combine(dir, k + "_t00.dds"));
+                            Res("\n[" + colour + "]\nfilename = " + k + "_t00.dds\n");
+                        }
+                        ini.Append(over.Replace("handling = skip\n", "").Replace("@TEX@", "ps-t0 = " + colour + "\n"));
+                        Res(rs);
+                        notes?.AddRange(nt);
+                    }
+                } else if (skip.Contains(m))
                     ini.Append("handling = skip\n");
                 else if (shape.TryGetValue(m, out var sh)) {
-                    var (over, rs, nt) = sh.m.Build(sh.e, src, x, !mine.Contains(m));
+                    var (over, rs, nt) = sh.m.Build(sh.e, dir, x, !mine.Contains(m));
                     ini.Append(over.Replace("@TEX@", tex.ToString()));
-                    res.Append(rs);
+                    Res(rs);
                     notes?.AddRange(nt);
                 } else if (hide.TryGetValue(m, out var gone)) {
-                    var (over, rs) = Hiding.Build(Hiding.Split(Shapes.Load(setDir).First(q => q.Id == m.ToString("x8"))), gone, tex.ToString(), src, x);
+                    var (over, rs) = Hiding.Build(Hiding.Split(Shapes.Load(setDir).First(q => q.Id == m.ToString("x8"))), gone, tex.ToString(), dir, x);
                     ini.Append(over);
-                    res.Append(rs);
+                    Res(rs);
                 } else
                     ini.Append(tex);
             }

@@ -1,5 +1,59 @@
 CHANGES
 
+1.20.0
+  - Step 2: click a picture and what it's on turns yellow in the game. Click it
+    again to stop. Double-click opens it for editing.
+  - Finding misses less. After a long walk the list of meshes was full, and what
+    came on screen after that was never seen. Old entries make room now.
+  - Grabbing reads what was out of view a second time, as soon as it's back.
+  - Grab my outfit and Get my character look twice, and wait for pieces that
+    are still loading.
+  - Step 2 also finds far-away versions that nobody had seen before the grab.
+
+1.19.0
+  - "Add far LOD" shows the pictures it could be, from your other grabs and from
+    what's on screen in the game, and you click the right ones. What clearly has
+    your pictures on it comes first and is picked already. Picked a wrong one?
+    Open it again and click it away.
+  - While Windseal looks for something in the game or reads it, a gold bar with
+    a turning ring says so, and how far it is. It was one dim line before.
+
+1.18.2
+  - Tried with Blender 5.3, as well as 4.0.
+  - In Blender, "Send to Windseal" sits beside the menus, where a small window
+    can't cut it off, and the side panel opens on Windseal's tab (not in 4.0).
+  - If a model of yours is left lying around, Blender names it when you send,
+    so you don't first find out in Windseal.
+  - If Blender can't set the shape up, it now says so instead of showing an
+    empty scene. It also works with Blender's glTF add-on switched off.
+  - With several Blenders installed, the newest by number is used.
+
+1.18.1
+  - Step 2: the buttons keep to one row each, also in a small window and with
+    "Show everything" ticked, so more of the pictures shows. The two ticks are
+    right above the pictures now.
+
+1.18.0
+  - What's also seen from afar is kept apart, both in a grab's folder and in the
+    mod: "1 close", "2 LOD" and "3 far LOD".
+  - "Add far LOD" in step 2 takes in what the game draws from very far away.
+    Where its sheet clearly has your pictures, a new colour, a new shape or
+    hidden parts go there too. Where it doesn't, you change it by hand.
+
+1.17.2
+  - The overlay can be dragged much smaller.
+
+1.17.1
+  - The overlay is a slim list now: narrower, with less on it.
+
+1.17.0
+  - "Export to folder" in Grab NPC, Get my character, Grab my outfit and Grab
+    mesh: the pictures and shape go into a folder you choose. With nothing
+    picked, it takes everything on the person.
+  - Drag an edge or corner of the overlay to make it larger or smaller. It keeps
+    that size.
+  - Make a mod now says that there's an overlay, and which key opens it.
+
 1.16.0
   - Safer with mods, pictures and backups from other people, after a check of
     everything they can reach:

@@ -6,7 +6,8 @@ namespace WwmTool;
 // An edited shape written in the original's vertex format
 public partial class GameMesh {
     // returns the ini lines and writes the buffers; every original draw keeps its own range, so the game's draw calls stay as they are
-    public (string over, string res, List<string> notes) Build(Edited e, string dir, string id, bool lod = false) {   // lod: made for a more detailed version of this mesh
+    // only: the only original points to copy from. file: what the files are called, when not after the mesh
+    public (string over, string res, List<string> notes) Build(Edited e, string dir, string id, bool lod = false, HashSet<uint> only = null, string file = null) {   // lod: made for a more detailed version of this mesh
         int n = e.P.Count;
         var notes = new List<string>();
         if (n > 1_000_000)
@@ -16,7 +17,7 @@ public partial class GameMesh {
             OP[i] = Pos(i);
         bool hasUv = El("TEXCOORD") != null;
         var OU = hasUv ? Enumerable.Range(0, Count).Select(i => Uv(i, 0)).ToArray() : null;
-        var tree = new Tree(OP, OU);
+        var tree = new Tree(only == null ? OP : OP.Select((p, i) => only.Contains((uint)i) ? p : new Vector3(float.NaN)).ToArray(), OU);
         var near = new int[n];
         var far = new float[n];
         Parallel.For(0, n, i => near[i] = tree.Near(e.P[i], e.U0[i], out far[i]));
@@ -138,7 +139,7 @@ public partial class GameMesh {
         var ov = new StringBuilder("handling = skip\n");
         var rs = new StringBuilder();
         for (int s = 0; s < Slots.Count; s++) {
-            var f = Id + "_vb" + Slots[s].Slot + ".buf";
+            var f = (file ?? Id) + "_vb" + Slots[s].Slot + ".buf";
             File.WriteAllBytes(Path.Combine(dir, f), data[s]);
             ov.Append("vb" + Slots[s].Slot + " = Resource_" + id + "_vb" + Slots[s].Slot + "\n");
             rs.Append("\n[Resource_" + id + "_vb" + Slots[s].Slot + "]\ntype = Buffer\nstride = " + Slots[s].Stride + "\nfilename = " + f + "\n");
@@ -151,7 +152,7 @@ public partial class GameMesh {
                 for (int i = 0; i < m; i++)
                     ib[Ranges[k].First + i] = tris[k][from + i];
             }
-            var f = Id + "_" + c + ".ib";
+            var f = (file ?? Id) + "_" + c + ".ib";
             File.WriteAllBytes(Path.Combine(dir, f), MemoryMarshal.AsBytes(ib.AsSpan()).ToArray());
             draw.Append("ib = Resource_" + id + "_ib" + c + "\ndraw = from_caller\n");
             rs.Append("\n[Resource_" + id + "_ib" + c + "]\ntype = Buffer\nformat = DXGI_FORMAT_R32_UINT\nfilename = " + f + "\n");

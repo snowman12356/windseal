@@ -65,12 +65,13 @@ public static partial class Drive {
     }
 
     static object Call(object x, string n, params object[] a) {
-        bool Fits(MethodInfo m) => m.Name == n && m.GetParameters().Length == a.Length;
+        bool Fits(MethodInfo m) => m.Name == n && m.GetParameters() is var p && p.Length >= a.Length && p.Skip(a.Length).All(q => q.IsOptional);
+        object Do(object o, MethodInfo m) => m.Invoke(o, a.Concat(Enumerable.Repeat(Type.Missing, m.GetParameters().Length - a.Length)).ToArray());
         if (x is MainForm)
             foreach (var o in Within(x))
-                if (o.GetType().GetMethods(All | BindingFlags.DeclaredOnly).FirstOrDefault(Fits) is { } m)
-                    return m.Invoke(o, a);
-        return x.GetType().GetMethods(All).First(Fits).Invoke(x, a);
+                if (o.GetType().GetMethods(All | BindingFlags.DeclaredOnly).Where(Fits).MinBy(m => m.GetParameters().Length) is { } m)
+                    return Do(o, m);
+        return Do(x, x.GetType().GetMethods(All).Where(Fits).OrderBy(m => m.GetParameters().Length).First());
     }
 
     // ---- a throwaway game, mods folder and tool folder

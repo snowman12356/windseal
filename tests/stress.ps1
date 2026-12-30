@@ -7,7 +7,7 @@ The stress tests: impatient clicking, bad files, files that can't be written, th
 It works on throwaway copies in a folder in TEMP, on a hidden desktop. No game is started, not even the stand-in, and nothing touches your mods
 or settings. Needs the .NET 10 SDK. CONTROLS.md lists every control, SMOKE-TEST.md is what a person has to check in the game.
 #>
-param([string[]]$Suites = @('every', 'badinput', 'huntspam', 'fornow', 'pointout', 'twins', 'farnpc', 'lods', 'lodwait', 'spam', 'cleanup', 'missing', 'idfix', 'map', 'setup', 'cando', 'logs', 'prefs', 'overlay'), [string]$Work = (Join-Path $env:TEMP 'windseal-stress'),
+param([string[]]$Suites = @('every', 'badinput', 'huntspam', 'fornow', 'pointout', 'twins', 'farnpc', 'lods', 'lodwait', 'farpick', 'lit', 'twolooks', 'spam', 'cleanup', 'missing', 'idfix', 'map', 'setup', 'cando', 'logs', 'prefs', 'overlay', 'rows', 'blender'), [string]$Work = (Join-Path $env:TEMP 'windseal-stress'),
     [string]$App = (Join-Path $PSScriptRoot '..\app'), [string]$Loader = (Join-Path $PSScriptRoot '..\loader\built\dxgi.dll'), [int]$Seconds = 240)
 $ErrorActionPreference = 'Stop'
 $Suites = $Suites -split ','

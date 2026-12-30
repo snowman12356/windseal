@@ -111,6 +111,7 @@ The three steps at the top are clickable: `MakePage.Step`.
 | a piece, right-clicked | click, my character | `PartView.LeaveOut`: red, `Grab all` leaves it out | farnpc |
 | a line, right-clicked | click, in Grab mesh | `MeshWindow.LeaveOut`: red, can't be picked | overlay |
 | `Refresh` | button, in Grab mesh | `MeshWindow.Again` | overlay |
+| `Export to folder` | button, in my character and Grab mesh | asks for a folder, then `Export` into a new folder there; shown as Export all to folder when nothing is picked in my character | farnpc, overlay |
 | `All meshes` | button, also in Grab mesh | opens the full list: `Fill`; shown as Back while it is open | live, huntspam, overlay |
 | `More options` | tick box | `Buttons` | live |
 | `Get their pictures  →` | button | `Export` > `Hunter.Export`; shown as Get it or Get all | live |
@@ -155,9 +156,16 @@ moved into it (`MakePage.Lend`, `TakeBack`), so its buttons are the ones above.
 | `Start over` | button | `MakePage.StartOver` | make |
 | `Hide parts…` | button | `HideParts` > HideWindow > `Hiding.Save` | hide |
 | `Edit its shape in Blender` | button | `OpenBlender` > `Shapes.FindBlender`, `Shapes.Script`, starts Blender | make, missing |
+| `Add far LOD…` | button | `AddFarLod` > FarWindow > `FarLod.Add`, `FarLod.Remove` | farpick |
+| a picture, in Add far LOD | click | picks it or leaves it out: `Tiles.Each` | farpick |
+| `Use these` | button, in Add far LOD | reads what's from the screen (`Grab.ToSet`), then adds and takes out | farpick |
+| `Pick nothing` | button, in Add far LOD | `Tiles.Pick` | farpick |
+| `From a folder…` | button, in Add far LOD | `FarWindow.From` > `FarLod.Others` | farpick |
+| `Only what's on screen now` | tick box, in Add far LOD | `FarWindow.Fill`; only there after Start | farpick |
 | `Use a .glb file…` | button | `TakeShape` > `GameMesh.ReadGlb` | make |
 | `Use my edited shape` | tick box | read by `Shape` | make |
-| a picture | click | opens it in the paint program, or Windows' own | make, missing |
+| a picture | click | `Light` > `FindStep.PointOut`: yellow in the game, again: stops. A picture of a mod opens | lit |
+| a picture | double-click | opens it in the paint program, or Windows' own | lit, make, missing |
 | tick box on a picture | tick box | read by `Ticked` | make |
 
 ## Make a mod, step 3 (FinishStep)

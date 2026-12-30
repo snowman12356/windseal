@@ -46,7 +46,7 @@ public sealed class MainForm : Form {
         if (hunter != null) {
             hunter.Plain = () => s.Blinking || Find.Asking;
             // pink: a mod changes it. Everything else that's picked is yellow
-            hunter.Paint = ib => mods.Any(m => m.On && m.Meshes.Contains(ib)) || Over.Lit.Contains(ib) ? Hunter.Colour.Pink : Hunter.Colour.Yellow;
+            hunter.Paint = ib => Change.Lit != null ? Hunter.Colour.Yellow : mods.Any(m => m.On && m.Meshes.Contains(ib)) || Over.Lit.Contains(ib) ? Hunter.Colour.Pink : Hunter.Colour.Yellow;
         }
         Mods.CanReload = () => hunter != null && hunter.CanReload;
         nav = new() {

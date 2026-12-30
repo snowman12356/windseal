@@ -32,6 +32,8 @@ public class Settings {
     // the overlay: one key opens it, the other is held to use the mouse on it. "" for none
     public string OverlayKey { get; set; } = "VK_INSERT";
     public string MouseKey { get; set; } = "VK_CAPITAL";
+    public int OverlayWide { get; set; }   // the size it was dragged to, as on a screen at 100%; 0 = the usual
+    public int OverlayHigh { get; set; }
     public bool Minimise { get; set; }   // once the game that Windseal started is running
 
     string Or(string v, string d) => v == "" ? Path.Combine(Home, d) : v;

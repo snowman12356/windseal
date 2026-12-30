@@ -94,6 +94,26 @@ public static class People {
         return r.OrderByDescending(p => p.Size).ToList();
     }
 
+    // two looks at the same people, a moment apart: what only the second one saw is added, standing where it would have stood in the first
+    public static List<Person> Both(List<Person> first, List<Person> second) {
+        if (first.Count == 0)
+            return second;
+        var all = first.SelectMany(p => p.Wears).Select(x => x.Ib).ToHashSet();
+        var left = second.ToList();
+        foreach (var p in first) {
+            int Shared(Person q) => q.Wears.Count(x => p.Wears.Any(y => y.Ib == x.Ib));
+            var same = left.Where(q => Shared(q) * 2 >= Math.Min(p.Wears.Count, q.Wears.Count) && Shared(q) > 1).OrderByDescending(Shared)
+                .ThenBy(q => Vector3.Distance(q.Wears[0].Where, p.Wears[0].Where)).FirstOrDefault();
+            if (same == null)
+                continue;
+            left.Remove(same);
+            Matrix4x4 then = same.Spot, now = p.Spot;
+            Matrix4x4.Invert(then, out var home);
+            p.Wears.AddRange(same.Wears.Where(x => !all.Contains(x.Ib)).ToList().Select(x => x with { At = x.At == then ? now : x.At * home * now }));
+        }
+        return first;
+    }
+
     static bool Reach(Person p, Worn x) => Beside(p.Wears[0].Where, x.Where) < 1.3f && Math.Abs(p.Wears[0].Where.Y - x.Where.Y) < 2.5f;
 
     // a place in the world: turned and perhaps bigger or smaller, but not squashed or skewed

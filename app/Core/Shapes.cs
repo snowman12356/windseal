@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 namespace WwmTool;
 
 // the shape side of a set: <set>\shape\<id>.wwmmesh as the game had it, <set>\shape.glb for Blender, <set>\edited shape.glb coming back
@@ -10,12 +11,16 @@ public static class Shapes {
     static string Raw(string set) => Path.Combine(set, "shape");
     public static string Raw(string set, string id) => Path.Combine(Raw(set), id + ".wwmmesh");
 
+    // the IDs of what a set has the shape of
+    public static HashSet<string> Ids(string set) => !Directory.Exists(Raw(set)) ? new() : Directory.GetFiles(Raw(set), "*.wwmmesh").Select(Path.GetFileNameWithoutExtension).ToHashSet();
+
     public static List<GameMesh> Load(string set) => !Directory.Exists(Raw(set)) ? new()
         : Directory.GetFiles(Raw(set), "*.wwmmesh").OrderBy(x => x).Select(f => GameMesh.Load(f, Path.GetFileNameWithoutExtension(f))).ToList();
 
     // without the ones seen from afar: those follow by themselves
     public static List<GameMesh> Near(string set) {
         var far = Lods.Far(set);
+        far.UnionWith(FarLod.All(set));
         return Load(set).Where(m => !far.Contains(Convert.ToUInt32(m.Id, 16))).ToList();
     }
 
@@ -32,13 +37,20 @@ public static class Shapes {
     // the far-away ones in a file of their own, for someone who wants to shape those by hand: sent back under their own ID, that shape is used
     public static void WriteFar(Settings s, string set) {
         var near = Near(set).Select(m => m.Id).ToHashSet();
-        Write(s, set, Load(set).Where(m => !near.Contains(m.Id)).ToList(), Path.Combine(set, "far shapes.glb"));
+        // the game has a few with points that are no place at all, which Blender can't be given. The rest goes on without them
+        bool Whole(GameMesh m) {
+            bool ok = Enumerable.Range(0, m.Count).All(i => float.IsFinite(m.Pos(i).LengthSquared()));
+            if (!ok)
+                Log.Write("Left out of the far shapes for Blender, it has points without a place: " + m.Id);
+            return ok;
+        }
+        Write(s, set, Load(set).Where(m => !near.Contains(m.Id) && Whole(m)).ToList(), Path.Combine(set, "far shapes.glb"));
     }
 
     static int Write(Settings s, string set, List<GameMesh> meshes, string to) {
         var l = new List<(GameMesh, string, string)>();
         foreach (var m in meshes) {
-            var p = Path.Combine(set, m.Id + "_t00.png");
+            var p = Sets.Find(set, m.Id + "_t00.png");
             l.Add((m, s.Label(Convert.ToUInt32(m.Id, 16)), File.Exists(p) ? p : null));
         }
         if (l.Count > 0)
@@ -87,8 +99,15 @@ public static class Shapes {
     public static string FindBlender(Settings s) {
         if (s.Blender != "" && File.Exists(s.Blender))
             return s.Blender;
-        var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Blender Foundation");
-        return Directory.Exists(d) ? Directory.GetFiles(d, "blender.exe", SearchOption.AllDirectories).OrderByDescending(x => x).FirstOrDefault() : null;
+        return Blenders().FirstOrDefault();
+    }
+
+    // the installed ones, newest first. By number: as text, "Blender 10.0" would come before "Blender 5.3"
+    public static List<string> Blenders(string foundation = null) {
+        foundation ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Blender Foundation");
+        Version Of(string exe) => Version.TryParse(Regex.Match(Path.GetFileName(Path.GetDirectoryName(exe)), @"\d+\.\d+").Value, out var v) ? v : new();
+        return Directory.Exists(foundation)
+            ? Directory.GetFiles(foundation, "blender.exe", SearchOption.AllDirectories).OrderByDescending(Of).ThenByDescending(x => x).ToList() : new();
     }
 
     static readonly Lazy<string> script = new(() => {

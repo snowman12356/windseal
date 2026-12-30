@@ -14,6 +14,8 @@ your game, your mods or your settings, and nothing is started through Steam. Nee
 The live suites run against a stand-in game with the real loader: loader/tests/standin.cpp. ui/standin/ holds a built one with the mesh and
 shader files it reads. It isn't in the public repo, because those files may come from the game; without it, without a built loader
 (loader/built/dxgi.dll) or without the game's own D3D12 folder, those suites are left out. "shapetest" also needs Blender.
+"blender" runs Windseal's Blender script in every installed version, with made-up meshes and no game; WWMTOOL_TEST_SET=<a grabbed set> adds that set.
+"farlook" takes pictures of Add far LOD with the grabs in WWMTOOL_TEST_GRABS=<a Textures folder>; it works on copies.
 -Mods <a mods folder with Nude_PC and HideUI in it> adds the parts that read real mods.
 
 To look at the stand-in yourself: copy ui/standin/ to a folder, add dxgi.dll, D3D12, a wwm_dx12.ini and a mods folder with a d3dx.ini, and start

@@ -3,6 +3,7 @@ namespace WwmTool;
 // The overlay, over a window of our own that plays the game. The tests' desktop has no window in front, so the test says which one is
 public static partial class Drive {
     [System.Runtime.InteropServices.DllImport("user32")] static extern nint GetDesktopWindow();
+    [System.Runtime.InteropServices.DllImport("user32")] static extern nint SendMessage(nint h, int m, nint w, nint l);
 
     static void Run_overlay() {
         var b = New("a");
@@ -37,6 +38,8 @@ public static partial class Drive {
             T("the key opens it, with the mouse on it", o.Open && o.Visible && o.Mouse && o.TopMost);
             T("it's on the game, at the right", game.Bounds.Contains(o.Bounds) && o.Left > game.Width / 2, o.Bounds + "");
             T("step 1 is in it, and it has started", grab.FindForm() == o && grab.Visible && f.Live.Active);
+            var tip = Get<Label>(find, "overlayTip");
+            T("the overlay doesn't tell about itself", !tip.Visible);
             string Row() => string.Join(",", Tree(grab.FindForm()).OfType<AntdUI.Button>().Where(x => x.Parent == grab.Parent && x.Visible).OrderBy(x => x.Top).ThenBy(x => x.Left).Select(x => x.Text));
             T("the buttons keep their order", Row() == "Get my character,Grab NPC,Grab my outfit,Grab mesh,All meshes,Something else…,Freeze frame", Row());
             T("nothing is cut off", Tree(o).OfType<AntdUI.Button>().Where(x => x.Visible).All(x => x.Right <= x.Parent.Width + 1), string.Join(", ", Tree(o).OfType<AntdUI.Button>().Where(x => x.Visible && x.Right > x.Parent.Width).Select(x => x.Text)));
@@ -210,6 +213,20 @@ public static partial class Drive {
             T("closed: nothing lights up, and nothing is left behind", Lit().Length == 0 && !Directory.Exists(rest),
                 "lit " + Lit().Length + ", gone at once " + atOnce + ", left: " + (Directory.Exists(rest) ? string.Join(",", Directory.GetFileSystemEntries(rest, "*", SearchOption.AllDirectories).Select(Path.GetFileName)) : "") + " " + Log.Tail(Log.At, 400));
 
+            // Export to folder from Grab mesh
+            var ask0 = CharacterWindow.AskFolder;
+            var mine = Path.Combine(s.Textures, "..", "from grab mesh");
+            CharacterWindow.AskFolder = _ => Directory.CreateDirectory(mine).FullName;
+            g = null;
+            await Press(o, "Grab mesh", 100);
+            await Wait(() => g is { Visible: true } && g.List.Rows.Count > 0, 9000);
+            await Press(g, "Export to folder", 100);
+            bool Said() => Tree(o).OfType<Label>().Any(x => x.Text.StartsWith("Exported to "));
+            await Wait(() => !Get<bool>(f, "Busy") && Said(), 9000);
+            T("Grab mesh exports to a folder, and over the game says so in a line",
+                Said() && Directory.GetDirectories(mine) is { Length: 1 } made && Directory.GetFiles(made[0], "*_t00.png").Length == 1 && o.Open);
+            CharacterWindow.AskFolder = ask0;
+
             // a question is open on it, and the person goes to the big window with Alt+Tab (2026-12-30: it was left out of sight, and nothing could be clicked)
             var raised = new List<nint>();
             var real = GameWindow.ToFront;
@@ -266,6 +283,48 @@ public static partial class Drive {
             o.Shut();
             await Task.Delay(100);
             T("20 presses: closed, step 1 in its place, nothing blinks", !o.Open && !o.Visible && grab.FindForm() == f && hunter.Rows().All(r => (r.Flag & 1) == 0));
+
+            // its size: dragged by an edge or a corner
+            front = own;
+            f.KeyPressed(1, own);
+            await Wait(() => o.Open, 2000);
+            front = o.Handle;
+            await Task.Delay(300);
+            var usual = o.Size;
+            int Hit(int x, int y) {
+                var p = o.PointToScreen(new Point(x, y));
+                return (int)SendMessage(o.Handle, 0x84, 0, p.Y << 16 | p.X & 0xFFFF);
+            }
+            var (wd, ht) = (o.ClientSize.Width, o.ClientSize.Height);
+            var at = new[] { new Point(2, ht / 2), new(wd - 3, ht / 2), new(wd / 2, 2), new(2, 2), new(wd - 3, 2), new(wd / 2, ht - 3), new(2, ht - 3), new(wd - 3, ht - 3) };
+            var hits = string.Join(",", at.Select(p => Hit(p.X, p.Y)));
+            T("Windows is told where the edges and corners are", hits == "10,11,12,13,14,15,16,17" && Hit(wd / 2, ht / 2) == 1, hits);
+            T("and nothing of the overlay lies over them", at.All(p => o.GetChildAtPoint(p) == null));
+            bool Whole() => Tree(o).OfType<AntdUI.Button>().Where(x => x.Visible).All(x => x.Right <= x.Parent.Width + 1
+                && o.RectangleToClient(x.RectangleToScreen(x.ClientRectangle)).Bottom <= o.ClientSize.Height - o.LogicalToDeviceUnits(62));
+            async Task Drag(int width, int height) {
+                SendMessage(o.Handle, 0x231, 0, 0);
+                o.Size = new(width, height);
+                SendMessage(o.Handle, 0x232, 0, 0);
+                await Task.Delay(300);
+            }
+            await Drag(o.MinimumSize.Width, o.MinimumSize.Height);
+            T("as small as it goes: no button is cut off", o.Size == o.MinimumSize && Whole(), o.Size + "");
+            Pic(o, "small");
+            await Drag(720, 900);
+            T("larger: it stays on the game, and no button is cut off", o.Size == new Size(720, 900) && game.Bounds.Contains(o.Bounds) && Whole(), o.Bounds + "");
+            T("the size is saved", Settings.Load() is { OverlayWide: > 0, OverlayHigh: > 0 } k && Math.Abs(o.LogicalToDeviceUnits(k.OverlayWide) - 720) <= 1);
+            Pic(o, "large");
+            var there = o.Location;
+            await Task.Delay(300);
+            T("and it stays where it was put", o.Location == there, there + " " + o.Location);
+            o.Shut();
+            await Task.Delay(100);
+            f.KeyPressed(1, own);
+            await Wait(() => o.Open, 2000);
+            T("it's as large the next time", Math.Abs(o.Width - 720) <= 1 && Math.Abs(o.Height - 900) <= 1, o.Size + " usual " + usual);
+            o.Shut();
+            await Task.Delay(100);
             f.KeyPressed(1, own);
             game.Close();
             await Wait(() => !o.Open, 2000);
@@ -294,6 +353,11 @@ public static partial class Drive {
             B(p, "Save").PerformClick();
             await Wait(() => !p.Visible);
             T("saved", Settings.Load() is { OverlayKey: "VK_F8", MouseKey: "" });
+            f.Go("Make a mod");
+            f.Make.Step(1);
+            await Task.Delay(400);
+            T("Make a mod tells about the overlay, with the key that's set", tip.Visible && tip.Text.Contains("press F8 "), tip.Visible + " " + tip.Text);
+            Pic(f, "tip");
             Bot.OnForm = null;
             Quiet("Overlay");
         });

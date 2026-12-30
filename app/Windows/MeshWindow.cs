@@ -4,6 +4,7 @@ namespace WwmTool;
 // Grab mesh: what's on screen as a list, and what's clicked in 3D beside it
 public class MeshWindow : InkWindow {
     public CharacterWindow.Wish Want { get; private set; }   // Other = the list of all meshes
+    public string To { get; private set; }                   // with Export: the folder that was chosen
 
     // what the window needs from step 1
     public class Needs {
@@ -23,7 +24,8 @@ public class MeshWindow : InkWindow {
     public readonly DataGridView List = Ui.Grid(("", 15), ("What it is", 43), ("Where", 22), ("Triangles", 20));
     readonly Panel stage = new() { Dock = DockStyle.Fill };
     readonly Label info = Ui.Txt("", true, 10f), empty = new() { Dock = DockStyle.Fill, ForeColor = Ui.Dim, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 10.5f) };
-    readonly AntdUI.Button get, hide, forNow, refresh;
+    readonly WaitBar wait = new() { Dock = DockStyle.Top };   // over the 3D view while something is read
+    readonly AntdUI.Button get, export, hide, forNow, refresh;
     readonly Dictionary<uint, (Hiding.Thing t, string png)> shapes = new();
     readonly HashSet<uint> tried = new(), not = new();   // not: right-clicked, so it can't be picked
     readonly List<uint> order = new();
@@ -62,6 +64,12 @@ public class MeshWindow : InkWindow {
             DialogResult = DialogResult.OK;
         }
         get = Ui.Btn("Get it  →", (_, _) => End(CharacterWindow.Wish.Get), true);
+        export = Ui.Btn("Export to folder", (_, _) => {
+            if (CharacterWindow.AskFolder(this) is not { } to)
+                return;
+            To = to;
+            End(CharacterWindow.Wish.Export);
+        });
         hide = Ui.Btn("Hide it", (_, _) => End(CharacterWindow.Wish.Hide));
         forNow = Ui.Btn("Hide for now", (_, _) => {
             n.HideNow(Picked, !AllHidden);
@@ -69,7 +77,7 @@ public class MeshWindow : InkWindow {
         });
         forNow.Visible = n.HideNow != null;
         refresh = Ui.Btn("Refresh", (_, _) => Again());
-        var foot = Ui.Bar(get, hide, forNow, refresh, Ui.Btn("Pick nothing", (_, _) => {
+        var foot = Ui.Bar(get, export, hide, forNow, refresh, Ui.Btn("Pick nothing", (_, _) => {
             not.Clear();
             foreach (DataGridViewRow r in List.Rows)
                 Red(r);
@@ -80,6 +88,8 @@ public class MeshWindow : InkWindow {
         var side = new Panel { Dock = DockStyle.Right, Width = U(450), Padding = new(0, 0, U(14), 0) };
         side.Controls.Add(List);
         stage.Controls.Add(empty);
+        stage.Controls.Add(wait);
+        stage.Padding = new(U(14), U(4), U(10), 0);
         Controls.Add(stage);
         Controls.Add(side);
         Controls.Add(top);
@@ -146,7 +156,11 @@ public class MeshWindow : InkWindow {
     async void Again() {
         look.Stop();
         refresh.Enabled = false;
-        info.Text = "Looking at what's around you…";
+        View?.Dispose();
+        inView = 0;
+        empty.Text = "";
+        empty.Visible = true;
+        wait.Say("Looking at what's around you…");
         while (reading)   // one at a time
             await Task.Delay(50);
         if (IsDisposed || !Visible)
@@ -224,7 +238,12 @@ public class MeshWindow : InkWindow {
 
     void Turn() {
         bool has = shapes.TryGetValue(shown, out var x);
-        empty.Text = shown == 0 ? "Pick something in the list." : tried.Contains(shown) ? "Its shape can't be read right now.\nKeep it on screen and click it again." : "Reading its shape…";
+        bool read = shown != 0 && !has && !tried.Contains(shown);
+        if (read)
+            wait.Say("Reading its shape. Keep it on screen…");
+        else
+            wait.Done();
+        empty.Text = shown == 0 ? "Pick something in the list." : read ? "" : "Its shape can't be read right now.\nKeep it on screen and click it again.";
         empty.Visible = !has;
         if (has && inView == shown && View != null)
             return;
@@ -240,7 +259,7 @@ public class MeshWindow : InkWindow {
 
     void Count() {
         var l = Picked;
-        get.Enabled = l.Count is > 0 and <= FindStep.Most;
+        get.Enabled = export.Enabled = l.Count is > 0 and <= FindStep.Most;
         hide.Enabled = forNow.Enabled = l.Count > 0;
         forNow.Text = AllHidden ? "Show again" : "Hide for now";
         info.Text = l.Count == 0 ? "The nearest first. Right-click a line to leave it out." : l.Count > FindStep.Most ? l.Count + " picked. You can get up to " + FindStep.Most + " at once."

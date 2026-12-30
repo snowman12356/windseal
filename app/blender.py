@@ -1,12 +1,14 @@
-import array, bpy, os, re, shutil
+import addon_utils, array, bpy, glob, os, re, shutil, traceback
 OUT = @OUT@
 SRC = @SRC@
+def nodes_of(mat):
+    # every material has nodes from Blender 5.0, and asking whether it does is on the way out there
+    return mat.node_tree.nodes if mat and mat.node_tree and (bpy.app.version >= (5, 0, 0) or mat.use_nodes) else []
 # swap a part for the person's own model: it takes the part's ID, and the tool gives its points the nearest original bones
 def picture_of(objs):
     for a in objs:
         for mat in a.data.materials:
-            if not mat or not mat.use_nodes: continue
-            shader = next((x for x in mat.node_tree.nodes if x.type == 'BSDF_PRINCIPLED'), None)
+            shader = next((x for x in nodes_of(mat) if x.type == 'BSDF_PRINCIPLED'), None)
             links = shader.inputs['Base Color'].links if shader else []
             if links and links[0].from_node.type == 'TEX_IMAGE' and links[0].from_node.image and links[0].from_node.image.size[0]: return links[0].from_node.image
     return None
@@ -73,7 +75,7 @@ class WWM_OT_mine(bpy.types.Operator):
         target.select_set(True); context.view_layer.objects.active = target; bpy.ops.object.join()
         if picture:
             target['wwm_picture'] = picture.name
-            for node in mat.node_tree.nodes:
+            for node in nodes_of(mat):
                 if node.type == 'TEX_IMAGE': node.image = picture
         self.report({'INFO'}, 'Swapped in. Press Send to Windseal' + ('' if picture else '. No colour picture found on your model, so change it in the tool'))
         return {'FINISHED'}
@@ -83,12 +85,14 @@ def send_pictures(folder):
         image = bpy.data.images.get(a.get('wwm_picture', '')) if a.type == 'MESH' else None
         if not image: continue
         for stem in (part_id(a) + '_t00', 't00'):
-            png = os.path.join(folder, stem + '.png')
-            if not os.path.exists(png): continue
-            keep = os.path.join(folder, stem + '.original.png')
+            # in the folder itself, or sorted into 1 close and so on
+            found = [f for sub in ('', '1 close', os.path.join('*', '1 close')) for f in glob.glob(os.path.join(glob.escape(folder), sub, stem + '.png'))]
+            if not found: continue
+            png = found[0]; where = os.path.dirname(png)
+            keep = os.path.join(where, stem + '.original.png')
             if not os.path.exists(keep): shutil.copy2(png, keep)
-            alpha = os.path.join(folder, stem + '_alpha.png')
-            if os.path.exists(alpha): os.replace(alpha, os.path.join(folder, stem + '.original_alpha.png'))
+            alpha = os.path.join(where, stem + '_alpha.png')
+            if os.path.exists(alpha): os.replace(alpha, os.path.join(where, stem + '.original_alpha.png'))
             size = bpy.data.images.load(keep); wide, high = size.size; bpy.data.images.remove(size)
             w0, h0 = image.size; pixels = array.array('f', [0.0]) * (w0 * h0 * 4); image.pixels.foreach_get(pixels); out = bpy.data.images.new('wwm out', w0, h0, alpha=True); out.pixels.foreach_set(pixels); out.scale(wide, high); out.filepath_raw = png; out.file_format = 'PNG'; out.save(); bpy.data.images.remove(out)
             break
@@ -99,12 +103,18 @@ def send(path=OUT):
     bpy.ops.export_scene.gltf(**{k: v for k, v in want.items() if k in have})
     os.replace(path + '.tmp.glb', path)
     send_pictures(os.path.dirname(path))
+def strays():
+    return [a.name for a in bpy.data.objects if a.type == 'MESH' and not part_id(a) and not a.name.startswith('Icosphere')
+            and not any(m and re.search(r'[0-9a-f]{8}_part[0-9]', m.name) for m in a.data.materials)]
 class WWM_OT_send(bpy.types.Operator):
     bl_idname = 'wwm.send'; bl_label = 'Send to Windseal'; bl_description = 'Save this shape for the mod tool. Go back to the tool to finish the mod'
     def execute(self, context):
         try: send()
         except Exception as e: self.report({'ERROR'}, str(e)); return {'CANCELLED'}
-        self.report({'INFO'}, 'Sent. Go back to Windseal'); return {'FINISHED'}
+        extra = strays()
+        if extra: self.report({'WARNING'}, 'Sent, but Windseal will not take it: delete "%s", or use Swap in my model on it, then send again' % extra[0])
+        else: self.report({'INFO'}, 'Sent. Go back to Windseal')
+        return {'FINISHED'}
 class WWM_PT_panel(bpy.types.Panel):
     bl_label = 'Windseal'; bl_space_type = 'VIEW_3D'; bl_region_type = 'UI'; bl_category = 'WWM'
     def draw(self, context):
@@ -113,36 +123,62 @@ class WWM_PT_panel(bpy.types.Panel):
         c.separator()
         for t in ('1. Click a part, press Tab', '2. Drag a box around a spot', '3. Press S, roll the wheel,', '    click when it looks right', '4. Press the button above', '', 'Your own outfit or body:', 'File > Import it, move it', 'into place, click it, then', 'press Swap in my model.', '', 'Do not rename parts.'): c.label(text=t)
 def button(self, context): self.layout.operator('wwm.send', icon='EXPORT')
-for k in (WWM_OT_send, WWM_OT_mine, WWM_PT_panel): bpy.utils.register_class(k)
-bpy.types.VIEW3D_HT_header.append(button)
-for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
-bpy.ops.import_scene.gltf(filepath=SRC, merge_vertices=False)
-for a in bpy.data.objects:
-    if a.type == 'ARMATURE': a.show_in_front = False; a.hide_set(True)
-def part_id(a):
-    m = re.search(r'(?<![0-9a-f])[0-9a-f]{8}(?![0-9a-f])', a.name); return m.group(0) if m else ''
-meshes = sorted([a for a in bpy.context.scene.objects if a.type == 'MESH' and a.visible_get() and part_id(a)], key=part_id)
-for n, a in enumerate(meshes):
-    if not a.name.startswith('Part '): a.name = 'Part %d - %s' % (n + 1, a.name)
-    for mat in a.data.materials:
-        if not mat or not mat.use_nodes: continue
-        for node in mat.node_tree.nodes:
-            if node.type == 'TEX_IMAGE': mat.node_tree.nodes.active = node
-if meshes: bpy.context.scene.tool_settings.use_proportional_edit = True
-for area in (bpy.context.screen.areas if bpy.context.screen else []):
-    if area.type != 'VIEW_3D': continue
-    space = area.spaces.active; space.show_region_ui = True; space.shading.show_xray = True; space.shading.xray_alpha = 0.85; space.shading.color_type = 'TEXTURE'
-    region = next(r for r in area.regions if r.type == 'WINDOW')
-    with bpy.context.temp_override(area=area, region=region): bpy.ops.view3d.view_all()
-ms = [o for o in bpy.data.objects if o.type == 'MESH' and o.name[:8] != 'Icospher']
-for o in bpy.data.objects: o.select_set(o in ms)
-if ms: bpy.context.view_layer.objects.active = ms[0]
-def look():
-    for w in bpy.context.window_manager.windows:
-        for a in w.screen.areas:
-            if a.type == 'VIEW_3D':
-                a.spaces[0].shading.type = 'SOLID'; a.spaces[0].shading.color_type = 'TEXTURE'; a.spaces[0].show_region_ui = True
-                for g in a.regions:
-                    if g.type == 'WINDOW':
-                        with bpy.context.temp_override(window=w, area=a, region=g): bpy.ops.view3d.view_selected()
-if not bpy.app.background: bpy.app.timers.register(look, first_interval=0.5)
+def failed(why):
+    def draw(self, context):
+        for t in ('Blender could not set up the shape.', why[:120], 'Tools, Blender, in Windseal can pick another version.'): self.layout.label(text=t)
+    def show():
+        w = bpy.context.window_manager.windows
+        if w:
+            with bpy.context.temp_override(window=w[0]): bpy.context.window_manager.popup_menu(draw, title='Windseal', icon='ERROR')
+    if not bpy.app.background: bpy.app.timers.register(show, first_interval=1.0)
+try:
+    # some people switch Blender's glTF add-on off, and nothing here works without it
+    addon_utils.enable('io_scene_gltf2')
+    for k in (WWM_OT_send, WWM_OT_mine, WWM_PT_panel): bpy.utils.register_class(k)
+    bpy.types.VIEW3D_MT_editor_menus.append(button)   # beside the menus: at the header's end it gets cut off
+    for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
+    bpy.ops.import_scene.gltf(filepath=SRC, merge_vertices=False)
+    for a in bpy.data.objects:
+        if a.type == 'ARMATURE': a.show_in_front = False; a.hide_set(True)
+    def part_id(a):
+        m = re.search(r'(?<![0-9a-f])[0-9a-f]{8}(?![0-9a-f])', a.name); return m.group(0) if m else ''
+    meshes = sorted([a for a in bpy.context.scene.objects if a.type == 'MESH' and a.visible_get() and part_id(a)], key=part_id)
+    for n, a in enumerate(meshes):
+        if not a.name.startswith('Part '): a.name = 'Part %d - %s' % (n + 1, a.name)
+        for mat in a.data.materials:
+            for node in nodes_of(mat):
+                if node.type == 'TEX_IMAGE': mat.node_tree.nodes.active = node
+    if meshes: bpy.context.scene.tool_settings.use_proportional_edit = True
+    for area in (bpy.context.screen.areas if bpy.context.screen else []):
+        if area.type != 'VIEW_3D': continue
+        space = area.spaces.active; space.show_region_ui = True; space.shading.show_xray = True; space.shading.xray_alpha = 0.85; space.shading.color_type = 'TEXTURE'
+        region = next(r for r in area.regions if r.type == 'WINDOW')
+        with bpy.context.temp_override(area=area, region=region): bpy.ops.view3d.view_all()
+    ms = [o for o in bpy.data.objects if o.type == 'MESH' and o.name[:8] != 'Icospher']
+    for o in bpy.data.objects: o.select_set(o in ms)
+    if ms: bpy.context.view_layer.objects.active = ms[0]
+    def look():
+        for w in bpy.context.window_manager.windows:
+            for a in w.screen.areas:
+                if a.type == 'VIEW_3D':
+                    a.spaces[0].shading.type = 'SOLID'; a.spaces[0].shading.color_type = 'TEXTURE'; a.spaces[0].show_region_ui = True
+                    for g in a.regions:
+                        if g.type == 'WINDOW':
+                            with bpy.context.temp_override(window=w, area=a, region=g): bpy.ops.view3d.view_selected()
+    # the side panel on its WWM tab, where Blender lets it be chosen (not 4.0). Not before the panel has been drawn once
+    def tab(tries=[0]):
+        tries[0] += 1
+        done = True
+        for w in bpy.context.window_manager.windows:
+            for a in w.screen.areas:
+                for g in (a.regions if a.type == 'VIEW_3D' else []):
+                    if g.type != 'UI' or not hasattr(g, 'active_panel_category'): continue
+                    try: g.active_panel_category = 'WWM'
+                    except Exception: done = False
+        return None if done or tries[0] >= 20 else 0.5
+    if not bpy.app.background:
+        bpy.app.timers.register(look, first_interval=0.5)
+        bpy.app.timers.register(tab, first_interval=1.0)
+except Exception as e:
+    traceback.print_exc()
+    failed('%s: %s' % (type(e).__name__, e))

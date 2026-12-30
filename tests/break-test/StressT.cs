@@ -289,6 +289,7 @@ public static partial class Drive {
         public volatile uint Ahead;   // the game drew on while the list was being read
         public readonly List<uint> Exports = new();
         public volatile string Shape;   // a folder with <id>.wwmmesh files, for what has a shape
+        public volatile uint[] Shown;   // only these are on screen; null: all
         public volatile uint Away;   // listed, but off screen: not drawn any more, and nothing of it can be read
         readonly System.IO.MemoryMappedFiles.MemoryMappedFile hm;
         readonly System.IO.MemoryMappedFiles.MemoryMappedViewAccessor hv;
@@ -356,7 +357,7 @@ public static partial class Drive {
                         v.Write(at + 24, 7ul);
                         v.Write(at, 2u);
                     }
-                    if (Away == 0 || v.ReadUInt32(at + 4) != Away)
+                    if ((Away == 0 || v.ReadUInt32(at + 4) != Away) && (Shown is not { } sh0 || sh0.Contains(v.ReadUInt32(at + 4))))
                         v.Write(at + 40, frame + Ahead);
                 }
                 if (!Answers || v.ReadUInt32(32) is var e && e == seen)
@@ -591,14 +592,14 @@ public static partial class Drive {
             await Wait(() => !Get<bool>(f, "Busy") && f.On("Make a mod") && f.Change.setDir != null, 9000);
             var set = f.Change.setDir;
             T("the set knows they belong together", Sets.Same(set) is { Count: 1 } g1 && g1[0].SequenceEqual(new[] { near, far }));
-            var png = Path.Combine(set, near.ToString("x8") + "_t00.png");
-            T("only the one on screen has a picture", File.Exists(png) && !File.Exists(Path.Combine(set, far.ToString("x8") + "_t00.png")));
+            var png = Path.Combine(set, "1 close", near.ToString("x8") + "_t00.png");
+            T("only the one on screen has a picture, in the close folder", File.Exists(png) && !File.Exists(Sets.Find(set, far.ToString("x8") + "_t00.png")));
             string Ini(string n) => File.ReadAllText(Directory.GetFiles(Mods.List(s).First(m => m.Name == n).Dir, "*.ini").Single());
             ModMaker.MakeMod(s, "Both", "", near, new[] { png }, set);
             var mod = Mods.List(s).First(m => m.Name == "Both");
             var ini = Ini("Both");
             T("the mod changes both", mod.Meshes.Order().SequenceEqual(new[] { near, far }), ini);
-            T("with one picture for the two", Directory.GetFiles(mod.Dir, "*.dds").Length == 1 && Regex.Matches(ini, @"ps-t0 = (\S+)").Select(x => x.Groups[1].Value).ToList() is { Count: 2 } r
+            T("with one picture for the two", Directory.GetFiles(mod.Dir, "*.dds", SearchOption.AllDirectories).Length == 1 && Regex.Matches(ini, @"ps-t0 = (\S+)").Select(x => x.Groups[1].Value).ToList() is { Count: 2 } r
                 && r[0] == r[1] && ini.Contains("[" + r[0] + "]"), ini);
             T("a second mod on the far one is refused", Throws(() => Hiding.Make(s, "Far", new() { far })));
             // the far one has an edited picture of its own: that one wins
@@ -673,6 +674,7 @@ public static partial class Drive {
             GameMesh.ToGlb(Shapes.Back(d), new() { (m, m.Id, null) });
         }
         string dirOf(string n) => Mods.List(s).First(m => m.Name == n).Dir;
+        string[] In(string n, string file) => Directory.GetFiles(dirOf(n), file, SearchOption.AllDirectories);
         string Part(string n, uint m) {   // the lines of one mesh in a mod
             var t = File.ReadAllText(Directory.GetFiles(dirOf(n), "*.ini").Single());
             var x = Regex.Match(t, @"\[TextureOverride_[^\]]*\]\s*hash = " + m.ToString("x8") + @"([^\[]*)");
@@ -699,12 +701,14 @@ public static partial class Drive {
         T("the mod has both", pn != null && pf != null && Mods.Check(s, Mods.List(s).First(m => m.Name == "Shaped")).Count == 0, string.Join("; ", Mods.Check(s, Mods.List(s).First(m => m.Name == "Shaped"))));
         T("both draw a shape", pn.Contains("vb0 = ") && pf.Contains("vb0 = ") && pf.Contains("handling = skip") && pf.Contains("draw = from_caller"), pf);
         T("the pictures that were the same go along, the other one doesn't", pf.Contains("ps-t0 = Resource_Shaped_0a1b2c3d_t0") && pf.Contains("ps-t3 = Resource_Shaped_0a1b2c3d_t3") && !pf.Contains("ps-t7") && pn.Contains("ps-t7"), pf);
-        T("each picture is in the mod once", Directory.GetFiles(dirOf("Shaped"), "*.dds").Length == 3);
+        T("each picture is in the mod once", In("Shaped", "*.dds").Length == 3);
+        T("close by and LOD each in a folder of its own", Directory.GetDirectories(dirOf("Shaped")).Select(Path.GetFileName).Order().SequenceEqual(new[] { "1 close", "2 LOD" })
+            && In("Shaped", near.ToString("x8") + "_*").All(f => Path.GetFileName(Path.GetDirectoryName(f)) == "1 close") && In("Shaped", "0badcafe_*").All(f => Path.GetFileName(Path.GetDirectoryName(f)) == "2 LOD"));
 
         // read back what the far one draws now
         var was = GameMesh.Load(Shapes.Raw(set, far.ToString("x8")), far.ToString("x8"));
         var want = GameMesh.ReadGlb(Shapes.Back(set)).Single();
-        var data = was.Slots.Select(x => File.ReadAllBytes(Path.Combine(dirOf("Shaped"), was.Id + "_vb" + x.Slot + ".buf"))).ToArray();
+        var data = was.Slots.Select(x => File.ReadAllBytes(In("Shaped", was.Id + "_vb" + x.Slot + ".buf").Single())).ToArray();
         var now = new GameMesh { Id = was.Id, Els = was.Els, B0 = was.B0, Count = data[0].Length / was.Slots[0].Stride,
             Slots = was.Slots.Select((x, i) => new GameMesh.Sl { Slot = x.Slot, Stride = x.Stride, Data = data[i] }).ToList() };
         float off = Enumerable.Range(0, now.Count).Max(i => (now.Pos(i) - want.P[i]).Length()), offUv = Enumerable.Range(0, now.Count).Max(i => (now.Uv(i, 0) - want.U0[i]).Length());
@@ -717,7 +721,7 @@ public static partial class Drive {
             worst = Math.Max(worst, Math.Abs(at - here));
         }
         T("on its own bones, at the right height", worst < .6 && Enumerable.Range(0, now.Count).All(i => now.Skin(i).j.Zip(now.Skin(i).w).All(x => x.Second == 0 || x.First is >= 10 and <= 16)), "off by " + worst.ToString("0.00") + " bone");
-        int Tris(uint id) => Directory.GetFiles(dirOf("Shaped"), id.ToString("x8") + "_*.ib").Sum(f => {
+        int Tris(uint id) => In("Shaped", id.ToString("x8") + "_*.ib").Sum(f => {
             var x = File.ReadAllBytes(f);
             var q = MemoryMarshal.Cast<byte, uint>(x);
             int n = 0;
@@ -728,7 +732,7 @@ public static partial class Drive {
         });
         T("with all its triangles", Tris(near) == 1536 && Tris(far) == 1536, Tris(near) + ", " + Tris(far));
         var te = now.El("TANGENT");
-        var used = Directory.GetFiles(dirOf("Shaped"), "0badcafe_*.ib").SelectMany(f => MemoryMarshal.Cast<byte, uint>(File.ReadAllBytes(f)).ToArray().Chunk(3)).Where(x => x[0] != x[1]).SelectMany(x => x).Distinct().ToList();
+        var used = In("Shaped", "0badcafe_*.ib").SelectMany(f => MemoryMarshal.Cast<byte, uint>(File.ReadAllBytes(f)).ToArray().Chunk(3)).Where(x => x[0] != x[1]).SelectMany(x => x).Distinct().ToList();
         int ok = used.Count(v => (int)v is var i && System.Numerics.Vector3.Dot(now.Dir(te, i), new(-now.Pos(i).Z, 0, now.Pos(i).X)) > 0);
         T("its bumps aren't inside out", ok == used.Count && ok > 800, ok + " of " + used.Count);
 
@@ -741,8 +745,8 @@ public static partial class Drive {
         var bare = Set("hide");
         Hiding.Save(bare, new() { [near.ToString("x8")] = new() { 1 } });
         Make("Half", bare, false);
-        T("half hidden: also from afar", Part("Half", far) is { } hf && hf.Contains("_kept") && File.Exists(Path.Combine(dirOf("Half"), "0badcafe_kept.ib")), Part("Half", far));
-        var kept = MemoryMarshal.Cast<byte, uint>(File.ReadAllBytes(Path.Combine(dirOf("Half"), "0badcafe_kept.ib"))).ToArray();
+        T("half hidden: also from afar", Part("Half", far) is { } hf && hf.Contains("_kept") && In("Half", "0badcafe_kept.ib").Length == 1, Part("Half", far));
+        var kept = MemoryMarshal.Cast<byte, uint>(File.ReadAllBytes(In("Half", "0badcafe_kept.ib").Single())).ToArray();
         T("and it's the same half", kept.Take(kept.Length / 2).Chunk(3).All(x => x[0] != x[1]) && kept.Skip(kept.Length / 2).Chunk(3).All(x => x[0] == x[1] && x[1] == x[2]));
         Hiding.Save(bare, new() { [near.ToString("x8")] = new() { 0, 1 } });
         Make("All", bare, false);
@@ -806,6 +810,7 @@ public static partial class Drive {
                 p.Save(Path.Combine(s.Previews, id.ToString("x8") + ".png"));
             }
             string Far() => Get<Label>(f, "farInfo").Text;
+            var bar = Get<WaitBar>(f.Change, "farBar");
             string Fin() => Get<Label>(f, "fin2").Text;
             f.Go("Make a mod");
             await Clicks(Get<AntdUI.Button>(f, "main1"), 1);
@@ -820,7 +825,7 @@ public static partial class Drive {
             await Wait(() => !Get<bool>(f, "Busy") && f.Change.setDir != null, 9000);
             var set = f.Change.setDir;
             await Task.Delay(900);
-            T("step 2 says it has to be seen from afar", Get<Label>(f, "farInfo").Visible && Far().Contains("only its colour") && Far().Contains("Walk away"), Far());
+            T("step 2 says it has to be seen from afar", bar.Visible && !Get<Label>(f, "farInfo").Visible && bar.Text.Contains("Walk away"), bar.Text);
             Pic(f, "waiting");
             Hiding.Save(set, new() { [near.ToString("x8")] = new() { 1 } });
             f.Make.Step(3);
@@ -830,7 +835,7 @@ public static partial class Drive {
             loader.Away = 0;
             await Wait(() => Lods.Waiting(set).Count == 0 && !Get<bool>(f.Change, "reading"), 9000);
             await Task.Delay(200);
-            T("seen from afar: it's read by itself", Lods.Waiting(set).Count == 0 && Far().StartsWith("Seen from afar it changes too"), Far());
+            T("seen from afar: it's read by itself", Lods.Waiting(set).Count == 0 && !bar.Visible && Get<Label>(f, "farInfo").Visible && Far().StartsWith("Seen from afar it changes too"), Far());
             T("its pictures are there, out of the way", Gallery(f).Controls.Count == cards + 1 && Gallery(f).Controls.Cast<Control>().Count(c => c.Visible) == cards, Gallery(f).Controls.Count + " cards, had " + cards);
             T("nothing is left behind", !Directory.Exists(Path.Combine(set, ".far")) && File.Exists(Path.Combine(set, "far shapes.glb")));
             Pic(f, "read");
@@ -901,9 +906,9 @@ public static partial class Drive {
             var set = f.Change.setDir;
             T("only what was clicked is read", loader.Exports.SequenceEqual(new[] { worn }), string.Join(",", loader.Exports.Select(x => x & 15)));
             T("the set knows the rest", Sets.Same(set) is { Count: 1 } g1 && g1[0][0] == worn && g1[0].Order().SequenceEqual(new[] { worn, seen, late, old }));
-            ModMaker.MakeMod(s, "Npc", "", worn, new[] { Path.Combine(set, worn.ToString("x8") + "_t00.png") }, set);
+            ModMaker.MakeMod(s, "Npc", "", worn, new[] { Sets.Find(set, worn.ToString("x8") + "_t00.png") }, set);
             var mod = Mods.List(s).First(m => m.Name == "Npc");
-            T("the mod changes them all with one picture", mod.Meshes.Order().SequenceEqual(new[] { worn, seen, late, old }) && Directory.GetFiles(mod.Dir, "*.dds").Length == 1);
+            T("the mod changes them all with one picture", mod.Meshes.Order().SequenceEqual(new[] { worn, seen, late, old }) && Directory.GetFiles(mod.Dir, "*.dds", SearchOption.AllDirectories).Length == 1);
             // what a mod changes already isn't offered: it would only clash
             f.Go("My mods");
             Call(f.ModList, "LoadMods", new object[] { null });
@@ -945,6 +950,38 @@ public static partial class Drive {
             B(w, "Grab all").PerformClick();
             await Wait(() => !Get<bool>(f, "Busy") && f.Change.setDir != set, 9000);
             T("Grab all reads all they wear", loader.Exports.Order().SequenceEqual(new[] { worn, worn2 }), string.Join(",", loader.Exports.Select(x => x & 15)));
+            // Export to folder: the same files, in a folder of the person's own
+            var (ask, show) = (CharacterWindow.AskFolder, Shell.Open);
+            var mine = Directory.CreateDirectory(Path.Combine(s.Textures, "..", "my exports")).FullName;
+            var opened = new List<string>();
+            Shell.Open = opened.Add;
+            CharacterWindow.AskFolder = _ => null;
+            f.Make.Step(1);
+            await Open();
+            await Clicks(B(w, "Export all to folder"), 1, stays: true);
+            T("no folder chosen: the window stays, and nothing gets picked", w.Visible && w.Picked.Count == 0);
+            Pic(w, "export");
+            CharacterWindow.AskFolder = _ => mine;
+            lock (loader.Exports)
+                loader.Exports.Clear();
+            var before = f.Change.setDir;
+            B(w, "Export all to folder").PerformClick();
+            await Wait(() => !Get<bool>(f, "Busy") && opened.Count > 0, 9000);
+            T("nothing picked: everything is exported, into a folder of its own there",
+                opened.Count == 1 && Path.GetDirectoryName(opened[0]) == mine && Directory.GetFiles(opened[0], "*_t00.png", SearchOption.AllDirectories).Length == 2 && loader.Exports.Order().SequenceEqual(new[] { worn, worn2 }),
+                string.Join(",", opened) + " " + loader.Exports.Count + LastBox);
+            T("it stays on step 1", Get<int>(f, "stepNow") == 1 && f.Change.setDir == before);
+            await Open();
+            w.View.Toggle(0);
+            T("something picked: the button exports that", Buttons(w).Any(x => x.Text == "Export to folder"));
+            lock (loader.Exports)
+                loader.Exports.Clear();
+            B(w, "Export to folder").PerformClick();
+            await Wait(() => !Get<bool>(f, "Busy") && opened.Count > 1, 9000);
+            T("only that one, and the earlier export is left as it is",
+                opened.Count == 2 && opened[1] != opened[0] && loader.Exports.SequenceEqual(new[] { worn }) && Directory.GetFiles(opened[0], "*_t00.png", SearchOption.AllDirectories).Length == 2,
+                string.Join(",", opened) + " " + loader.Exports.Count);
+            (CharacterWindow.AskFolder, Shell.Open) = (ask, show);
             // the outfit: 1 and 2 are on you, 5 isn't on anyone
             f.Make.Step(1);
             var find = Get<FindStep>(f, "Find");
@@ -1497,7 +1534,7 @@ public static partial class Drive {
             // the rest
             s.Paint = Path.Combine(b.Dir, "gone.exe");
             Bot.Started.Clear();
-            await Clicks(Tree(Gallery(f)).OfType<PictureBox>().First(), 1);
+            await Clicks(Tree(Gallery(f)).OfType<PictureBox>().First(), 2);
             T("a paint program that's gone: Windows' own is used", Bot.Started.Count == 1 && Bot.Started[0].Contains(".png") && Bot.Boxes.Count == 0, string.Join(" | ", Bot.Started) + LastBox);
             Directory.Move(b.Mods, b.Mods + " gone");
             foreach (var page in new[] { "Play", "My mods", "Library", "Make a mod", "Tools" })

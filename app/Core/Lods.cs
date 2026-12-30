@@ -33,6 +33,9 @@ public static class Lods {
         return d[d.Count * 9 / 10] <= .06f * (hi - lo).Length();
     }
 
+    // the same thing at another distance, and not just something near it with the same picture: each has to cover the other
+    public static bool Same(GameMesh a, GameMesh b) => Fits(a, b) && Fits(b, a);
+
     // edited shapes, for the far-away meshes that have none of their own. Bones can be numbered differently there, so each point takes
     // those of the nearest point of the far-away mesh
     public static List<(GameMesh m, GameMesh.Edited e)> Follow(string set, IEnumerable<(GameMesh m, GameMesh.Edited e)> changed, List<string> notes = null) {
@@ -94,7 +97,7 @@ public static class Lods {
     }
 
     static (byte[] look, bool srgb) Look(string set, uint m, int slot) {
-        var f = Path.Combine(set, m.ToString("x8") + "_t" + slot.ToString("00") + ".json");
+        var f = Sets.Find(set, m.ToString("x8") + "_t" + slot.ToString("00") + ".json");
         try {
             if (!File.Exists(f))
                 return default;

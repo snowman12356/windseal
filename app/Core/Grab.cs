@@ -84,11 +84,21 @@ public sealed class Grab {
         }
     }
 
-    // everyone the game draws now, the most detailed first
-    public async Task<List<People.Person>> Who(string dir) {
-        if (await Ask(Hunter.Who, dir) < 0)
-            throw new UserError("The game stopped answering.");
-        return await Task.Run(() => People.Sort(People.Read(Path.Combine(dir, "who.bin"))));
+    // everyone the game draws now, the most detailed first. twice: looks a second time, for pieces the first look missed
+    public async Task<List<People.Person>> Who(string dir, bool twice = false) {
+        async Task<List<People.Person>> Once() {
+            if (await Ask(Hunter.Who, dir) < 0)
+                throw new UserError("The game stopped answering.");
+            return await Task.Run(() => People.Sort(People.Read(Path.Combine(dir, "who.bin"))));
+        }
+        var l = await Once();
+        if (twice && on()) {
+            int had = l.Sum(p => p.Wears.Count);
+            l = People.Both(l, await Once());
+            if (l.Sum(p => p.Wears.Count) is var now && now != had)
+                Log.Write("the second look found " + (now - had) + " more pieces");
+        }
+        return l;
     }
 
     // what someone wears, ready to be shown: each piece, and where it goes
@@ -99,8 +109,14 @@ public sealed class Grab {
     }
 
     public async Task Clothes(IEnumerable<People.Worn> l, string dir) {
-        if (await Together(l.Select(x => x.Ib), dir) < 0)
-            throw new UserError("The game stopped answering.");
+        var left = l.Select(x => x.Ib).Distinct().ToList();
+        for (int i = 0; i < 3 && left.Count > 0; i++) {   // what wasn't drawn in that moment is asked for again
+            if (await Together(left, dir) < 0)
+                throw new UserError("The game stopped answering.");
+            left.RemoveAll(x => File.Exists(Path.Combine(dir, Id(x) + ".wwmmesh")));
+        }
+        if (left.Count > 0)
+            Log.Write("no shape after 3 tries: " + string.Join(" ", left.Select(Id)));
     }
 
     // from the files Clothes brought. A piece that can't be read is left out
@@ -142,17 +158,17 @@ public sealed class Grab {
     public async Task<List<uint>> ToSet(List<uint> l, string set, Func<Action, Task> work, Action<int> tell) {
         var miss = new List<uint>();
         var tmp = Path.Combine(set, ".part");
-        for (int k = 0; k < l.Count; k++) {
-            tell(k);
-            int n = await Ask(l[k], tmp);
+        async Task<bool> Read(uint m) {   // false: finding was switched off
+            int n = await Ask(m, tmp);
             if (!on())
-                return null;
+                return false;
             if (n < 0)
                 throw new UserError("The game stopped answering.");
-            var id = Id(l[k]);
+            var id = Id(m);
             bool nothing = n == 0 && !File.Exists(Path.Combine(tmp, "mesh.wwmmesh"));
+            miss.Remove(m);
             if (nothing)
-                miss.Add(l[k]);
+                miss.Add(m);
             await work(() => {
                 if (!nothing)
                     TextureFile.Convert(tmp, id, set);
@@ -160,6 +176,33 @@ public sealed class Grab {
                 if (Directory.Exists(tmp))
                     Directory.Delete(tmp, true);
             });
+            return true;
+        }
+        for (int k = 0; k < l.Count; k++) {
+            tell(k);
+            if (!await Read(l[k]))
+                return null;
+        }
+        // the ones that were out of view just then: as soon as it's back, twice at most, and nobody waits long for that
+        var again = miss.ToList();
+        var second = new HashSet<uint>();
+        for (var time = System.Diagnostics.Stopwatch.StartNew(); again.Count > 0 && on();) {
+            var here = hunter.Meshes(true).Select(m => m.Ib).ToHashSet();
+            int i = again.FindIndex(here.Contains);
+            if (i < 0) {
+                if (time.ElapsedMilliseconds > 4000)
+                    break;
+                await Task.Delay(100);
+                continue;
+            }
+            tell(l.Count - again.Count);
+            var m = again[i];
+            again.RemoveAt(i);
+            if (!await Read(m))
+                return null;
+            if (miss.Contains(m) && second.Add(m))   // it may have left again just then
+                again.Add(m);
+            time.Restart();
         }
         return on() ? miss : null;
     }

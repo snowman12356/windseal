@@ -337,6 +337,49 @@ public static partial class Drive {
     }
 
     // steps 2 and 3 without a game
+    // step 2 at the smallest window: every row of buttons is one row, whatever is on
+    static void Run_rows() {
+        var b = New("a");
+        var d = Path.Combine(b.Home, "Textures", "0a1b2c3d + 1 more");
+        Directory.CreateDirectory(d);
+        Synthetic(d);
+        Shapes.Write(b.S, d);
+        File.Copy(Shapes.Out(d), Shapes.Back(d));
+        Gui(async f => {
+            f.Size = f.MinimumSize;
+            Call(f, "OpenSet", d);
+            await Task.Delay(900);
+            var all = Get<AntdUI.Checkbox>(f, "allPics");
+            var use = Get<AntdUI.Checkbox>(f, "useShape");
+            var bars = new[] { ("the set and its buttons", Get<AntdUI.Select>(f, "sets").Parent), ("the shape buttons", (Control)Get<FlowLayoutPanel>(f, "shapeBar")), ("the ticks", all.Parent) };
+            void Look(string when) {
+                f.PerformLayout();
+                foreach (var (what, bar) in bars) {
+                    var c = bar.Controls.Cast<Control>().Where(x => x.Visible).ToList();
+                    int right = c.Max(x => x.Right);
+                    // one row: nothing starts under something else, and nothing is cut off
+                    bool one = c.Count > 0 && c.Max(x => x.Top) < c.Min(x => x.Bottom);
+                    T(what + ", " + when, one && right <= bar.ClientSize.Width, right + " of " + bar.ClientSize.Width + " wide, " + c.Count + " things");
+                }
+            }
+            T("the smallest window", f.Size == f.MinimumSize, f.Width + " x " + f.Height);
+            T("the edited shape's tick is there", use.Visible && use.Parent == all.Parent);
+            Look("as it opens");
+            all.Checked = true;
+            await Task.Delay(300);
+            Look("with Show everything");
+            Get<AntdUI.Button>(f, "hideParts").Text = "Hide parts…  (on)";
+            Get<AntdUI.Button>(f, "farBtn").Text = "Add far LOD…  (on)";
+            await Task.Delay(300);
+            Look("with everything on");
+            Pic(f, "small");
+            var bare = Set(b, "0a1b2c99");
+            Call(f, "OpenSet", bare);
+            await Task.Delay(600);
+            T("no shape, no tick for it", !use.Visible && !bars[1].Item2.Visible && all.Visible);
+        });
+    }
+
     static void Run_make() {
         var b = New("a");
         Set(b, "0a1b2c99");
@@ -434,8 +477,8 @@ public static partial class Drive {
             }
             T("a picture still being saved causes no error", unhandled.Count == 0);
             Get<PictureBox>(gal.Controls[0].Tag, "View");
-            Call(Get<PictureBox>(gal.Controls[0].Tag, "View"), "OnClick", EventArgs.Empty);
-            T("clicking a picture opens it", Bot.Started.LastOrDefault()?.Contains("_t00.png") == true);
+            Call(Get<PictureBox>(gal.Controls[0].Tag, "View"), "OnDoubleClick", EventArgs.Empty);
+            T("double-clicking a picture opens it", Bot.Started.LastOrDefault()?.Contains("_t00.png") == true);
             await Press(f, "Open folder");
             T("Open folder", Bot.Started.Last().Contains("0a1b2c99"));
             // someone renames a set folder, or a file in it is damaged
