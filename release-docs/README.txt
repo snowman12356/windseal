@@ -1,4 +1,4 @@
-WINDSEAL
+WINDSEAL (BETA)
 A free mod tool for Where Winds Meet, by snowman12356
 
 Add, switch, sort and make mods for Where Winds Meet, and change how your
@@ -6,6 +6,15 @@ character and the game look while it runs.
 
 Unofficial and fan-made. Playing with mods can get your account banned.
 Please read WARNING.txt first.
+
+
+THIS IS A BETA
+  It works, but not everything has been tried yet, so expect rough edges.
+  - Only the Steam version of the game has been tested, and on few PCs.
+  - A mod doesn't always show from far away by itself. "Make a mod" below says
+    how to do that by hand.
+  - Windseal isn't signed, so Windows or your antivirus may warn about it.
+  Something wrong? "Logs and report" in Tools makes one file to send.
 
 
 WHAT YOU NEED

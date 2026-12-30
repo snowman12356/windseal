@@ -1,4 +1,4 @@
-# Windseal
+# Windseal (beta)
 
 A free, source-available mod tool for the game Where Winds Meet. Unofficial and fan-made, by snowman12356.
 
@@ -28,7 +28,7 @@ When a source file is added, list it in `app/legal/shipped.txt`. The build says 
 ## Release
 
 `powershell -ExecutionPolicy Bypass -File release.ps1` builds the program and packs everything `app/legal/shipped.txt` names into a folder and a zip.
-Before that: raise `<Version>` in `app/WwmModTool.csproj`, add to `release-docs/CHANGES.txt`, run the tests, and do `tests/SMOKE-TEST.md` in the real game.
+Before that: raise `<Version>` in `app/WwmModTool.csproj` (`-beta` behind it shows as "beta" everywhere; take it off when it no longer is one), add to `release-docs/CHANGES.txt`, run the tests, and do `tests/SMOKE-TEST.md` in the real game.
 
 ## Licence
 

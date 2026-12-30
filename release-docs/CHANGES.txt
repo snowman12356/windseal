@@ -1,6 +1,8 @@
 CHANGES
 
-1.23.4
+1.23.4 beta
+  - The first version for everyone, so it's a beta: some things may not work
+    yet. The README says what is known.
   - "Start over" is a fresh start for a new mod: no pictures, shape, name or
     group of the last one stay behind. What you grabbed before is still in the
     list in step 2.

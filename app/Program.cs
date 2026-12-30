@@ -7,8 +7,9 @@ namespace WwmTool;
 public static class About {
     public const string Author = "snowman12356";
 
-    public static string Version => typeof(About).Assembly.GetName().Version is { } v
-        ? v.Major + "." + v.Minor + (v.Build > 0 ? "." + v.Build : "") : "";
+    // as in the project file, "1.23.4-beta", but said as "1.23.4 beta"
+    public static string Version => (System.Reflection.CustomAttributeExtensions
+        .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(About).Assembly)?.InformationalVersion ?? "").Replace('-', ' ');
 }
 
 static class Program {

@@ -1,10 +1,16 @@
 # Text for the download page (not in the zip)
 
-**Windseal: a free mod tool for Where Winds Meet**, by snowman12356
+**Windseal (beta): a free mod tool for Where Winds Meet**, by snowman12356
 
 Add, switch, sort and make mods, and change how your character and the game look while it runs. It comes with its own mod loader, which runs 3DMigoto-style mods in DirectX 12.
 
 **Mods can get your account banned.** The game's terms of use don't allow them. Windseal hides nothing from the game or its anti-cheat. Don't use mods on an account you can't afford to lose.
+
+**This is a beta.** It works, but not everything has been tried yet:
+- Only the Steam version of the game has been tested, and on few PCs
+- A mod doesn't always show from far away by itself; the README says how to do that by hand
+- The program isn't signed, so Windows or your antivirus may warn about it
+- Something wrong? Tools, **Logs and report**, makes one text file to send, with nothing personal in it. Look it over first
 
 **What it does**
 - Play with or without mods, with backups

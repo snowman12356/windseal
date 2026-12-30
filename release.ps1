@@ -10,7 +10,7 @@ from the very source that goes along with it.
 param([string]$Out = (Join-Path $PSScriptRoot '..\..\Release'))
 $ErrorActionPreference = 'Stop'
 $src = $PSScriptRoot
-$version = ([regex]'<Version>(.+?)</Version>').Match((Get-Content "$src\app\WwmModTool.csproj" -Raw)).Groups[1].Value
+$version = ([regex]'<Version>(.+?)</Version>').Match((Get-Content "$src\app\WwmModTool.csproj" -Raw)).Groups[1].Value.Replace('-', ' ')
 $name = "Windseal $version"
 New-Item -ItemType Directory $Out -Force | Out-Null; $Out = (Resolve-Path $Out).Path
 $dir = "$Out\$name"; $zip = "$dir.zip"

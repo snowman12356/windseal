@@ -62,7 +62,7 @@ public static partial class Drive {
             await Task.Delay(100);
             var ab = Get<Label>(f, "about");
             T("the corner shows just the version number",
-                ab.Visible && System.Text.RegularExpressions.Regex.IsMatch(ab.Text, @"^\d+\.\d+(\.\d+)?$"), ab.Text);
+                ab.Visible && System.Text.RegularExpressions.Regex.IsMatch(ab.Text, @"^\d+\.\d+(\.\d+)?( beta)?$"), ab.Text);
             Pic(f, "play");
             f.Size = f.MinimumSize;
             await Task.Delay(150);
