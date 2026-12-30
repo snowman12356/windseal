@@ -17,6 +17,7 @@ Add, switch, sort and make mods, and change how your character and the game look
 - Load order, clashes, keys and presets
 - Make mods: new pictures, a new shape in Blender, or hiding things
 - Collects what the game draws, so you can change it
+- Your own screenshots as backgrounds: pick them in Preferences
 
 **You need** Windows 10 or 11 (64-bit), the game in DirectX 12, and the .NET 10 Desktop Runtime (x64) from Microsoft. Only the Steam version has been tested.
 

@@ -105,6 +105,9 @@ EVERYDAY USE
               "When you play" loads ReShade or other DLLs with your mods, and
               runs a command before the game or once it's running. Those can do
               anything on your PC, so Windseal asks before it uses a new one.
+  Preferences Bottom right on every page. The background is plain at first:
+              click one of the four small pictures there to use a screenshot
+              of your own.
 
   Make a mod, the Library and changes that show up right away need the game
   running with mods. In the game, F10 loads all mods again.
