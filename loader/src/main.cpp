@@ -15,7 +15,7 @@ PASSON(CompatString) PASSON(CompatValue) PASSON(DXGID3D10CreateDevice) PASSON(DX
             PASSON(SetAppCompatStringPointer) PASSON(UpdateHMDEmulationStatus)
 
                 static HANDLE g_ready;
-static bool g_on;
+static std::atomic<bool> g_on, g_more;   // more: DLLs of the player are loaded too, which can take a while
 
 static HMODULE realDxgi() {
     static HMODULE m = systemDll(L"dxgi.dll");
@@ -30,7 +30,11 @@ static HRESULT WINAPI h_Dev(IUnknown *a, D3D_FEATURE_LEVEL l, REFIID i, void **o
     if (SUCCEEDED(h) && o && *o && !t_own) {
         ComPtr<ID3D12Device> d;
         if (SUCCEEDED(((IUnknown *)*o)->QueryInterface(IID_PPV_ARGS(&d))))
-            installDevice(d.Get());
+            try {
+                installDevice(d.Get());
+            } catch (const std::exception &) {   // no memory. It may not go through the game
+                noMemory();
+            }
     }
     return h;
 }
@@ -66,10 +70,11 @@ static std::vector<std::wstring> g_extra;
 
 static void loadExtra() {
     for (auto &p : g_extra) {
-        if (p.size() < 3 || p[1] != L':') {
+        if (p.size() < 3 || p[1] != L':' || (p[2] != L'\\' && p[2] != L'/')) {   // "D:a.dll" isn't whole: it depends on the folder the game is in
             warn("%s wasn't loaded: it needs its whole path", narrow(p).c_str());
             continue;
         }
+        p = fullPath(p);
         HMODULE m = LoadLibraryExW(p.c_str(), 0, LOAD_WITH_ALTERED_SEARCH_PATH);
         DWORD e = GetLastError();
         if (m)
@@ -128,7 +133,7 @@ static DWORD WINAPI start(void *) {
 }
 
 static void waitReady() {
-    if (g_on && WaitForSingleObject(g_ready, g_extra.empty() ? 3000 : 15000) != WAIT_OBJECT_0)
+    if (g_on && WaitForSingleObject(g_ready, 3000) != WAIT_OBJECT_0 && (!g_more || WaitForSingleObject(g_ready, 12000) != WAIT_OBJECT_0))
         warnOnce("late", "the game went on before the loader was ready: it may have missed the game's device or window, and mods with it");
 }
 
@@ -155,34 +160,72 @@ extern "C" HRESULT WINAPI my_CreateDXGIFactory2(UINT f, REFIID i, void **o) {
     return windows<HRESULT(WINAPI *)(UINT, const IID *, void **)>("CreateDXGIFactory2", f, &i, o);
 }
 
+static std::wstring fileOf(HMODULE m) {   // empty when Windows can't say
+    std::wstring r(MAX_PATH, 0);
+    for (;;) {
+        const DWORD n = GetModuleFileNameW(m, r.data(), (DWORD)r.size());
+        if (n < r.size()) {
+            r.resize(n);
+            return r;
+        }
+        if (r.size() > 32768)
+            return L"";
+        r.resize(r.size() * 2);
+    }
+}
+
+static bool configure() {   // the settings. false: the game runs without mods
+    g_debug = _wtoi(setting("debug", L"0").c_str()) != 0;
+    g_modsDir = modsDir();
+    if (g_modsDir.empty() || _wtoi(setting("mods_on", L"1").c_str()) == 0) {
+        warn(g_modsDir.empty() ? "wwm_dx12.ini has no mods_dir, or can't be read: the game runs without mods" : "mods_on is 0 in wwm_dx12.ini: the game runs without mods");
+        return false;
+    }
+    for (auto &p : settings("load_dll"))
+        if (!p.empty())
+            g_extra.push_back(p);
+    g_more = !g_extra.empty();
+    return true;
+}
+
+static void begin(bool dx12) {
+    if (!dx12)
+        say("session: DirectX 11: the game runs without mods here");
+    else if (configure())
+        start(nullptr);
+    else
+        g_on = false;
+}
+
+static DWORD WINAPI beginSafe(void *dx12) {
+    __try {
+        begin(dx12 != nullptr);
+    } __except (fault(GetExceptionInformation())) {
+        recover(GetExceptionCode());
+    }
+    if (g_ready)
+        SetEvent(g_ready);
+    return 0;
+}
+
+// Windows holds a lock on all DLLs while this runs, so everything that can wait is done on a thread of its own
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, void *) {
     if (why == DLL_PROCESS_DETACH && g_on)
         sayLast("the game closed normally");   // missing when it crashed, or was ended from outside
     if (why != DLL_PROCESS_ATTACH)
         return TRUE;
-    DisableThreadLibraryCalls(h);
-    wchar_t p[MAX_PATH];
-    GetModuleFileNameW(h, p, MAX_PATH);
-    g_gameDir = p;
-    g_gameDir.resize(g_gameDir.find_last_of(L'\\'));
-    GetModuleFileNameW(0, p, MAX_PATH);
-    if (_wcsicmp(wcsrchr(p, L'\\') + 1, L"wwm.exe"))
+    const std::wstring me = fileOf(h), game = fileOf(nullptr);
+    const size_t dir = me.find_last_of(L'\\'), name = game.find_last_of(L'\\');
+    if (dir == me.npos || name == game.npos || _wcsicmp(game.c_str() + name + 1, L"wwm.exe"))
         return TRUE;
-    if (!wcsstr(GetCommandLineW(), L"dx12-control=1")) {
-        say("session: DirectX 11: the game runs without mods here");
+    g_gameDir = me.substr(0, dir);
+    const bool dx12 = wcsstr(GetCommandLineW(), L"dx12-control=1") != nullptr;
+    if (dx12 && !(g_ready = CreateEventW(0, TRUE, FALSE, 0)))
         return TRUE;
-    }
-    g_debug = _wtoi(setting("debug", L"0").c_str()) != 0;
-    g_modsDir = modsDir();
-    if (g_modsDir.empty() || _wtoi(setting("mods_on", L"1").c_str()) == 0) {
-        warn(g_modsDir.empty() ? "wwm_dx12.ini has no mods_dir, or can't be read: the game runs without mods" : "mods_on is 0 in wwm_dx12.ini: the game runs without mods");
-        return TRUE;
-    }
-    for (auto &p : settings("load_dll"))
-        if (!p.empty())
-            g_extra.push_back(p);
-    g_ready = CreateEventW(0, TRUE, FALSE, 0);
-    g_on = true;
-    CloseHandle(CreateThread(0, 0, start, 0, 0, 0));
+    g_on = dx12;
+    if (HANDLE t = CreateThread(0, 0, beginSafe, dx12 ? h : nullptr, 0, 0))
+        CloseHandle(t);
+    else
+        g_on = false;
     return TRUE;
 }

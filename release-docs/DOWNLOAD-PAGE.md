@@ -18,8 +18,16 @@ Add, switch, sort and make mods, and change how your character and the game look
 
 **Antivirus:** mod loaders work from inside the game, and some antivirus programs don't like that. The full source code is in the zip. The .sha256 file lets you check that your download is the real one.
 
-**Licence:** free to use, change and share, not to sell (MIT with the Commons Clause). The mod loader and the Blender script are GPL-3.0-or-later. Mods you make are yours.
+**Licence:** source-available: the source code is there, and it's free to use, change and share, but not to sell (MIT with the Commons Clause). The mod loader and the Blender script are open source, GPL-3.0-or-later. Mods you make are yours.
 
-**Credits:** 3DMigoto by Chiri, Bo3b Johnson, Ian Munsie (DarkStarSword) and contributors; MinHook by Tsuda Kageyu; AntdUI by Tom; the ZCOOL XiaoWei font; .NET by Microsoft and contributors. The full list is in CREDITS.txt.
+**Permissions**
+- Upload it somewhere else: yes, for free, with LICENSE.txt and CREDITS.txt in it
+- Change it and share your version: yes, for free, with credit
+- Use parts of its code: yes, with credit, but not in something that is sold and is mostly Windseal
+- Sell it, or put it behind a paywall: no
+- Mods made with it: yours, free or paid
+- The mod loader and the Blender script: what the GPL says
+
+**Credits:** 3DMigoto by Chiri, Bo3b Johnson, Ian Munsie (DarkStarSword) and contributors; MinHook by Tsuda Kageyu; AntdUI by Tom; the ZCOOL XiaoWei font by The ZCOOL XiaoWei Project Authors; .NET by Microsoft and contributors. The full list is in CREDITS.txt.
 
 Unofficial and fan-made. Where Winds Meet belongs to Everstone Studio and NetEase Games, who have nothing to do with this.

@@ -42,7 +42,7 @@ public static class ModKeys {
         var text = IniText.Read(k.File);
         var l = text.Split('\n');
         int i = k.Line - 1;
-        var x = i < l.Length ? Regex.Match(l[i], @"^(\s*key\s*=\s*)(.*?)(\s*)$", RegexOptions.IgnoreCase) : Match.Empty;
+        var x = i < l.Length ? Regex.Match(l[i], @"^(\s*key\s*=\s*)(.*\S|)(\s*)$", RegexOptions.IgnoreCase) : Match.Empty;
         if (!x.Success || x.Groups[2].Value != k.Raw)
             throw new UserError("The mod's .ini has changed since this list was made. Click the mod again, then try once more.");
         IniText.Copy(m, k.File);

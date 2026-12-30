@@ -38,7 +38,7 @@ public partial class GameMesh {
         int ne = r.ReadInt32(), ns = r.ReadInt32(), ib = r.ReadInt32(), isz = r.ReadInt32(), nr = r.ReadInt32(), hb = r.ReadInt32();
         var m = new GameMesh { Id = id, Moving = r.ReadInt32() != 0 };
         r.ReadInt32();
-        if (ne is < 1 or > 16 || ns is < 1 or > 4 || nr is < 0 or > 32)
+        if (ne is < 1 or > 16 || ns is < 1 or > 4 || nr is < 0 or > 32 || isz is not (2 or 4) || ib < 0)
             throw new UserError("The saved mesh is damaged.");
         for (int i = 0; i < ne; i++) {
             var s = Encoding.ASCII.GetString(r.ReadBytes(32)).TrimEnd('\0');
@@ -53,6 +53,8 @@ public partial class GameMesh {
             m.Slots.Add(new Sl { Slot = r.ReadInt32(), Stride = r.ReadInt32() });
             sz.Add(r.ReadInt32());
             r.ReadInt32();
+            if (m.Slots[i].Stride < 1 || sz[i] < 0)
+                throw new UserError("The saved mesh is damaged.");
         }
         for (int i = 0; i < nr; i++)
             m.Ranges.Add(new Rg { Count = r.ReadInt32(), First = r.ReadInt32(), Base = r.ReadInt32() });
@@ -67,6 +69,8 @@ public partial class GameMesh {
                 throw new UserError("The saved mesh is cut short.");
         }
         var x = r.ReadBytes(ib);
+        if (x.Length != ib)
+            throw new UserError("The saved mesh is cut short.");
         m.Index = new uint[x.Length / isz];
         for (int i = 0; i < m.Index.Length; i++)
             m.Index[i] = isz == 2 ? BitConverter.ToUInt16(x, i * 2) : BitConverter.ToUInt32(x, i * 4);
@@ -85,7 +89,7 @@ public partial class GameMesh {
             for (int i = 0; i < m.Index.Length; i++)
                 m.Index[i] += (uint)bas;
         m.Base = Math.Max(0, bas);
-        var rg = m.Ranges.Where(q => q.Count > 0 && q.First >= 0 && q.First + q.Count <= m.Index.Length).OrderByDescending(q => q.Count).ToList();
+        var rg = m.Ranges.Where(q => q.Count > 0 && q.First >= 0 && (long)q.First + q.Count <= m.Index.Length).OrderByDescending(q => q.Count).ToList();
         m.AllRanges = rg;
         var keep = new List<Rg>();
         foreach (var q in rg)

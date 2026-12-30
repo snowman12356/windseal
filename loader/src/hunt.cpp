@@ -180,6 +180,7 @@ static DWORD WINAPI huntThread(void *) {
     __try {
         huntLoop();
     } __except (fault(GetExceptionInformation())) {
+        recover(GetExceptionCode());
     }
     return 0;
 }

@@ -33,7 +33,7 @@ WHAT IT ALSO WORKS WITH (not included)
 
 WHAT IS INSIDE WINDSEAL
   AntdUI 2.5.2, the buttons and menus, Apache License 2.0
-    Copyright (c) Tom. https://github.com/AntdUI/AntdUI
+    Copyright (c) Tom 2024-2030. https://gitee.com/AntdUI/AntdUI
     Used unchanged. AntdUI itself includes code from:
       SVG.NET, Microsoft Public License (Ms-PL)
         Copyright (c) svg-net. https://github.com/svg-net/SVG
@@ -44,7 +44,7 @@ WHAT IS INSIDE WINDSEAL
   ZCOOL XiaoWei, the lettering of the menu and page titles, SIL Open Font
   License 1.1. Used unchanged.
     Copyright 2018 The ZCOOL XiaoWei Project Authors
-    https://github.com/googlefonts/xiaowei
+    https://github.com/googlefonts/zcool-xiaowei
     Licence: OFL.txt
   .NET 10 and Windows Forms, MIT License
     Copyright (c) .NET Foundation and Contributors

@@ -272,11 +272,9 @@ public sealed class OverlayWindow : InkWindow {
             Reach();
     }
 
-    // held down: the mouse is on the overlay for as long as it is
+    // held down: the mouse is on the overlay for as long as it is. It doesn't open it: Caps Lock is a key people press while they play
     public void Hold(nint over) {
-        if (!Open)
-            Begin(over, false);
-        if (mouse)
+        if (!Open || mouse)
             return;
         Reach();
         hold.Start();

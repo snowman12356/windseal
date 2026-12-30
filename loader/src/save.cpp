@@ -59,7 +59,7 @@ static bool finish(List *l, const std::vector<IUnknown *> &used) {
         Sleep(2);
         g_h->addTick = GetTickCount();
     }
-    bool ok = h_f->GetCompletedValue() >= h_fv;
+    bool ok = reached(h_f.Get(), h_fv);
     if (!ok) {
         h_late.assign(used.begin(), used.end());
         h_late.push_back(l);
@@ -337,7 +337,7 @@ static void addParts(MeshGrab &m, UINT ib) {   // what the graphics card said it
     UINT parts = m.ibSize ? m.ibBytes / m.ibSize : 0;
     for (UINT i = 0; i < std::min<UINT>(g_argN, ARGS) && g_argMap; i++) {
         auto *v = (const UINT *)(g_argMap + i * 32);
-        if ((!ib || g_argOf[i] == ib) && v[1] && v[0] && (u64)v[0] + v[2] <= parts)
+        if ((!ib || g_argOf[i].load() == ib) && v[1] && v[0] && (u64)v[0] + v[2] <= parts)
             addRange(m, v[0], v[2], v[3]);
     }
 }

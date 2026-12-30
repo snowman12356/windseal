@@ -6,6 +6,8 @@ using Microsoft::WRL::ComPtr;
 typedef D3D12_CPU_DESCRIPTOR_HANDLE Cpu;
 typedef D3D12_GPU_DESCRIPTOR_HANDLE Gpu;
 
+bool reached(ID3D12Fence *f, u64 value);   // the graphics card has done it. False too when the card was lost
+
 struct GpuRes {
     ComPtr<ID3D12Resource> res;
     u64 va = 0, size = 0;

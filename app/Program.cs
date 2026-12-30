@@ -18,6 +18,8 @@ static class Program {
 
     [STAThread]
     static int Main() {
+        // looking through a mod's text never takes longer than this. Has to come before the first Regex
+        AppDomain.CurrentDomain.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromSeconds(10));
         NativeLibrary.SetDllImportResolver(typeof(AntdUI.Button).Assembly, FromWindows);
         ApplicationConfiguration.Initialize();
         Ui.Look();

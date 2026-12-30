@@ -21,6 +21,8 @@ extern std::wstring g_gameDir, g_modsDir;   // no slash at the end
 extern bool g_debug;
 extern std::atomic<bool> g_off;   // something went wrong: the game runs on without mods
 int fault(EXCEPTION_POINTERS *e);   // for __except: says what happened and where, and switches mods off
+void noMemory();   // Windows has none left: mods go off, and the game runs on for as long as it can
+void recover(DWORD code);   // first thing in the block after it: without this, a thread that ran out of stack once ends the game without a word the next time
 void say(const char *f, ...);
 void sayOnce(const std::string &key, const char *f, ...);   // the same thing only once
 void warn(const char *f, ...);   // something is wrong: these lines start with "! ", so that they are easy to find
@@ -51,6 +53,14 @@ std::wstring fullPath(const std::wstring &path);   // whole and tidy, without ..
 // a file that a mod names, as a whole path. Empty when it isn't in the mods folder: a mod has no business anywhere else on this PC
 std::wstring modFile(const std::wstring &dir, const std::wstring &name);
 bool leadsAway(const std::wstring &path);   // a link somewhere in it goes to another computer. That one isn't asked anything
+// The folders gone through on the way to this one, for looking through all of a folder. A link back to one of them would never end
+struct Trail {
+    std::vector<std::wstring> at;   // where each really is, empty when that can't be told
+    int left = 50000;   // folders. No mods folder has that many, but links can make a few look like it
+    Trail(const std::wstring &top);
+    bool enter(const std::wstring &whole, bool link);   // false: not to be looked into. Else leave has to follow
+    void leave() { at.pop_back(); }
+};
 // The game may run with more rights than the program that can write in these folders. So a file is only written, or deleted, when it really is
 // where it seems to be: not a link, and not in a folder that leads somewhere else. rel: the file, seen from root
 HANDLE makeOwn(const std::wstring &root, const std::wstring &rel, DWORD share = 0);   // empty, to write in; when it fails, GetLastError says why

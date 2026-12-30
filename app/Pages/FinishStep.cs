@@ -26,6 +26,13 @@ public sealed class FinishStep : Part {
 
     string namedFor;
 
+    public void Clear() {
+        namedFor = null;
+        nm.Text = gp.Text = "";
+        gp.SelectedIndex = -1;
+        zip.Checked = false;
+    }
+
     public void LoadFinish() {
         int n = Change.setDir == null ? 0 : Change.Ticked().Count;
         bool sh = Change.Shape;

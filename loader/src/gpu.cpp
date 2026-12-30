@@ -83,6 +83,7 @@ static void workSafe(const Work &w) {
     __try {
         work(w);
     } __except (fault(GetExceptionInformation())) {
+        recover(GetExceptionCode());
     }
 }
 
@@ -196,6 +197,11 @@ static D3D12_RESOURCE_DESC bufDesc(u64 n, bool uav = false) {
              uav ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS : D3D12_RESOURCE_FLAG_NONE };
 }
 
+bool reached(ID3D12Fence *f, u64 v) {
+    const u64 at = f->GetCompletedValue();
+    return at >= v && at != ~0ull;   // that's what DirectX says once the graphics card is lost
+}
+
 static std::vector<ComPtr<ID3D12Resource>> s_late;   // what the graphics card may still be using, after it took too long
 
 static bool submit(std::initializer_list<ID3D12Resource *> used) {
@@ -208,10 +214,10 @@ static bool submit(std::initializer_list<ID3D12Resource *> used) {
     // looked at again after every wait: the event may still be from an upload that came too late
     for (u64 t = GetTickCount64(), gone = 0; gone < 20000 && s_f->GetCompletedValue() < s_fv; gone = GetTickCount64() - t)
         WaitForSingleObject(s_ev, (DWORD)(20000 - gone));
-    if (s_f->GetCompletedValue() >= s_fv)
+    if (reached(s_f.Get(), s_fv))
         return true;
     s_late.assign(used.begin(), used.end());
-    warn("the graphics card didn't finish an upload in 20 s (%llu of %llu, device %s)", s_f->GetCompletedValue(), s_fv,
+    warn("the graphics card didn't finish an upload (%llu of %llu, device %s)", s_f->GetCompletedValue(), s_fv,
          errorText(g_dev->GetDeviceRemovedReason()).c_str());
     return false;
 }
@@ -275,6 +281,8 @@ static bool readDds(const std::vector<BYTE> &b, Dds &o) {
         o.fmt = (DXGI_FORMAT)u(128);
         o.volume = u(132) == 4;
         o.cube = (u(136) & 4) != 0;
+        if (u(140) > 2048)   // before it's multiplied: a huge one times 6 can come out small
+            return false;
         o.layers = std::max(1u, u(140)) * (o.cube ? 6 : 1);
         o.data = 148;
         if (o.volume)

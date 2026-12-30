@@ -1,3 +1,4 @@
+# Windseal's Blender script. Copyright (c) 2026 snowman12356. GPL-3.0-or-later: https://www.gnu.org/licenses/gpl-3.0.html
 import addon_utils, array, bpy, glob, os, re, shutil, traceback
 OUT = @OUT@
 SRC = @SRC@

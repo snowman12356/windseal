@@ -1530,6 +1530,7 @@ public static partial class Drive {
             var fake = Path.Combine(b.Dir, "blender.exe");
             File.WriteAllText(fake, "not a program");
             s.Blender = fake;
+            Trust.AddProgram(fake);   // as Tools does when it is picked there
             await Clicks(blend, 1);
             T("Blender where it was picked is started", Bot.Started.LastOrDefault()?.StartsWith(fake) == true, Bot.Started.LastOrDefault());
             File.Delete(fake);

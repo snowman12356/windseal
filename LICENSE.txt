@@ -2,10 +2,13 @@ WINDSEAL LICENCE
 
 In plain words (the legal text below is what counts):
 
+  - Windseal is "source-available": it's free and its source code comes with it.
+    It isn't "open source", because that would mean anyone may sell it.
   - Anyone may use Windseal, for free.
   - You may change it and share it, changed or not, as long as you keep this
     file and the credits with it.
-  - You may not sell it, or anything that is mostly Windseal.
+  - You may not sell it, or anything that is mostly Windseal. The mod loader and
+    the Blender script have a licence of their own: see the end.
   - Mods you make or manage with Windseal are yours. They can be free or paid.
     This licence puts no limits on them.
   - There is no warranty. Using mods in the game can get your account banned.
@@ -79,5 +82,9 @@ GPL-3.0.txt:
 
   - the mod loader, dxgi.dll, and its source
   - the Python script Windseal writes for Blender ("open in blender.py")
+
+These two parts are open source. The GPL lets anyone use, change and share them,
+and also sell them, as long as the source code and the same licence go along.
+The ban on selling is for the rest of Windseal.
 
 What Windseal is built on has its own licences. See CREDITS.txt.

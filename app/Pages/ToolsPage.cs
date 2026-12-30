@@ -22,7 +22,7 @@ public sealed class ToolsPage : Page {
             return l;
         }
         var grey = Color.FromArgb(146, 140, 126);
-        Small("Windseal " + About.Version + " is made by " + About.Author + ". Free to use and share, not to sell.", Ui.Dim, 6);
+        Small("Windseal " + About.Version + " is made by " + About.Author + ". Source-available: free to use, change and share, not to sell.", Ui.Dim, 6);
         loaderCredit = Small(LoaderCredit(Game.LoaderVersion(s.Win64r)), grey, 4);
         Small("Where Winds Meet and its assets belong to Everstone Studio and NetEase Games.", grey, 8);
     }
@@ -191,6 +191,7 @@ public sealed class ToolsPage : Page {
             if (Exe(t, filter) is not { } f)
                 return;
             put(f);
+            Trust.AddProgram(f);
             s.Save();
         });
         return new() {

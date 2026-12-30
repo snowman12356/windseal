@@ -6,8 +6,7 @@ normally mod with. Tick a line only when you saw it happen.
 **Before you start (not counted):** close the game. Close RivaTuner, Afterburner and other programs that draw over the game. Have one mod
 with a key, such as HideUI (key 5).
 
-Windows' own name for the game is `wwm.exe`. Windseal has no Numpad keys and draws no panel over the game; "overlay" below means the
-blinking, and the labels some mods show.
+Windows' own name for the game is `wwm.exe`. Windseal has no Numpad keys. "Overlay" below means Windseal's panel over the game, opened with Insert.
 
 ## 1. Start (1 minute)
 

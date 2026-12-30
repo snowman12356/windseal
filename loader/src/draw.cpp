@@ -576,6 +576,7 @@ static void undoSafe(List *l) {
     __try {
         undo(l);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
+        recover(GetExceptionCode());
         warn("the game's own state couldn't be put back after that (%08lx): this picture may look wrong", GetExceptionCode());
     }
 }
@@ -584,6 +585,7 @@ bool drawSafe(List *l, const Caller &c) {
     __try {
         return draw(l, c);
     } __except (fault(GetExceptionInformation())) {
+        recover(GetExceptionCode());
         undoSafe(l);
         return false;
     }

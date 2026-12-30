@@ -42,7 +42,12 @@ public static partial class Mods {
                     throw new UserError(Path.GetFileName(arc) + " needs 7-Zip 25.01 or newer to be opened: yours is " + v.FileVersion
                         + ", which isn't safe with downloads. Update 7-Zip, or extract the mod yourself and drop its folder here.");
                 Look(z, arc);
-                if (Seven(z, null, "x", arc, "-o" + tmp, "-y", "-pnone") != 0)
+                // what an archive says about its sizes needn't be true, so what comes out is counted too
+                bool much = false;
+                int code = Seven(z, null, () => much = Much(tmp), "x", arc, "-o" + tmp, "-y", "-pnone");
+                if (much || Much(tmp))
+                    throw TooBig(arc);
+                if (code != 0)
                     throw CantOpen(arc);
             }
             List<string> dirs = new(), all = new();
@@ -109,7 +114,21 @@ public static partial class Mods {
 
     static UserError CantOpen(string arc) => new(Path.GetFileName(arc) + " couldn't be opened. It's damaged or needs a password. If you can extract it yourself, drop its folder here.");
 
-    static int Seven(string exe, Action<string> line, params string[] args) {
+    static bool Much(string d) {
+        long bytes = 0;
+        int files = 0;
+        try {
+            foreach (var f in new DirectoryInfo(d).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })) {
+                f.Refresh();   // the folder's own list is behind while a file is being written
+                if (++files > MostFiles || (bytes += f.Length) > Limit)
+                    return true;
+            }
+        } catch (IOException) { }   // it's still being unpacked; the next look gets it
+        return false;
+    }
+
+    // stop: asked twice a second while it runs, true ends it
+    static int Seven(string exe, Action<string> line, Func<bool> stop, params string[] args) {
         var p = new ProcessStartInfo(exe) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = line != null };
         if (line != null)
             p.StandardOutputEncoding = Encoding.UTF8;
@@ -118,6 +137,11 @@ public static partial class Mods {
         using var q = Process.Start(p);
         while (line != null && q.StandardOutput.ReadLine() is { } l)
             line(l);
+        while (stop != null && !q.WaitForExit(500))
+            if (stop()) {
+                q.Kill();
+                break;
+            }
         q.WaitForExit();
         return q.ExitCode;
     }
@@ -131,27 +155,41 @@ public static partial class Mods {
     static void Look(string exe, string arc) {
         long bytes = 0;
         int files = 0;
-        bool leads = false;
+        bool leads = false, silent = false, blank = false, folder = false;
+        void Next() {
+            silent |= blank && !folder;
+            blank = folder = false;
+        }
         int code = Seven(exe, l => {
-            if (l.StartsWith("Path = "))
+            if (l == "")
+                Next();
+            else if (l.StartsWith("Path = "))
                 files++;
-            else if (l.StartsWith("Size = ") && long.TryParse(l[7..], out var n))
-                bytes += Math.Min(n, Limit + 1);
-            else if (Link(l))
+            else if (l.StartsWith("Size = ")) {
+                if (long.TryParse(l[7..], out var n))
+                    bytes += Math.Min(n, Limit + 1);
+                else
+                    blank = true;
+            } else if (Link(l))   // before the next: a link can be a folder too
                 leads = true;
-        }, "l", "-slt", "-ba", "-pnone", "-sccUTF-8", arc);
+            else if (l == "Folder = +" || l.StartsWith("Attributes = D"))
+                folder = true;
+        }, null, "l", "-slt", "-ba", "-pnone", "-sccUTF-8", arc);
         if (code != 0)
             throw CantOpen(arc);
         if (leads)
             throw new UserError(Path.GetFileName(arc) + " has links to other places in it, so it wasn't added. If you trust it, extract it yourself and drop its folder here.");
+        Next();
+        if (silent)
+            throw new UserError(Path.GetFileName(arc) + " doesn't say how much it unpacks to, so it wasn't added. If you trust it, extract it yourself and drop its folder here.");
         if (files > MostFiles || bytes > Limit)
             throw TooBig(arc);
     }
 
-    // where 7-Zip says it is, or else in the usual places
+    // where 7-Zip says it is, or else in the usual places. What only this account says doesn't count with an administrator's rights: any program could write that
     static string SevenZip() {
         var places = new List<string>();
-        foreach (var hive in new[] { "HKEY_LOCAL_MACHINE", "HKEY_CURRENT_USER" })
+        foreach (var hive in Setup.Elevated() ? new[] { "HKEY_LOCAL_MACHINE" } : new[] { "HKEY_LOCAL_MACHINE", "HKEY_CURRENT_USER" })
             if (Microsoft.Win32.Registry.GetValue(hive + @"\SOFTWARE\7-Zip", "Path", null) is string d)
                 places.Add(d);
         foreach (var f in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 })
@@ -228,7 +266,7 @@ public static partial class Mods {
         File.Delete(part);
         try {
             using (var z = ZipFile.Open(part, ZipArchiveMode.Create))
-                foreach (var f in Directory.GetFiles(m.Dir, "*", SearchOption.AllDirectories))
+                foreach (var f in Files(m.Dir))
                     if (Fine.Contains(Path.GetExtension(f))) {
                         var n = m.Name + "/" + Path.GetRelativePath(m.Dir, f).Replace('\\', '/');
                         if (f.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && MeshIds.Put(Order.Strip(IniText.Read(f)), ids) is var t && t != IniText.Read(f)) {

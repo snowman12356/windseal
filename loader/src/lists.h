@@ -68,13 +68,19 @@ inline St &stOf(List *l) {
         auto i = s.m.find(l);
         r = i == s.m.end() ? nullptr : i->second.get();
     }
-    if (!r) {
-        Wr k(s.l);
-        auto &p = s.m[l];
-        if (!p)
-            p = std::make_unique<St>();
-        r = p.get();
-    }
+    if (!r)
+        try {
+            Wr k(s.l);
+            auto &p = s.m[l];
+            if (!p)
+                p = std::make_unique<St>();
+            r = p.get();
+        } catch (const std::bad_alloc &) {   // this is asked for in nearly every hook, and the game can't catch it
+            noMemory();
+            static thread_local St spare;
+            spare = St();
+            return spare;
+        }
     last[at & 3] = l;
     ls[at++ & 3] = r;
     return *r;

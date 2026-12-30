@@ -69,8 +69,9 @@ public static class IniText {
         return Text(File.ReadAllBytes(file), n => Beside(file, n) is { } there && File.Exists(there));
     }
 
+    // [ \t] and not \s, which goes on over line ends: a file of empty lines would take hours
     static IEnumerable<string> Names(string t) =>
-        Regex.Matches(t, @"(?im)^\s*filename\s*=\s*(.+?)\s*$").Select(m => m.Groups[1].Value).Where(n => n.Any(c => c > 126)).Distinct();
+        Regex.Matches(t, @"(?im)^[ \t]*filename[ \t]*=(.*)$").Select(m => m.Groups[1].Value.Trim()).Where(n => n.Any(c => c > 126)).Distinct();
 
     static int Guess(byte[] b) {
         int pairs = 0, single = 0, hangul = 0, kana = 0;

@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 namespace WwmTool;
 
-// What the person said yes to: a command, or a mod loader they built themselves. Also the dxgi.dll that Set up moved out of the way.
+// What the person said yes to: a command, a program that opens pictures or shapes, or a mod loader they built themselves. Also the dxgi.dll that Set up moved out of the way.
 // Kept with their own Windows account and not beside Windseal, where a mod pack that's unzipped over it could bring a list of its own
 public static class Trust {
     public static string At = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Windseal", "confirmed.txt");
@@ -37,6 +37,11 @@ public static class Trust {
         if (c != "")
             Add(Line("command", Encoding.UTF8.GetBytes(c)));
     }
+
+    // by where it is and not by what's in it, since programs are updated
+    static string Where(string exe) => Line("program", Encoding.UTF8.GetBytes(Path.GetFullPath(exe).ToLowerInvariant()));
+    public static bool Program(string exe) => Has(Where(exe));
+    public static void AddProgram(string exe) => Add(Where(exe));
 
     // kind: "loader" or "kept"
     public static bool Holds(string kind, string file) {

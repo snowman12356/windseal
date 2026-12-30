@@ -15,7 +15,7 @@ public class AskWindow : Form {
     readonly int seal;
     Color Edge => risk ? Ui.Bad : Ui.Hot;
 
-    public AskWindow(string title, string ok, (string label, string val, string[] pick)[] ask, string[] warn = null, string say = null, string cancel = "Cancel") {
+    public AskWindow(string title, string ok, (string label, string val, string[] pick)[] ask, string[] warn = null, string say = null, string cancel = "Cancel", bool careful = false, bool warning = false) {
         risk = warn != null;
         Text = title;
         FormBorderStyle = FormBorderStyle.None;
@@ -28,10 +28,10 @@ public class AskWindow : Form {
         DoubleBuffered = true;
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) DialogResult = DialogResult.Cancel; };
-        wide = U(ask.Any(q => q.pick == Program || q.pick == Dlls) ? 620 : 460);
+        wide = U(ask.Any(q => q.pick == Program || q.pick == Dlls) || say?.Length > 220 ? 620 : 460);
         int inner = wide - U(64), left = U(32), y = U(24);
         Label Words(string t, Font f, Color c, int below) {
-            int h = TextRenderer.MeasureText(t, f, new Size(inner, 9999), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+            int h = TextRenderer.MeasureText(t, f, new Size(inner, 9999), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix).Height;
             var l = new Label {
                 Text = t, Font = f, ForeColor = c, BackColor = Color.Transparent, UseMnemonic = false, TextAlign = ContentAlignment.MiddleCenter,
                 Bounds = new(left, y, inner, h)
@@ -46,12 +46,34 @@ public class AskWindow : Form {
             seal = y + U(26);
             y += U(62);
         }
-        Words(title, TitleFont.At(19f), risk ? Ui.Bad : Ui.Hot, 26);
+        Words(title, TitleFont.At(19f), risk || warning ? Ui.Bad : Ui.Hot, 26);
         line = y - U(14);
         for (int i = 0; i < (warn?.Length ?? 0); i++)
             Words(warn[i], new Font("Segoe UI", i == 0 ? 12f : 10f), i == 0 ? Ui.Fg : Ui.Dim, 14);
         if (say != null)
-            Words(say, new Font("Segoe UI", 10.5f), Ui.Fg, 18);
+            Saying(say);
+        // a list of many files can be taller than the screen: then it scrolls
+        void Saying(string t) {
+            var f = new Font("Segoe UI", 10.5f);
+            int most = Screen.PrimaryScreen.WorkingArea.Height - U(260);
+            if (TextRenderer.MeasureText(t, f, new Size(inner, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix).Height <= most) {
+                Words(t, f, Ui.Fg, 18);
+                return;
+            }
+            var box = new TextBox {
+                Text = t.ReplaceLineEndings("\r\n"), Font = f, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+                BorderStyle = BorderStyle.None, BackColor = Ui.Bg, ForeColor = Ui.Fg, TabStop = false, Bounds = new(left, y, inner, most)
+            };
+            box.HandleCreated += (_, _) => SetWindowTheme(box.Handle, "DarkMode_Explorer", null);
+            Controls.Add(box);
+            y += most + U(18);
+        }
+        // as in a Windows box: Ctrl+C takes the words along
+        if (say != null)
+            KeyDown += (_, e) => {
+                if (e.Control && e.KeyCode == Keys.C && ActiveControl is not TextBoxBase)
+                    try { Clipboard.SetText(say); } catch (System.Runtime.InteropServices.ExternalException) { }
+            };
         foreach (var (label, val, pick) in ask) {
             if (label != "")
                 Words(label, new Font("Segoe UI", 10f), Ui.Dim, 7);
@@ -92,7 +114,7 @@ public class AskWindow : Form {
             no.Location = new((wide - yes.Width - no.Width - U(12)) / 2, y);
             yes.Location = new(no.Right + U(12), y);
         }
-        if (!risk)
+        if (!risk && !careful)
             AcceptButton = yes;
         else
             ActiveControl = no;
@@ -102,6 +124,7 @@ public class AskWindow : Form {
     }
 
     readonly int line;
+    [System.Runtime.InteropServices.DllImport("uxtheme", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int SetWindowTheme(nint h, string app, string ids);
 
     AntdUI.Button Finder(TextBox t, string label, string filter, bool many, Rectangle at) {
         var b = Ui.Btn("Pick…", (_, _) => {

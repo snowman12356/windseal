@@ -1,6 +1,6 @@
 # Windseal
 
-A free mod tool for the game Where Winds Meet, with source code. Unofficial and fan-made, by snowman12356.
+A free, source-available mod tool for the game Where Winds Meet. Unofficial and fan-made, by snowman12356.
 
 **Mods can get your account banned.** Windseal hides nothing from the game or its anti-cheat.
 
@@ -32,5 +32,5 @@ Before that: raise `<Version>` in `app/WwmModTool.csproj`, add to `release-docs/
 
 ## Licence
 
-The program is free to use, change and share, but not to sell: MIT with the Commons Clause (`LICENSE.txt`). The loader and `app/blender.py` are
-GPL-3.0-or-later (`loader/LICENSE.txt`). Credits are in `app/legal/CREDITS.txt`. The game and its assets belong to Everstone Studio and NetEase Games.
+The program is source-available, not open source: free to use, change and share, but not to sell. That is MIT with the Commons Clause (`LICENSE.txt`).
+The loader and `app/blender.py` are open source, GPL-3.0-or-later (`loader/LICENSE.txt`). Credits are in `app/legal/CREDITS.txt`. The game and its assets belong to Everstone Studio and NetEase Games.

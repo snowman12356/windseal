@@ -526,6 +526,36 @@ public static partial class Drive {
             T("Remove these", !Directory.Exists(Path.Combine(s.Textures, "0a1b2c99")), LastBox);
             await Press(f, "Start over");
             T("Start over goes to step 1", Get<int>(f, "stepNow") == 1);
+            // a fresh go: nothing of the last mod is left, and what was grabbed is still there to pick
+            Set(b, "0a1b2c97");
+            Set(b, "0a1b2c96");
+            Step(2);
+            Sel("0a1b2c97");
+            await Task.Delay(300);
+            Box(0).Checked = true;
+            Get<AntdUI.Checkbox>(f, "allPics").Checked = true;
+            Step(3);
+            nm.Text = "Left behind";
+            Get<AntdUI.Select>(f, "gp").Text = "Old group";
+            Get<AntdUI.Checkbox>(f, "zip").Checked = true;
+            Step(2);
+            await Press(f, "Start over");
+            T("Start over closes the set", Get<string>(f, "setDir") == null && gal.Controls.Count == 0 && !Get<AntdUI.Checkbox>(f, "allPics").Checked);
+            Step(2);
+            await Task.Delay(300);
+            T("and step 2 opens no older one by itself", Get<string>(f, "setDir") == null && gal.Controls.Count == 0 && sets.SelectedIndex == -1, Get<string>(f, "setDir"));
+            T("but the older ones are still listed", sets.Items.Count >= 2 && Directory.Exists(Path.Combine(s.Textures, "0a1b2c97")));
+            Pic(f, "startedover");
+            Step(3);
+            T("Start over empties the name, the group and the zip", nm.Text == "" && Get<AntdUI.Select>(f, "gp").Text == "" && !Get<AntdUI.Checkbox>(f, "zip").Checked, nm.Text);
+            T("and there's nothing to make", !Get<AntdUI.Button>(f, "build").Visible);
+            Step(2);
+            Sel("0a1b2c97");
+            await Task.Delay(300);
+            T("an older set still opens when it's picked", gal.Controls.Count > 0 && Get<string>(f, "setDir").EndsWith("0a1b2c97"));
+            Box(0).Checked = true;
+            Step(3);
+            T("and gets a name of its own", nm.Text != "" && nm.Text != "Left behind", nm.Text);
             while (Directory.Exists(s.Textures) && Directory.GetDirectories(s.Textures).Length > 0)
                 Directory.Delete(Directory.GetDirectories(s.Textures)[0], true);
             Step(2);

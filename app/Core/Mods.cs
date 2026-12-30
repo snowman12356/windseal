@@ -1,3 +1,4 @@
+using System.IO.Enumeration;
 namespace WwmTool;
 
 public class Mod {
@@ -7,7 +8,7 @@ public class Mod {
     public List<string> Keys = new(), RawKeys = new();
 
     public List<uint> Meshes = new();   // in Mods.List: the IDs they have in the game now
-    public string[] AllInis => Directory.GetFiles(Dir, "*.ini", SearchOption.AllDirectories);
+    public string[] AllInis => Mods.Files(Dir, "*.ini").ToArray();
     // the ones the game reads: the loader skips every file and folder whose name starts with DISABLED
     public string[] Inis => AllInis.Where(f => !Path.GetRelativePath(Dir, f).Split('\\').Any(Mods.IsOff)).ToArray();
 }
@@ -63,14 +64,14 @@ public static partial class Mods {
                     Log.Once("Left out of the list, a link in it leads to another computer", new IOException(far));
                     continue;
                 }
-                bool own = Directory.EnumerateFiles(d, "*.ini").Any(), below = own || Directory.EnumerateFiles(d, "*.ini", SearchOption.AllDirectories).Any();
+                bool own = Directory.EnumerateFiles(d, "*.ini").Any(), below = own || Files(d, "*.ini").Any();
                 if (!below)
                     continue;
                 if (own || deep >= 2 || IsOff(n))
                     l.Add(Read(d, group));
                 else
                     Walk(s, d, group == "" ? n : group + "\\" + n, l, deep + 1);
-            } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Once("Left out of the list, " + d, e); }
+            } catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.RegularExpressions.RegexMatchTimeoutException) { Log.Once("Left out of the list, " + d, e); }
     }   // one that can't be opened doesn't take the others with it
 
     // Windows can't open a folder whose name ends in a space or a dot, but zips and other systems can bring one. It gets the name without
@@ -300,16 +301,80 @@ public static partial class Mods {
         return null;
     }
 
+    // The folders gone through on the way to this one, by where they really are. A link back to one of them would never end
+    sealed record Way(string Real, Way Up) {
+        const int MostFolders = 50000;   // no mod has that many, but links can make a few look like it
+
+        static string Plain(string p) => Path.TrimEndingDirectorySeparator(p.StartsWith(@"\\?\") || p.StartsWith(@"\??\") ? p[4..] : p);
+        public static Way From(string d) => new(Plain(Path.GetFullPath(d)), null);
+
+        // the way into a folder in this one, or null for one that isn't gone into. n counts them all
+        public Way Into(DirectoryInfo x, ref int n) {
+            if (++n > MostFolders)
+                throw new IOException("There are too many folders in \"" + x.Parent?.Name + "\". A link in it may lead back to itself.");
+            if (!Leads(x))
+                return new(Path.Combine(Real, x.Name), this);
+            FileSystemInfo at = x;   // link by link: asking for the last one at once would also ask another computer
+            for (int links = 0; at != null && Leads(at); at = at.ResolveLinkTarget(false))
+                if (Remote(at) || ++links > 32)
+                    return null;
+            var real = Plain((at ?? x).FullName);
+            for (var w = this; w != null; w = w.Up)
+                if ((w.Real + "\\").StartsWith(Path.TrimEndingDirectorySeparator(real) + "\\", StringComparison.OrdinalIgnoreCase)) {
+                    Log.Once("Not gone into, it leads back to a folder it's in", new IOException(x.FullName));
+                    return null;
+                }
+            return new(real, this);
+        }
+    }
+
+    // all files in a folder and the ones in it, the nearest first. As SearchOption.AllDirectories, which never ends when a link leads back
+    public static IEnumerable<string> Files(string d, string name = "*") {
+        int n = 0;
+        var all = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false };
+        var like = FileSystemName.TranslateWin32Expression(name);
+        var todo = new Queue<(string at, Way way)>();
+        todo.Enqueue((d, Way.From(d)));
+        while (todo.TryDequeue(out var x)) {
+            var links = new List<DirectoryInfo>();   // looked at one by one afterwards
+            List<string> here;
+            try {
+                here = new FileSystemEnumerable<string>(x.at, (ref FileSystemEntry e) => e.ToSpecifiedFullPath(), all) {
+                    ShouldRecursePredicate = (ref FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) == 0,
+                    ShouldIncludePredicate = (ref FileSystemEntry e) => {
+                        if (!e.IsDirectory)
+                            return FileSystemName.MatchesWin32Expression(like, e.FileName);
+                        if ((e.Attributes & FileAttributes.ReparsePoint) != 0)
+                            links.Add(new(e.ToSpecifiedFullPath()));
+                        return false;
+                    }
+                }.ToList();
+            } catch (DirectoryNotFoundException) when (n > 0 && x.at != d) { continue; }   // a link to what's gone by now
+            foreach (var l in links) {
+                var up = Path.GetRelativePath(x.at, l.Parent.FullName);
+                if ((up == "." ? x.way : new Way(Path.Combine(x.way.Real, up), x.way)).Into(l, ref n) is { } way)
+                    todo.Enqueue((l.FullName, way));
+            }
+            foreach (var f in here)
+                yield return f;
+        }
+    }
+
     // all of a folder, also through the person's own links
-    static void Through(string d, List<string> dirs, List<string> files, int deep = 0) {
-        if (deep > 64)   // links in a circle
-            return;
+    static void Through(string d, List<string> dirs, List<string> files) {
+        int n = 0;
+        Through(d, dirs, files, Way.From(d), ref n);
+    }
+
+    static void Through(string d, List<string> dirs, List<string> files, Way way, ref int n) {
         foreach (var x in new DirectoryInfo(d).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }))
             if (Remote(x))
                 Log.Once("Not copied, it leads to another computer", new IOException(x.FullName));
             else if ((x.Attributes & FileAttributes.Directory) != 0) {
+                if (way.Into((DirectoryInfo)x, ref n) is not { } next)
+                    continue;
                 dirs.Add(x.FullName);
-                Through(x.FullName, dirs, files, deep + 1);
+                Through(x.FullName, dirs, files, next, ref n);
             } else
                 files.Add(x.FullName);
     }

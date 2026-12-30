@@ -121,7 +121,7 @@ public static partial class Mods {
                 foreach (var k in o.RawKeys.Intersect(m.RawKeys))
                     r.Add("Uses the same key as \"" + o.Name + "\" (" + k + ").");
             }
-        foreach (var f in Directory.GetFiles(m.Dir, "*", SearchOption.AllDirectories))
+        foreach (var f in Files(m.Dir))
             if (!Fine.Contains(Path.GetExtension(f)))
                 r.Add("\"" + Path.GetFileName(f) + "\" isn't something a mod needs. If you don't know what it is, delete it.");
         return r.Distinct().ToList();

@@ -169,12 +169,13 @@ struct Reader {
 
     std::vector<std::pair<std::wstring, std::pair<std::wstring, std::string>>> found;   // by whole path in capitals: the order mods load in
 
-    void readFolder(const std::wstring &dir, const std::string &rel, const std::vector<std::string> &skip, int depth) {
+    void readFolder(const std::wstring &dir, const std::string &rel, const std::vector<std::string> &skip, int depth, Trail &trail) {
         if (depth > 32) {
             ::warn("%s isn't read: it's more than 32 folders deep", rel.c_str());
             return;
         }
         std::vector<std::pair<std::string, std::wstring>> ini, sub;
+        std::set<std::wstring> links;
         WIN32_FIND_DATAW d;
         HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &d);
         if (h == INVALID_HANDLE_VALUE) {
@@ -196,8 +197,11 @@ struct Reader {
                 ::warn("%s\\%s isn't read: it leads to another computer", rel.c_str(), narrow(n).c_str());
                 continue;
             }
-            if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
                 sub.push_back({ k, n });
+                if (d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+                    links.insert(n);
+            }
             else if (k.size() > 4 && k.compare(k.size() - 4, 4, ".ini") == 0)
                 ini.push_back({ k, n });
         } while (FindNextFileW(h, &d));
@@ -209,8 +213,16 @@ struct Reader {
             CharUpperBuffW(up.data(), (DWORD)up.size());
             found.push_back({ up, { dir + L"\\" + x.second, rel + "\\" + narrow(x.second) } });
         }
-        for (auto &x : sub)
-            readFolder(dir + L"\\" + x.second, rel + "\\" + narrow(x.second), skip, depth + 1);
+        for (auto &x : sub) {
+            const std::wstring to = dir + L"\\" + x.second;
+            if (trail.enter(to, links.count(x.second) != 0)) {
+                readFolder(to, rel + "\\" + narrow(x.second), skip, depth + 1, trail);
+                trail.leave();
+            } else if (trail.left > 0)
+                ::warn("%s\\%s isn't read: it leads back to a folder it's in", rel.c_str(), narrow(x.second).c_str());
+            else
+                warnOnce("folders", "there are too many folders in the mods folder: from %s\\%s on they aren't read", rel.c_str(), narrow(x.second).c_str());
+        }
     }
 
     // ---- names: a mod's own first, then another mod's by its full name ----
@@ -478,21 +490,32 @@ struct Reader {
         return r;
     }
 
+    int intOf(const std::string &k, const std::string &v) {
+        char *e;
+        errno = 0;
+        const long n = strtol(v.c_str(), &e, 10);
+        if (e == v.c_str())
+            warn("isn't a number, so it counts as 0", k + " = " + v);
+        else if (errno == ERANGE)
+            warn("is too big a number", k + " = " + v);
+        return (int)n;
+    }
+
     bool isMatch(Section &s, const std::string &k, const std::string &v) {
         if (k == "hash") {
             s.hash = strtoull(v.c_str(), 0, 16);
             return true;
         }
         if (k == "match_priority") {
-            s.priority = atoi(v.c_str());
+            s.priority = intOf(k, v);
             return true;
         }
         if (k == "match_first_index") {
-            s.firstIndex = atoi(v.c_str());
+            s.firstIndex = intOf(k, v);
             return true;
         }
         if (k == "match_index_count") {
-            s.indexCount = atoi(v.c_str());
+            s.indexCount = intOf(k, v);
             return true;
         }
         // known, but not done. The first ones change what a mod does, the others make no difference here
@@ -893,9 +916,9 @@ struct Reader {
                 if (!k->cond)
                     k->cond = number(0);
             } else if (n == "release_delay")
-                k->releaseDelay = atoi(v.c_str());
+                k->releaseDelay = std::max(0, intOf(n, v));
             else if (n == "wrap")
-                k->wrap = atoi(v.c_str()) != 0 || lv == "true";
+                k->wrap = lv == "true" || strtol(v.c_str(), 0, 10) != 0;
             else if (n == "run") {
                 Section *s = starts(lv, "commandlist") ? look(m.lists, "commandlist", lv) : nullptr;
                 if (s)
@@ -910,7 +933,7 @@ struct Reader {
                     k->vars.push_back({ x_, f });
                 }
             } else if (n == "delay" || n == "transition" || n == "release_transition") {
-                if (atoi(v.c_str()))
+                if (strtol(v.c_str(), 0, 10))
                     warn(LEFTOUT, l.text);
             } else if (n != "transition_type" && n != "release_transition_type" && n != "smart")
                 warn("not supported", l.text);
@@ -990,8 +1013,17 @@ struct Reader {
                 }
         if (inc.empty())
             inc.push_back("Mods");
-        for (auto &d : inc)
-            readFolder(g_modsDir + L"\\" + widen(d), d, skip, 0);
+        for (auto &d : inc) {
+            std::wstring at = modFile(g_modsDir, widen(d));
+            if (at.empty() && fullPath(g_modsDir + L"\\" + widen(d)) == fullPath(g_modsDir))   // the mods folder itself, "."
+                at = g_modsDir;
+            if (at.empty()) {
+                ::warn("include_recursive = %s in d3dx.ini isn't read: it isn't in the mods folder", d.c_str());
+                continue;
+            }
+            Trail trail(at);
+            readFolder(at, d, skip, 0, trail);
+        }
         std::sort(found.begin(), found.end());
         for (auto &x_ : found)
             readIni(x_.second.first, x_.second.second);

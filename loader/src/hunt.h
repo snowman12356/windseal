@@ -39,7 +39,16 @@ struct Hunt {
 
 #pragma pack(pop)
 static_assert(sizeof(HuntRow) == 48 && offsetof(Hunt, freeze) == 576 && offsetof(Hunt, look) == 580 && offsetof(Hunt, front) == 608 && offsetof(Hunt, noHide) == 612 && offsetof(Hunt, row) == 632, "Windseal reads this layout");
-inline Hunt *g_h;
+
+// made on one thread and used on others, so they only see it once it's whole
+template <class T> struct Given {
+    std::atomic<T *> p{ nullptr };
+    T *operator->() const { return p.load(std::memory_order_acquire); }
+    operator T *() const { return p.load(std::memory_order_acquire); }
+    void operator=(T *x) { p.store(x, std::memory_order_release); }
+};
+
+inline Given<Hunt> g_h;
 
 struct Hidden {
     volatile LONG n;
@@ -49,10 +58,10 @@ struct Hidden {
 
 static_assert(sizeof(Hidden) == 1032, "Windseal writes this layout");
 
-inline Hidden *g_hidden;
+inline Given<Hidden> g_hidden;
 static const UINT HN = 8192;
 static const wchar_t EXPORTS[] = L"wwm_dx12\\export";   // in the game folder. The only place exports go, whoever asks
-inline ULONGLONG g_until;
+inline std::atomic<ULONGLONG> g_until;
 inline UINT g_seq;
 inline std::atomic<UINT> g_reloadAsked;   // the newest reload Windseal asked for. It's told that it's done once the mods were read again
 
@@ -130,7 +139,7 @@ inline ComPtr<ID3D12Resource> g_argBuf;
 inline BYTE *g_argMap;
 inline std::atomic<UINT> g_argN;
 static const UINT ARGS = 4096;   // a whole outfit takes many for one picture
-inline UINT g_argOf[ARGS];
+inline std::atomic<UINT> g_argOf[ARGS];
 inline std::atomic<const char *> g_noMesh{ "" };   // why the last shape that was asked for couldn't be taken
 
 // a mesh is drawn many times for one picture: its shadow, its depth, its parts. Once one of them can show a colour, the others are left alone

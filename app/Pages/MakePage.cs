@@ -74,11 +74,14 @@ public sealed class MakePage : Page {
         Tick();
     }
 
-    // back to step 1 with nothing picked; the pictures stay
+    // a new mod from nothing: no set open, no name, nothing picked. The sets themselves stay, in the list of step 2
     public void StartOver() {
         if (Live.Active)
             Find.StopHunt();
         Find.Mark(new());
+        Find.full.Checked = false;
+        Change.Close();
+        Finish.Clear();
         Step(1);
     }
 

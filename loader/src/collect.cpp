@@ -233,7 +233,12 @@ void sayBlind() {
         Wr w(g_hl);
         l.swap(g_blind);
     }
-    say("vertex shaders kept for colouring: %zu, %llu MB", g_vsCode.size(), g_vsBytes >> 20);
+    size_t kept;
+    {
+        Rd r(g_vsLock);
+        kept = g_vsCode.size();
+    }
+    say("vertex shaders kept for colouring: %zu, %llu MB", kept, g_vsBytes >> 20);
     int n = 0;
     for (auto &x : l)
         if (n++ < 60)

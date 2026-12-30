@@ -156,7 +156,7 @@ public static class ModMaker {
 
     // a picture that can't be read is left out and reported
     public static string OpenMod(Settings s, Mod m, List<string> left = null) {
-        var l = Directory.GetFiles(m.Dir, "*.dds", SearchOption.AllDirectories);
+        var l = Mods.Files(m.Dir, "*.dds").ToArray();
         if (l.Length == 0)
             throw new UserError("This mod has no .dds pictures.");
         var d = Mods.Unique(Path.Combine(s.Textures, m.Name + " (mod)"));

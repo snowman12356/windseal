@@ -118,7 +118,7 @@ public class KeyPane : Panel {
     void AddPicture(Mod m, int w) {
         string[] files;
         try {
-            files = Directory.GetFiles(m.Dir, "*", SearchOption.AllDirectories);
+            files = Mods.Files(m.Dir).ToArray();
         } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
         foreach (var f in files.Where(IsPreview).OrderBy(f => Path.GetRelativePath(m.Dir, f).Count(c => c == Path.DirectorySeparatorChar))
             .ThenBy(f => f, StringComparer.OrdinalIgnoreCase)) {

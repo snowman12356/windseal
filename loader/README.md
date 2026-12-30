@@ -1,7 +1,7 @@
 # Windseal loader
 
 Runs 3DMigoto/GIMI-style mods in Where Winds Meet, DirectX 12. One file, `dxgi.dll`, next to `wwm.exe`.
-GPL-3.0-or-later (LICENSE.txt). Uses MinHook by Tsuda Kageyu (BSD, `minhook\LICENSE.txt`). The `.ini` format and the ID
+Copyright (c) 2026 snowman12356. GPL-3.0-or-later (LICENSE.txt). Uses MinHook by Tsuda Kageyu (BSD, `minhook\LICENSE.txt`). The `.ini` format and the ID
 formulas are those of 3DMigoto by Chiri, Bo3b Johnson and Ian Munsie. Contains nothing from the older wwm-dx12 loader.
 
 It hides nothing from the game or its anti-cheat. Modding can get an account banned.
@@ -18,7 +18,7 @@ It hides nothing from the game or its anti-cheat. Modding can get an account ban
   game draws, `src\save.cpp` saves it, `src\freeze.cpp` holds the picture still
 - `src\gpu.cpp` loads pictures, meshes and shaders in the background; finished shaders are kept in `wwm_dx12\shaders` in the game folder
 - `build.bat <folder>` builds dxgi.dll there (Windseal's own `loader.ps1` does that and writes its checksum down); `built\` holds the last tested one
-- `tests\` (this and `built\` aren't in the download) the stand-in game on the game's own DirectX files, a picture compare, a mod reader test, tests of the saved settings (`saved.cpp`), and of `post` lines, damaged mods and faults (`post.cpp`), of what mods and other programs may not do (`limits.cpp`), what the log says when things go wrong (`health.cpp`), small mods
+- `tests\` (this and `built\` aren't in the download) the stand-in game on the game's own DirectX files, a picture compare, a mod reader test, tests of the saved settings (`saved.cpp`), and of `post` lines, damaged mods and faults (`post.cpp`), of what mods and other programs may not do (`limits.cpp`, `conform.cpp`), what the log says when things go wrong (`health.cpp`), small mods
 
 ## Settings
 Reads `wwm_dx12.ini` (`mods_dir`, `mods_on`, `debug`, `load_dll`), in UTF-8, UTF-16 or this PC's own text format, and so for mods' `.ini` files. Writes `windseal_loader.log` in the game folder.
@@ -33,7 +33,7 @@ The game runs as administrator, and mods come from anyone. So:
 - `.bin` shaders that come with a mod aren't used: the loader makes its own from the `.hlsl`.
 - One draw or picture runs at most 100,000 commands, and draws at most 16 million points in place of a mesh; an expression has at most 1,000 parts, an `.ini` 16 MB,
   a stride 2,048 bytes. A section that never ends is switched off and named in the log, also one that a key runs, or that runs after the draw.
-- The loader writes only in `wwm_dx12` in the game folder, its log, and `d3dx_user.ini`, and never through a link (`makeOwn`). Links the player put in the mods folder are followed, but never to another computer (`leadsAway`).
+- The loader writes only in `wwm_dx12` in the game folder, its log, and `d3dx_user.ini`, and never through a link (`makeOwn`). Links the player put in the mods folder are followed, but never to another computer (`leadsAway`), and not back to a folder they're in (`Trail`).
 - The shared memory is only for the person who is signed in and who the game runs as. Since version 11 of its layout `expDir` is where the loader says it saves,
   not where it's told to; `ASK_WHO` answers every 2 seconds at most; only keys nobody types with are watched, and only for a `Windseal.exe`.
 

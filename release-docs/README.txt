@@ -74,11 +74,15 @@ EVERYDAY USE
               Far away, the game often draws another mesh for the same thing.
               Look at it from both distances with "All meshes" open, pick
               it, and press "Add same picture" to change both. "Grab NPC"
-              does this by itself if you press Start and then walk up to
+              tries this by itself if you press Start and then walk up to
               them from afar.
-              Far-away versions take over your shape, hidden parts and
+              Far-away versions can take over your shape, hidden parts and
               pictures. In step 2, walk away from the thing in the game once,
-              so they can be read. A picture that is different there is under
+              so they can be read. This doesn't always work by itself, so walk
+              away and look before you share a mod. If the old look is back
+              there, do it by hand: "Add same picture" in step 1, "Add far
+              LOD..." in step 2, where you can click the right one yourself,
+              or change the pictures in the folders "2 LOD" and "3 far LOD". A picture that is different there is under
               "Show everything". To shape one by hand, import "far shapes.glb"
               from the set's folder in Blender and keep its ID.
               Step 3 can make a zip to share as well.
@@ -145,7 +149,7 @@ IF SOMETHING IS WRONG
     its ReShade64.dll instead: Tools, "When you play", last box.
 
   Blender
-  - Tested with Blender 4.0. Other versions may work.
+  - Tested with Blender 4.0 and 5.3. Other versions may work.
 
 
 REMOVE IT
@@ -161,10 +165,11 @@ REMOVE IT
 
 
 LICENCE AND CREDITS
-  Windseal is free to use, change and share, but not to sell. Mods made with it
+  Windseal is source-available, not open source: the source code comes with it,
+  and it's free to use, change and share, but not to sell. Mods made with it
   are yours, free or paid. See LICENSE.txt and CREDITS.txt.
-  The mod loader and the Blender script have a licence of their own,
-  GPL 3.0 or later: see GPL-3.0.txt in "Licenses".
+  The mod loader and the Blender script have a licence of their own, the open
+  source GPL 3.0 or later: see GPL-3.0.txt in "Licenses".
   The source code is all here: Windseal's in "Source", the mod loader's in
   "Loader", with the licence of MinHook, which it uses, in "Loader\minhook".
   What's new is in CHANGES.txt.

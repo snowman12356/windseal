@@ -7,11 +7,20 @@
 // ==== hooks ====
 #define PASS (t_own || g_off)
 
+// what the loader notes for itself. The game called DirectX, and an exception of ours may not come out of that
+template <class F> static void note(F f) {
+    try {
+        f();
+    } catch (const std::exception &) {   // no memory
+        noMemory();
+    }
+}
+
 static HRESULT STDMETHODCALLTYPE h_CreateGPS(Dev *d, const D3D12_GRAPHICS_PIPELINE_STATE_DESC *p, REFIID i, void **o) {
     HRESULT h = o_CreateGPS(d, p, i, o);
     if (SUCCEEDED(h) && p && !PASS) {
         g_made[0]++;
-        notePipe(o, p->VS, p->PS, p->InputLayout, [&](Kept &k) { keepDesc(k, *p); }, true, p);
+        note([&] { notePipe(o, p->VS, p->PS, p->InputLayout, [&](Kept &k) { keepDesc(k, *p); }, true, p); });
     }
     return h;
 }
@@ -20,7 +29,7 @@ static HRESULT STDMETHODCALLTYPE h_CreatePS(Dev *d, const D3D12_PIPELINE_STATE_S
     HRESULT h = o_CreatePS(d, p, i, o);
     if (SUCCEEDED(h) && !PASS) {
         g_made[1]++;
-        noteStream(o, p);
+        note([&] { noteStream(o, p); });
     }
     return h;
 }
@@ -29,7 +38,7 @@ static HRESULT STDMETHODCALLTYPE h_LibLoadG(void *l, LPCWSTR n, const D3D12_GRAP
     HRESULT h = o_LibLoadG(l, n, p, i, o);
     if (SUCCEEDED(h) && p && !PASS) {
         g_made[2]++;
-        notePipe(o, p->VS, p->PS, p->InputLayout, [&](Kept &k) { keepDesc(k, *p); }, true, p);
+        note([&] { notePipe(o, p->VS, p->PS, p->InputLayout, [&](Kept &k) { keepDesc(k, *p); }, true, p); });
     }
     return h;
 }
@@ -38,7 +47,7 @@ static HRESULT STDMETHODCALLTYPE h_LibLoadS(void *l, LPCWSTR n, const D3D12_PIPE
     HRESULT h = o_LibLoadS(l, n, p, i, o);
     if (SUCCEEDED(h) && !PASS) {
         g_made[3]++;
-        noteStream(o, p);
+        note([&] { noteStream(o, p); });
     }
     return h;
 }
@@ -47,7 +56,7 @@ static HRESULT STDMETHODCALLTYPE h_CreateLib(Dev *d, const void *b, SIZE_T n, RE
     HRESULT h = o_CreateLib(d, b, n, i, o);
     static std::once_flag f;
     if (SUCCEEDED(h) && o && *o && !PASS)
-        std::call_once(f, [&] {
+        note([&] { std::call_once(f, [&] {
             ComPtr<ID3D12PipelineLibrary1> l;
             if (SUCCEEDED(((IUnknown *)*o)->QueryInterface(IID_PPV_ARGS(&l)))) {
                 void **v = *(void ***)l.Get();
@@ -58,16 +67,15 @@ static HRESULT STDMETHODCALLTYPE h_CreateLib(Dev *d, const void *b, SIZE_T n, RE
                     say("following the game's cache of pipelines");
             } else
                 warn("the game's cache of pipelines can't be followed: mods miss what's drawn with those");
-        });
+        }); });
     return h;
 }
 
-static HRESULT STDMETHODCALLTYPE h_CreateHeap(Dev *d, const D3D12_DESCRIPTOR_HEAP_DESC *p, REFIID i, void **o) {
-    if (PASS || !p || !o || p->Type != D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV)
-        return o_CreateHeap(d, p, i, o);
+// h: what DirectX said last, also when it ends halfway
+static HRESULT createHeap(Dev *d, const D3D12_DESCRIPTOR_HEAP_DESC *p, REFIID i, void **o, HRESULT &h) {
     UINT inc = d->GetDescriptorHandleIncrementSize(p->Type);
     auto plain = [&] {
-        HRESULT h = o_CreateHeap(d, p, i, o);
+        h = o_CreateHeap(d, p, i, o);
         if (SUCCEEDED(h) && *o)
             noteHeap((ID3D12DescriptorHeap *)*o, p->NumDescriptors, inc, nullptr);
         return h;
@@ -86,7 +94,7 @@ static HRESULT STDMETHODCALLTYPE h_CreateHeap(Dev *d, const D3D12_DESCRIPTOR_HEA
     }
     D3D12_DESCRIPTOR_HEAP_DESC e = *p;
     e.NumDescriptors += extra;
-    HRESULT h = o_CreateHeap(d, &e, i, o);
+    h = o_CreateHeap(d, &e, i, o);
     if (FAILED(h) || !*o) {
         warn("texture table of %u entries: the graphics card doesn't take %u more, so pictures of mods can't be used (%s)", p->NumDescriptors, extra,
              errorText(h).c_str());
@@ -110,6 +118,10 @@ static HRESULT STDMETHODCALLTYPE h_CreateHeap(Dev *d, const D3D12_DESCRIPTOR_HEA
     b->tw = b->twin->GetCPUDescriptorHandleForHeapStart();
     b->ring.init({ b->end }, { b->gend }, inc, extra);
     b->views = noteHeap(heap, p->NumDescriptors, inc, b);
+    if (!b->views) {
+        warn("texture table of %u entries: DirectX won't tell when it's gone, so it isn't followed", b->count);
+        return h;
+    }
     int n = 0, at = -1;
     for (int k = 0; k < (int)_countof(g_big) && at < 0; k++) {
         Big *q = nullptr;
@@ -130,12 +142,20 @@ static HRESULT STDMETHODCALLTYPE h_CreateHeap(Dev *d, const D3D12_DESCRIPTOR_HEA
     return h;
 }
 
+static HRESULT STDMETHODCALLTYPE h_CreateHeap(Dev *d, const D3D12_DESCRIPTOR_HEAP_DESC *p, REFIID i, void **o) {
+    if (PASS || !p || !o || p->Type != D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV)
+        return o_CreateHeap(d, p, i, o);
+    HRESULT h = E_OUTOFMEMORY;
+    note([&] { createHeap(d, p, i, o, h); });
+    return h;
+}
+
 static HRESULT STDMETHODCALLTYPE h_CreateRoot(Dev *d, UINT n, const void *b, SIZE_T z, REFIID i, void **o) {
     HRESULT h = o_CreateRoot(d, n, b, z, i, o);
     if (SUCCEEDED(h) && o && *o && !PASS) {
         ComPtr<ID3D12RootSignature> r;
         if (SUCCEEDED(((IUnknown *)*o)->QueryInterface(IID_PPV_ARGS(&r))))
-            noteRoot(r.Get(), b, z);
+            note([&] { noteRoot(r.Get(), b, z); });
     }
     return h;
 }
@@ -143,7 +163,7 @@ static HRESULT STDMETHODCALLTYPE h_CreateRoot(Dev *d, UINT n, const void *b, SIZ
 static HRESULT STDMETHODCALLTYPE h_CreateSig(Dev *d, const D3D12_COMMAND_SIGNATURE_DESC *p, ID3D12RootSignature *r, REFIID i, void **o) {
     HRESULT h = o_CreateSig(d, p, r, i, o);
     if (SUCCEEDED(h) && o && *o && p && !PASS)
-        noteSig((ID3D12CommandSignature *)*o, *p);
+        note([&] { noteSig((ID3D12CommandSignature *)*o, *p); });
     return h;
 }
 
@@ -160,7 +180,7 @@ static void STDMETHODCALLTYPE h_SRV(Dev *d, ID3D12Resource *r, const D3D12_SHADE
     o_SRV(d, r, p, c);
     if (t_own)
         return;
-    noteView(c.ptr, r, p);
+    note([&] { noteView(c.ptr, r, p); });
     if (Big *b = bigAt(c.ptr))
         o_SRV(d, r, p, twinOf(b, c.ptr));
 }
@@ -217,7 +237,7 @@ static void STDMETHODCALLTYPE h_Copy(Dev *d, UINT nd, const Cpu *ds, const UINT 
     static HRESULT STDMETHODCALLTYPE h_##n params {                                                                                                            \
         HRESULT h = o_##n args;                                                                                                                                \
         if (SUCCEEDED(h) && !PASS)                                                                                                                             \
-            noteRes(o);                                                                                                                                        \
+            note([&] { noteRes(o); });                                                                                                                                        \
         return h;                                                                                                                                              \
     }
 RES(Com0,
@@ -278,11 +298,11 @@ static HRESULT STDMETHODCALLTYPE h_Close(List *l) {
         St &s = stOf(l);
         if (!s.jobs.empty()) {
             Own own;
-            runJobs(l, s.jobs);
+            note([&] { runJobs(l, s.jobs); });
         }
         if (!s.argCopies.empty()) {
             Own own;
-            copyArgs(l, s);
+            note([&] { copyArgs(l, s); });
         }
         s.clear();
     }
@@ -387,7 +407,7 @@ static void STDMETHODCALLTYPE h_SetVb(List *l, UINT a, UINT n, const D3D12_VERTE
 static void STDMETHODCALLTYPE h_CopyBuf(List *l, ID3D12Resource *d, UINT64 a, ID3D12Resource *s, UINT64 b, UINT64 n) {
     o_CopyBuf(l, d, a, s, b, n);
     if (!PASS)
-        copied(d, a, s, b, n);
+        note([&] { copied(d, a, s, b, n); });
 }
 
 static void STDMETHODCALLTYPE h_CopyRes(List *l, ID3D12Resource *d, ID3D12Resource *s) {
@@ -401,7 +421,7 @@ static void STDMETHODCALLTYPE h_CopyRes(List *l, ID3D12Resource *d, ID3D12Resour
                 n = i->second->width;
         }
         if (n)
-            copied(d, 0, s, 0, n);
+            note([&] { copied(d, 0, s, 0, n); });
     }
 }
 
@@ -452,13 +472,13 @@ static void STDMETHODCALLTYPE h_Indirect(List *l, ID3D12CommandSignature *s, UIN
 
 static void STDMETHODCALLTYPE h_Bundle(List *l, List *b) {   // these two only for the log
     if (!PASS && askingWho())
-        noteBlind(stOf(l), "a bundle", 0);
+        note([&] { noteBlind(stOf(l), "a bundle", 0); });
     o_Bundle(l, b);
 }
 
 static void STDMETHODCALLTYPE h_Mesh(List *l, UINT x, UINT y, UINT z) {
     if (!PASS && askingWho())
-        noteBlind(stOf(l), "DispatchMesh", x * y * z);
+        note([&] { noteBlind(stOf(l), "DispatchMesh", x * y * z); });
     o_Mesh(l, x, y, z);
 }
 
@@ -526,7 +546,7 @@ static void noteChain(IUnknown *dev, IDXGISwapChain *sc) {
 static HRESULT STDMETHODCALLTYPE h_Chain(IDXGIFactory *f, IUnknown *d, DXGI_SWAP_CHAIN_DESC *p, IDXGISwapChain **o) {
     HRESULT h = o_Chain(f, d, p, o);
     if (SUCCEEDED(h) && o && !PASS)
-        noteChain(d, *o);
+        note([&] { noteChain(d, *o); });
     return h;
 }
 
@@ -534,14 +554,14 @@ static HRESULT STDMETHODCALLTYPE h_ChainHwnd(IDXGIFactory2 *f, IUnknown *d, HWND
                                              IDXGIOutput *u, IDXGISwapChain1 **o) {
     HRESULT h = o_ChainHwnd(f, d, w, p, q, u, o);
     if (SUCCEEDED(h) && o && !PASS)
-        noteChain(d, *o);
+        note([&] { noteChain(d, *o); });
     return h;
 }
 
 static HRESULT STDMETHODCALLTYPE h_ChainComp(IDXGIFactory2 *f, IUnknown *d, const DXGI_SWAP_CHAIN_DESC1 *p, IDXGIOutput *u, IDXGISwapChain1 **o) {
     HRESULT h = o_ChainComp(f, d, p, u, o);
     if (SUCCEEDED(h) && o && !PASS)
-        noteChain(d, *o);
+        note([&] { noteChain(d, *o); });
     return h;
 }
 

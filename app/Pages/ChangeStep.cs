@@ -71,6 +71,16 @@ public sealed partial class ChangeStep : Part {
         } finally { LoadSets(null); }
     }
 
+    // which program it is, is kept beside Windseal, where a mod pack that's unzipped over it could bring its own. One that wasn't picked here is named first
+    bool MayStart(string exe, string what) {
+        if (Trust.Program(exe))
+            return true;
+        if (!AskWindow.Say(main, "Start this program?", exe + "\n\nIt's set as your " + what + ". If you didn't pick it in Tools, a mod may have.", "Start it", "Cancel"))
+            return false;
+        Trust.AddProgram(exe);
+        return true;
+    }
+
     public void OpenBlender() {
         if (setDir == null || !File.Exists(Shapes.Out(setDir)))
             throw new UserError("There's no shape in this set. Get the thing again in step 1.");
@@ -80,8 +90,11 @@ public sealed partial class ChangeStep : Part {
             if (d.ShowDialog(main) != DialogResult.OK)
                 return;
             b = s.Blender = d.FileName;
+            Trust.AddProgram(b);
             s.Save();
         }
+        if (b == s.Blender && !MayStart(b, "Blender"))
+            return;
         var py = Path.Combine(setDir, "open in blender.py");
         IniText.Write(py, Shapes.Script(setDir));
         var i = new ProcessStartInfo(b) { UseShellExecute = false };
@@ -151,6 +164,16 @@ public sealed partial class ChangeStep : Part {
         public override string ToString() => Path.GetFileName(Dir);
     }
 
+    bool closed;   // by Start over: no older set opens by itself until one is picked or made
+
+    public void Close() {
+        closed = true;
+        allPics.Checked = false;
+        sets.SelectedIndex = -1;
+        sets.Text = "";
+        LoadGallery(null);
+    }
+
     public void LoadSets(string pick) {
         if (adding)
             return;
@@ -165,7 +188,7 @@ public sealed partial class ChangeStep : Part {
         sets.Items.Clear();
         sets.Items.AddRange(l.ToArray());
         int i = l.FindIndex(x => x.Dir.Equals(pick, StringComparison.OrdinalIgnoreCase));
-        if (l.Count > 0)
+        if (l.Count > 0 && (i >= 0 || !closed))
             sets.SelectedIndex = Math.Max(0, i);
         else
             LoadGallery(null);
@@ -238,9 +261,10 @@ public sealed partial class ChangeStep : Part {
         LookAtShape();
         LookAtFar();
         if (d == null) {
-            texInfo.Text = "No pictures yet";
+            texInfo.Text = closed && sets.Items.Count > 0 ? "Nothing picked yet. Go to step 1, or pick earlier pictures above." : "No pictures yet";
             return;
         }
+        closed = false;
         var farLod = FarLod.All(d).Select(x => x.ToString("x8")).ToHashSet();
         var byHand = FarLod.Load(d).Where(x => x.Near == "").Select(x => x.Far).ToHashSet();   // nothing goes there by itself, so show them
         var far = Lods.Far(d).Select(x => x.ToString("x8")).Union(farLod).ToHashSet();
@@ -263,6 +287,8 @@ public sealed partial class ChangeStep : Part {
             var pb = new PictureBox { Bounds = new(8, 8, 188, 188), Cursor = Cursors.Hand, BackColor = Ui.Bg };
             void Edit() => Try(() => {
                 if (s.Paint != "" && File.Exists(s.Paint)) {
+                    if (!MayStart(s.Paint, "paint program"))
+                        return;
                     var i = new ProcessStartInfo(s.Paint) { UseShellExecute = false };
                     i.ArgumentList.Add(p);
                     Process.Start(i);
@@ -559,7 +585,7 @@ public sealed partial class ChangeStep : Part {
             adding = false;
             sets.Enabled = true;
             farBar.Done();
-            LoadGallery(d);
+            LoadGallery(closed ? null : d);   // Start over was pressed meanwhile
         }
         int not = picked.Count(f => f.Grab != tmp) + live.Count - r.added;
         if (not > 0)

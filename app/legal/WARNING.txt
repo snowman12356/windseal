@@ -5,9 +5,9 @@ PLEASE READ BEFORE YOU PLAY WITH MODS
     can't afford to lose the account, don't use mods on it.
   - Windseal is unofficial. Please don't ask the game's makers for help with
     problems that mods cause. Turn mods off first and see if it still happens.
-  - "Make a mod" makes parts of the game blink on and off so you can find them.
-    Skip it if flashing lights affect you. The Library collects without any
-    blinking, unless you press "Blink it in the game".
+  - "Make a mod" and the Library's "Blink it in the game" colour parts of the
+    game, or make them blink on and off, so you can find them. Skip both if
+    flashing lights affect you, also with "Blinks" off in Preferences.
   - Only add mods from people you trust. Windseal leaves programs (.exe, .dll,
     .bat and so on) out when it adds a mod, and tells you.
   - Game updates can break mods. Press "Back up now" on the Play page before

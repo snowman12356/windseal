@@ -11,8 +11,11 @@ public static class SafeFile {
     public static void Make(string file, Action<Stream> write) {
         var part = file + ".new";
         try {
-            using (var s = File.Create(part))
+            using (var s = File.Create(part)) {
                 write(s);
+                if (s.CanWrite)   // a BinaryWriter closes it
+                    s.Flush(true);   // onto the drive itself, or a power cut after the swap could leave an empty file
+            }
             try {
                 for (int i = 0; ; i++)
                     try {

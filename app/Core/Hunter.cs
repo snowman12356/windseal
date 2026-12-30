@@ -211,6 +211,10 @@ public sealed class Hunter : IDisposable {
         return true;
     }
 
+    // any program can write in the shared memory, so where it says things are saved only counts when it's the loader's own folder, in a game folder of this PC
+    internal static bool Right(string from) => from.EndsWith(@"\wwm_dx12\export", StringComparison.OrdinalIgnoreCase) && Path.IsPathFullyQualified(from) && !Mods.Elsewhere(from)
+        && !from.Contains("..") && File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(from)), "wwm.exe"));
+
     // in a game folder that's protected, Windseal may read but not delete. The loader empties it before the next one
     static void Fetch(string from, string to) {
         if (!Directory.Exists(from))
@@ -244,6 +248,10 @@ public sealed class Hunter : IDisposable {
                 if (own) {
                     v.ReadArray(Wire.ExpDir, b, 0, b.Length);
                     var from = Encoding.Unicode.GetString(b).Split('\0')[0];
+                    if (!Right(from)) {
+                        Log.Problem("Reading " + what + ": the folder it was saved in isn't the mod loader's, so nothing was fetched");
+                        return -1;
+                    }
                     await Task.Run(() => Fetch(from, dir));
                 }
                 Log.Write("read " + what + ": " + n + " in " + time.ElapsedMilliseconds + " ms");

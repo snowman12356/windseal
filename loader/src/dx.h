@@ -137,7 +137,7 @@ struct Wr {
 // ---- for the log ----
 inline const char IDLE[] = "idle";
 
-inline u64 micros();
+u64 micros();
 
 struct Beat {   // see pulse.cpp
     std::atomic<u64> pictures, skipped, since, last, gap, own, ownMost, modsAt;

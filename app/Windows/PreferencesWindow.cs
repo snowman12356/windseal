@@ -38,7 +38,7 @@ public class PreferencesWindow : FramedWindow {
         // the last day of the year, so the day and the month can't be mixed up
         var day = new DateTime(DateTime.Now.Year, 12, 31, 18, 45, 0);
         Date = Row("Date", Array.IndexOf(When.Dates, s.DateForm), When.Dates.Select(f => When.Day(f, day)).ToArray());
-        Time = Row("Time", s.TwelveHours ? 1 : 0, When.Hour(false, day), When.Hour(true, day));
+        Time = Row("Time", s.TwelveHours ? 1 : 0, "24 hr", "12 hr");
         First = Row("Open Windseal on", Array.IndexOf(Pages, s.FirstPage), Pages);
         Playing = Row("When the game starts", s.Minimise ? 1 : 0, "Stay open", "Minimise Windseal");
         Pictures = Row("Background pictures", (int)s.Pictures, "On every page", "Only on Play", "Off");

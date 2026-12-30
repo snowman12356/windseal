@@ -68,9 +68,12 @@ inline Lock g_tl;
 
 // While a thing of the game's is being destroyed, it's still in our lists until texGone or bufGone gets the lock, and nobody may take hold of
 // it then. DirectX counts who holds it, and the count gives it away: it starts again from 0, or from a number nobody reaches (3221225473 in 2026)
+// DirectX promises nothing about that number, so holdTest looks once whether it's still so. If not, nothing is held: finding and exporting miss out, no more
+inline bool alive(ULONG n) { return n >= 2 && n <= 1u << 30; }
+inline std::atomic<bool> g_canHold{ true };
+bool holdTest(ID3D12Device *d);
 inline bool hold(ComPtr<ID3D12Resource> &to, ID3D12Resource *r) {   // under the lock of the list it's from
-    ULONG n = r->AddRef();
-    if (n < 2 || n > 1u << 30)
+    if (!g_canHold || !alive(r->AddRef()))
         return false;
     to.Attach(r);
     return true;

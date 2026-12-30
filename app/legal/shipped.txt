@@ -164,6 +164,7 @@ Source\Pages\Previews.cs
 Source\Pages\ToolsPage.cs
 Source\Program.cs
 Source\Windows\AskWindow.cs
+Source\Windows\MessageBox.cs
 Source\Windows\CharacterWindow.cs
 Source\Windows\ConflictWindow.cs
 Source\Windows\FarWindow.cs

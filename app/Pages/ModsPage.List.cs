@@ -28,7 +28,7 @@ public sealed partial class ModsPage {
             }
             modPart.Hint = mods.Count == 0 ? "No mods yet" : view.Count == 0 ? "No mod matches \"" + modFind.Text.Trim() + "\"." : !InOrder
                 ? modFind.Text.Trim() != "" ? view.Count + " of " + mods.Count : "Click Load order to drag again"
-                : "Drag to reorder, lower wins. Right-click for more.";
+                : "Drag to reorder. Lower mods win clashes. Right-click for more.";
         } finally { showing = false; }
         ShowKeys(false);
     }

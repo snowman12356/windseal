@@ -49,6 +49,8 @@ static bool startEngine(ID3D12CommandQueue *q) {
             !works("start: upload memory", d->CreateCommittedResource(&hu, D3D12_HEAP_FLAG_NONE, &b, D3D12_RESOURCE_STATE_GENERIC_READ, 0, IID_PPV_ARGS(&s.up))) ||
             !works("start: opening upload memory", s.up->Map(0, 0, (void **)&s.map)))
             return false;
+    if (!holdTest(d.Get()))
+        warn("this DirectX counts who holds a thing in another way: finding and exporting miss meshes and pictures");
     huntStart();
     g_beat.up = true;
     say("ready");
@@ -258,5 +260,6 @@ void frameSafe(IDXGISwapChain *sc, ID3D12CommandQueue *q) {
     __try {
         frame(sc, q);
     } __except (fault(GetExceptionInformation())) {
+        recover(GetExceptionCode());
     }
 }

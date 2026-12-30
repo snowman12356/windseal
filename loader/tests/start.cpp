@@ -17,7 +17,7 @@ int wmain(int c, wchar_t **v) {
     FILE *f;
     if (_wfopen_s(&f, (g_gameDir + L"\\wwm_dx12.ini").c_str(), L"wb"))
         return 1;
-    fprintf(f, "[wwm-dx12]\r\nmods_dir = %s\\her mods\r\nload_dll = C:\\Users\\jane\\gone.dll\r\nload_dll = half.dll\r\n", narrow(g_gameDir).c_str());
+    fprintf(f, "[wwm-dx12]\r\nmods_dir = %s\\her mods\r\nload_dll = C:\\Users\\jane\\gone.dll\r\nload_dll = half.dll\r\nload_dll = C:near.dll\r\n", narrow(g_gameDir).c_str());
     fclose(f);
     g_modsDir = modsDir();
     for (auto &p : settings("load_dll"))
@@ -35,7 +35,7 @@ int wmain(int c, wchar_t **v) {
     check("the first line is the one Windseal looks for", t.find("session: DirectX 12") == 15);
     check("version, build, day and Windows", has("Windseal loader " LOADER_VERSION ", build ") && has(", Windows 10.") && has("the mods folder is on a "));
     check("no Mods folder: said", has("! there's no Mods folder in <mods> (Windows error 3)"));
-    check("a DLL that isn't there", has("! couldn't load <elsewhere>\\gone.dll (Windows error 126)") && has("! half.dll wasn't loaded"));
+    check("a DLL that isn't there", has("! couldn't load <elsewhere>\\gone.dll (Windows error 126)") && has("! half.dll wasn't loaded") && has("near.dll wasn't loaded: it needs its whole path"));
     check("ready in time", has("started in ") && !has("the game went on before"));
     check("the device is followed", has("following DirectX 12: 36 functions") && !g_off);
     check("the last line", t.size() > 28 && t.compare(t.size() - 26, 26, "the game closed normally\r\n") == 0);

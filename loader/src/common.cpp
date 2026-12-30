@@ -1,6 +1,7 @@
 // Windseal loader: shared helpers. GPL-3.0-or-later.
 #include "common.h"
 #include <intrin.h>
+#include <malloc.h>
 #include <psapi.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -235,6 +236,16 @@ int fault(EXCEPTION_POINTERS *e) {
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
+void noMemory() {
+    if (!g_off.exchange(true))
+        warn("there's no memory left: mods are off until the game restarts");
+}
+
+void recover(DWORD code) {
+    if (code == EXCEPTION_STACK_OVERFLOW && !_resetstkoflw())
+        warn("the stack couldn't be put right after that");
+}
+
 std::string narrow(const std::wstring &w) {
     int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), 0, 0, 0, 0);
     std::string s(n, 0);
@@ -444,14 +455,45 @@ static std::wstring realPath(HANDLE h) {
     return r;
 }
 
+static std::wstring realFolder(const std::wstring &p) {
+    HANDLE h = CreateFileW(p.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
+    if (h == INVALID_HANDLE_VALUE)
+        return L"";
+    std::wstring r = realPath(h);
+    CloseHandle(h);
+    return r;
+}
+
+Trail::Trail(const std::wstring &top) : at{ realFolder(top) } {}
+
+bool Trail::enter(const std::wstring &whole, bool link) {
+    if (left <= 0)
+        return false;
+    left--;
+    std::wstring r = link ? realFolder(whole) : at.back().empty() ? L"" : at.back() + whole.substr(whole.find_last_of(L'\\'));
+    if (link && !r.empty())
+        for (auto &x : at)
+            if (CompareStringOrdinal(x.c_str(), -1, r.c_str(), -1, TRUE) == CSTR_EQUAL)
+                return false;
+    at.push_back(r);
+    return true;
+}
+
 static bool inPlace(HANDLE h, const std::wstring &root, const std::wstring &rel) {
     HANDLE d = CreateFileW(root.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
     if (d == INVALID_HANDLE_VALUE)
         return false;
     std::wstring at = realPath(d), is = realPath(h);
     CloseHandle(d);
-    if (at.empty())   // an odd kind of drive, which can't say. That's the same for everyone, so it can't be a trick
+    if (at.empty()) {   // an odd kind of drive, which can't say. Then no part of the way there may be a link
+        for (size_t i = 0; i < rel.size(); i++) {
+            i = std::min(rel.find(L'\\', i), rel.size());
+            const DWORD a = GetFileAttributesW((root + L"\\" + rel.substr(0, i)).c_str());
+            if (a == INVALID_FILE_ATTRIBUTES || (a & FILE_ATTRIBUTE_REPARSE_POINT))
+                return false;
+        }
         return true;
+    }
     at += (at.back() == L'\\' ? L"" : L"\\") + rel;
     return CompareStringOrdinal(at.c_str(), -1, is.c_str(), -1, TRUE) == CSTR_EQUAL;
 }

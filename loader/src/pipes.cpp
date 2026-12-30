@@ -35,7 +35,16 @@ std::vector<UINT> reads(const void *p, size_t n) {   // which t numbers a DXIL s
     return r;
 }
 
+static bool away(const std::wstring &at) {   // a link to another computer, which isn't asked anything
+    if (!leadsAway(at))
+        return false;
+    warn("%s isn't used: it leads to another computer", narrow(at).c_str());
+    return true;
+}
+
 static void fixesIn(const std::wstring &dir) {
+    if (away(dir))
+        return;
     WIN32_FIND_DATAW d;
     HANDLE h = FindFirstFileW((dir + L"\\*-vs.dxil").c_str(), &d);
     if (h == INVALID_HANDLE_VALUE)
@@ -44,11 +53,13 @@ static void fixesIn(const std::wstring &dir) {
         u64 id = wcstoull(d.cFileName, 0, 16);
         const std::wstring at = dir + L"\\" + d.cFileName;
         Fix f;
+        if ((d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && away(at))
+            continue;
         if (g_fixes.count(id))
             say("%s isn't used: there's another one for that shader", narrow(at).c_str());
         else if (!id)
             warn("%s isn't used: its name has to start with the 16 characters of the game's shader ID", narrow(at).c_str());
-        else if (!readFile(at, f.code))
+        else if (!readFile(at, f.code, TEXTMOST))
             warn("%s isn't used: it can't be read (Windows error %lu)", narrow(at).c_str(), GetLastError());
         else if (f.code.size() <= 32 || memcmp(f.code.data(), "DXBC", 4))
             warn("%s isn't used: it isn't a finished shader", narrow(at).c_str());
@@ -62,7 +73,7 @@ static void fixesIn(const std::wstring &dir) {
 
 // a mod can bring its own, in a folder of that name. Mods that are off count too: they may be switched on while the game runs, and a shader is only used by a
 // mod that draws
-static void fixesUnder(const std::wstring &at, int depth) {
+static void fixesUnder(const std::wstring &at, int depth, Trail &trail) {
     WIN32_FIND_DATAW d;
     HANDLE h = FindFirstFileW((at + L"\\*").c_str(), &d);
     if (h == INVALID_HANDLE_VALUE)
@@ -73,15 +84,25 @@ static void fixesUnder(const std::wstring &at, int depth) {
             continue;
         if (!_wcsicmp(n.c_str(), L"ShaderFixes_DX12"))
             fixesIn(at + L"\\" + n);
-        else if (depth < 8)
-            fixesUnder(at + L"\\" + n, depth + 1);
+        else if (depth < 8) {
+            const std::wstring to = at + L"\\" + n;
+            const bool link = (d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+            if ((!link || !away(to)) && trail.enter(to, link)) {
+                fixesUnder(to, depth + 1, trail);
+                trail.leave();
+            }
+        }
     } while (FindNextFileW(h, &d));
     FindClose(h);
 }
 
 void loadFixes() {
     fixesIn(g_modsDir + L"\\ShaderFixes_DX12");
-    fixesUnder(g_modsDir + L"\\Mods", 0);
+    const std::wstring mods = g_modsDir + L"\\Mods";
+    if (!away(mods)) {
+        Trail trail(mods);
+        fixesUnder(mods, 0, trail);
+    }
     say("%zu replacement vertex shaders", g_fixes.size());
 }
 

@@ -1,5 +1,6 @@
 // What the game made, see track.h. GPL-3.0-or-later.
 #include "track.h"
+#include <new>
 
 // ---- told when a thing of the game's is gone ----
 static const GUID GONE = { 0x3f1c7a52, 0x6b1e, 0x4e0d, { 0x9a, 0x57, 0x21, 0x8c, 0x66, 0x0f, 0xd4, 0x1b } };
@@ -33,11 +34,36 @@ struct Gone : IUnknown {
     }
 };
 
-static void whenGone(ID3D12Object *o, void (*f)(void *), void *p) {
-    Gone *g = new Gone(f, p);
-    if (FAILED(o->SetPrivateDataInterface(GONE, g)))
-        g->p = nullptr;
+// false: DirectX won't tell, so f was called right now. Keeping something that may be gone without a word is worse than not knowing it
+static bool whenGone(ID3D12Object *o, void (*f)(void *), void *p) {
+    Gone *g = new (std::nothrow) Gone(f, p);
+    if (!g) {
+        f(p);
+        return false;
+    }
+    const bool ok = SUCCEEDED(o->SetPrivateDataInterface(GONE, g));
     g->Release();
+    return ok;
+}
+
+struct Going {   // for holdTest
+    ID3D12Resource *r;
+    ULONG n;
+};
+
+bool holdTest(ID3D12Device *d) {
+    D3D12_HEAP_PROPERTIES hp = { D3D12_HEAP_TYPE_DEFAULT };
+    D3D12_RESOURCE_DESC rd = { D3D12_RESOURCE_DIMENSION_BUFFER, 0, 256, 1, 1, 1, DXGI_FORMAT_UNKNOWN, { 1, 0 }, D3D12_TEXTURE_LAYOUT_ROW_MAJOR };
+    ID3D12Resource *r = nullptr;
+    if (FAILED(d->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COMMON, 0, IID_PPV_ARGS(&r))))
+        return g_canHold = false;
+    static Going t;
+    t = { r, 0 };
+    const bool now = alive(r->AddRef());
+    r->Release();
+    const bool told = whenGone(r, [](void *) { t.n = t.r->AddRef(); }, nullptr);
+    r->Release();
+    return g_canHold = now && told && t.n && !alive(t.n);
 }
 
 static UINT g_gen;
@@ -79,8 +105,7 @@ Views *noteHeap(ID3D12DescriptorHeap *h, UINT n, UINT inc, Big *big) {
         g_views[x->cpu] = x;
         g_viewsEpoch++;
     }
-    whenGone(h, heapGone, x);
-    return x;
+    return whenGone(h, heapGone, x) ? x : nullptr;
 }
 
 static void texGone(void *p) {
@@ -258,8 +283,11 @@ UINT meshId(u64 va, UINT size, DXGI_FORMAT f) {
 void noteRoot(ID3D12RootSignature *rs, const void *blob, SIZE_T n) {
     ComPtr<ID3D12VersionedRootSignatureDeserializer> ds;
     const D3D12_VERSIONED_ROOT_SIGNATURE_DESC *v = 0;
-    if (!g_deser || FAILED(g_deser(blob, n, IID_PPV_ARGS(&ds))) || FAILED(ds->GetRootSignatureDescAtVersion(D3D_ROOT_SIGNATURE_VERSION_1_1, &v)) || !v)
+    if (!g_deser || FAILED(g_deser(blob, n, IID_PPV_ARGS(&ds))) || FAILED(ds->GetRootSignatureDescAtVersion(D3D_ROOT_SIGNATURE_VERSION_1_1, &v)) || !v) {
+        Wr w(g_rl);
+        g_roots.erase(rs);   // an older one may have had the same address, and that one's places would be wrong
         return;
+    }
     auto *r = new Root();
     auto &d = v->Desc_1_1;
     for (UINT p = 0; p < d.NumParameters && p < 64; p++) {

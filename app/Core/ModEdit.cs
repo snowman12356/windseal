@@ -15,7 +15,7 @@ public static partial class Mods {
         var src = IniText.Read(f);
         bool crlf = src.Contains("\r\n");
         src = src.Replace("\r\n", "\n");
-        if (Regex.IsMatch(src, @"(?im)^\s*(\[Constants\]|if |\$)"))
+        if (Regex.IsMatch(src, @"(?im)^[ \t]*(\[Constants\]|if |\$)"))
             throw new UserError("This mod already has its own on/off logic, so change it in its .ini file.");
         var other = List(s).FirstOrDefault(o => o.On && o.Dir != m.Dir && o.RawKeys.Contains(key));
         if (other != null)

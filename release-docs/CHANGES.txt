@@ -1,5 +1,40 @@
 CHANGES
 
+1.23.4
+  - "Start over" is a fresh start for a new mod: no pictures, shape, name or
+    group of the last one stay behind. What you grabbed before is still in the
+    list in step 2.
+
+1.23.3
+  - The licence, credits and warnings are clearer: Windseal is source-available,
+    free but not to sell. What you may do with it hasn't changed.
+  - The README says what to do by hand when a mod doesn't show from afar.
+
+1.23.2
+  - Questions and error messages are in Windseal's own windows instead of
+    Windows' plain boxes.
+
+1.23.1
+  - Holding Caps Lock no longer opens the overlay; it only gives you the mouse
+    on one that is already open.
+  - My mods says more clearly which mod wins a clash.
+  - Preferences calls the time settings 24 hr and 12 hr.
+
+1.23.0
+  With mod loader 0.24. Safer and steadier, checked against published rules for
+  safe programs:
+  - An archive that doesn't say how much it unpacks to isn't added, and
+    unpacking stops when more comes out than a mod can be.
+  - A mod's .ini, or a folder link that leads back to itself, can't make
+    Windseal or the game hang.
+  - A Blender or paint program that you didn't pick in Tools is asked about
+    before it's started. The ones you have now are asked about once.
+  - Replacement shaders aren't looked for behind links to another computer.
+  - The mod loader gets by when memory runs out, when the graphics card is
+    lost, and when a thread runs out of room twice.
+  - Numbers in a mod that are too big, or none at all, are named in the
+    loader's log.
+
 1.22.1, with mod loader 0.23
   - Mods that draw a mesh in many pieces are whole again. The limit of 1.22.0
     cut them off.
