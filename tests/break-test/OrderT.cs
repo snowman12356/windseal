@@ -264,7 +264,8 @@ public static partial class Drive {
         var was = Mods.List(b.S).Select(m => File.ReadAllText(m.Inis[0])).ToList();
         T("your two mods have no conflicts", Conflicts.Find(b.S, Mods.List(b.S)).Count == 0,
         string.Join("; ", Conflicts.Find(b.S, Mods.List(b.S)).SelectMany(x => x.Value).Select(c => c.Kind + " " + c.What)));
-        Order.Move(b.S, Find(b, "HideUI"), 0);
+        Order.Place(b.S, Find(b, "HideUI"), 0);
+        Order.Apply(b.S);
         T("reordering them leaves both files alone",
         Mods.List(b.S).AsEnumerable().Reverse().Select(m => File.ReadAllText(m.Inis[0])).SequenceEqual(was) && Names(b.S) == "HideUI,Default_Nude", Names(b.S));
     }

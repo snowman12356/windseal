@@ -142,6 +142,7 @@ public class SetupWindow : FramedWindow {
             "The dxgi.dll in Windseal's Loader folder isn't one that came with Windseal. It runs inside the game, as administrator.\n\nOnly go on if you built it yourself. Otherwise download Windseal again.",
             "I built it, go on", "Cancel"))
             return;
+        bool own = Game.IsLoader(Setup.Bundled) && !Game.Genuine(Setup.Bundled);
         if (Setup.Others(game).Count > 0 && !Say("Another file is in the way",
             "The game folder already has a dxgi.dll from something else, such as ReShade or another mod loader.\n\nKeep it there under another name, and put Windseal's in its place?",
             "Keep it and go on", "Cancel"))
@@ -151,7 +152,11 @@ public class SetupWindow : FramedWindow {
         change.ForEach(b => b.Enabled = false);
         List<string> kept = null;
         try {
-            await work(() => kept = Setup.Run(s, game, mods));
+            await work(() => {
+                if (own)
+                    Trust.AddFile("loader", Setup.Bundled);
+                kept = Setup.Run(s, game, mods);
+            });
             done = true;
             title.Text = "Ready to go";
             no.Visible = false;
@@ -169,10 +174,9 @@ public class SetupWindow : FramedWindow {
         if (kept?.Count > 0)
             Say("Your old file is kept", "It's now called " + string.Join(" and ", kept.Select(Path.GetFileName))
                 + ".\n\nWas it ReShade? You can still use it with your mods: Tools, When you play, and pick its ReShade64.dll.", "OK", null);
+        if (done && Setup.Elevated())
+            Say("Open Windseal again", "Windseal is running as administrator, and so is everything you open from it.\n\nClose it now, then open it the normal way.", "OK", null);
     }
 
-    bool Say(string head, string words, string ok, string cancel) {
-        using var w = new AskWindow(head, ok, Array.Empty<(string, string, string[])>(), say: words, cancel: cancel);
-        return w.ShowDialog(this) == DialogResult.OK;
-    }
+    bool Say(string head, string words, string ok, string cancel) => AskWindow.Say(this, head, words, ok, cancel);
 }

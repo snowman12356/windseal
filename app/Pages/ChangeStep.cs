@@ -563,7 +563,7 @@ public sealed partial class ChangeStep : Part {
         }
         int not = picked.Count(f => f.Grab != tmp) + live.Count - r.added;
         if (not > 0)
-            Say((r.added > 0 ? r.added + " added. " : "") + not + " couldn't be read. Keep " + (not == 1 ? "it" : "them") + " on screen and try again.");
+            Warn((r.added > 0 ? r.added + " added. " : "") + not + " couldn't be read. Keep " + (not == 1 ? "it" : "them") + " on screen and try again.");
         else if (r.added > 0)
             Say(r.matched > 0 ? "Far LOD added. What you change close by goes there too." : "Far LOD added. Change its pictures there yourself: they're in " + Sets.Far + ".");
         else

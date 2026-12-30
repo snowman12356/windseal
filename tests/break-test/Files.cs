@@ -98,6 +98,10 @@ public static partial class Drive {
         e = Err(() => Mods.AddKey(s, Find(b, "Shader"), "F7"));
         var st = File.ReadAllText(b.M(@"Shader\Shader.ini"));
         T("a key added to a shader mod really switches it", Friendly(e) || st.Contains("if $on == 1\nhandling"), e ?? st);
+        Mod(b, "Left out", "[TextureOverride_L]\nhash = 33334445\nmatch_first_vertex = 5\nhandling = skip\n[CustomShaderL]\nhs = a.hlsl\no0 = set_viewport bb\ngs = null\ndepth_enable = false\n[KeyL]\nkey = F9\ntransition = 200\ndelay = 0\n[PresetL]\n$x = 1\n");
+        var lo = Mods.Check(s, Find(b, "Left out"));
+        T("what the loader can't do is named, and what makes no difference isn't", lo.Count(x => x.Contains("can't do")) == 4 && new[] { "match_first_vertex = 5", "hs = a.hlsl", "transition = 200", "[Preset]" }.All(x => lo.Any(y => y.Contains(x))), string.Join(" | ", lo));
+        Mods.Delete(Find(b, "Left out").Dir);
         Mod(b, "Filter", "[TextureOverride_F]\nhash = 33334444\nfilter_index = 3\nhandling = skip\nmatch_first_index = 5\n");
         Mods.AddKey(s, Find(b, "Filter"), "F8");
         st = File.ReadAllText(b.M(@"Filter\Filter.ini")).Replace("\r", "");
@@ -410,6 +414,7 @@ public static partial class Drive {
         }
         e = Err(() => TextureFile.Convert(P("tex")));
         T("so are exports with bad sizes", e == null, e);
+        T("and the log names them", new[] { "zero", "neg", "huge" }.All(n => Log.Tail(Log.At, 4000).Contains("damaged: " + n + ".wwmtex")), Log.Tail(Log.At, 300));
         // shapes
         Directory.CreateDirectory(P("shp"));
         Synthetic(P("shp"));

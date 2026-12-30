@@ -88,11 +88,26 @@ public static class Sets {
         SaveSame(set, l.Select(g => g.Select(x => x.ToString("x8")).ToList()).ToList());
     }
 
+    static bool Damaged(Exception e) => e is JsonException or FormatException or OverflowException or ArgumentException or NullReferenceException;
+
+    static List<List<uint>> ReadSame(string set) => set == null || !File.Exists(Note(set)) ? new()
+        : JsonSerializer.Deserialize<List<List<string>>>(File.ReadAllText(Note(set))).Select(g => g.Select(x => Convert.ToUInt32(x, 16)).ToList()).ToList();
+
+    // Before a mod is made: what's hidden and what goes along from afar has to be readable. For looking, a damaged note counts as none; a mod
+    // made that way would lack those parts, and nobody would know
+    public static void NeedNotes(string set) {
+        foreach (var (file, read) in new (string, Action)[] { (Hiding.Note(set ?? ""), () => Hiding.Read(set)), (FarLod.Note(set ?? ""), () => FarLod.Read(set)), (Note(set ?? ""), () => ReadSame(set)) })
+            try {
+                read();
+            } catch (Exception e) when (Damaged(e)) {
+                throw new UserError("\"" + Path.GetFileName(file) + "\" in this set is damaged, so no mod was made: parts of it would be missing. Get the thing again in step 1, or delete that file to go on without what's in it.", e);
+            }
+    }
+
     public static List<List<uint>> Same(string set) {
         try {
-            if (set != null && File.Exists(Note(set)))
-                return JsonSerializer.Deserialize<List<List<string>>>(File.ReadAllText(Note(set))).Select(g => g.Select(x => Convert.ToUInt32(x, 16)).ToList()).ToList();
-        } catch (Exception e) when (e is JsonException or IOException or FormatException or OverflowException or ArgumentException or NullReferenceException) { Log.Once("Couldn't read which things share a picture in " + set, e); }
+            return ReadSame(set);
+        } catch (Exception e) when (e is IOException || Damaged(e)) { Log.Once("Couldn't read which things share a picture in " + set, e); }
         return new();
     }
 }

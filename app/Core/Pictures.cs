@@ -57,6 +57,8 @@ public static unsafe class TextureFile {
         return w >= 1 && h >= 1 && b.Length == 48 + (long)w * h * 4;
     }
 
+    static void Damaged(string file) => Log.Problem("Left out a picture from the game that's cut short or damaged: " + Path.GetFileName(file));
+
     // look: a tiny copy of the game's own picture, to know later which pictures were the same before one was edited
     static void Describe(string stem, string mesh, int slot, int w, int h, byte[] b, byte[] look = null) =>
         File.WriteAllText(stem + ".json",
@@ -100,8 +102,10 @@ public static unsafe class TextureFile {
         var seen = new HashSet<string>();
         foreach (var p in Directory.GetFiles(dir, "*.wwmtex").OrderBy(x => x)) {
             var b = File.ReadAllBytes(p);
-            if (!IsTex(b, out int w, out int h))
+            if (!IsTex(b, out int w, out int h)) {
+                Damaged(p);
                 continue;
+            }
             int t = BitConverter.ToInt32(b, 20);
             var key = t + ":" + System.Convert.ToHexString(SHA256.HashData(b.AsSpan(48)));
             if (!seen.Add(key)) {
@@ -133,8 +137,10 @@ public static unsafe class TextureFile {
         foreach (var p in Directory.GetFiles(dir, "*.wwmtex").OrderBy(x => x)) {
             var b = File.ReadAllBytes(p);
             File.Delete(p);
-            if (!IsTex(b, out int w, out int h))
+            if (!IsTex(b, out int w, out int h)) {
+                Damaged(p);
                 continue;
+            }
             int t = BitConverter.ToInt32(b, 20);
             var hash = w + "x" + h + "_" + System.Convert.ToHexString(SHA256.HashData(b.AsSpan(48)))[..32];
             if (!seen.Add(t + hash))

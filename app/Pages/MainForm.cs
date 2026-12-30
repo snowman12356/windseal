@@ -104,7 +104,7 @@ public sealed class MainForm : Form {
         Shown += (_, _) => {
             Task.Run(() => LogFolder.Opened(s));
             if (Settings.Trouble is { } t)
-                Say(t);
+                Warn(t);
             if (Settings.Fresh && File.Exists(Setup.Bundled) && !Setup.Ready(s))
                 BeginInvoke(() => Try(Play.SetUp));
         };
@@ -214,16 +214,21 @@ public sealed class MainForm : Form {
         Tick();
     }
 
-    public void Say(string t) {
-        Log.Write("said: " + t.Replace("\n", " / "));
-        if (Over.Open) {
-            Over.Say(t);
-            return;
-        }
-        if (t.Length <= 90 && !t.Contains('\n') && Visible)
-            AntdUI.Message.success(this, t, autoClose: 4);
+    public void Say(string t) => Speak(t, false);
+
+    // something didn't work, or only a part of it. Not with the green tick of what went well
+    public void Warn(string t) => Speak(t, true);
+
+    void Speak(string t, bool bad) {
+        Log.Write((bad ? "warned: " : "said: ") + t.Replace("\n", " / "));
+        if (Over.Open)
+            Over.Say(t, bad);
+        else if (t.Length > 90 || t.Contains('\n') || !Visible)
+            MessageBox.Show(this, t, Text, MessageBoxButtons.OK, bad ? MessageBoxIcon.Warning : MessageBoxIcon.None);
+        else if (bad)
+            AntdUI.Message.warn(this, t, autoClose: 6);
         else
-            MessageBox.Show(this, t, Text);
+            AntdUI.Message.success(this, t, autoClose: 4);
     }
 
     public void Bad(Exception e) {

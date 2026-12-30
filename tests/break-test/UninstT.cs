@@ -108,15 +108,18 @@ public static partial class Drive {
         b = Used("back");
         string dll = Path.Combine(b.W, "dxgi.dll"), was = Path.Combine(b.W, Setup.KeptName);
         File.WriteAllText(was, "ReShade");
+        Trust.AddFile("kept", was);
         Uninstall.Run(Uninstall.Make(b.S, false, false, none));
         T("keeping mods puts it back", !File.Exists(was) && File.ReadAllText(dll) == "ReShade" && Directory.Exists(b.M("Hat")));
         b = Used("back");
         File.WriteAllText(was, "ReShade");
+        Trust.AddFile("kept", was);
         left = Uninstall.Run(Uninstall.Make(b.S, true, false, none));
         T("so does removing them", left.Count == 0 && !File.Exists(was) && File.ReadAllText(dll) == "ReShade");
         b = Used("back");
         File.Move(dll, dll + ".off");
         File.WriteAllText(was, "ReShade");
+        Trust.AddFile("kept", was);
         Uninstall.Run(Uninstall.Make(b.S, true, false, none));
         T("also when the loader was switched off", File.ReadAllText(dll) == "ReShade" && !File.Exists(dll + ".off"));
         foreach (var e in new[] { System.Text.Encoding.ASCII, System.Text.Encoding.Unicode }) {
@@ -128,15 +131,23 @@ public static partial class Drive {
         }
         b = Used("back");
         File.WriteAllText(was, "older");
+        Trust.AddFile("kept", was);
         File.SetCreationTimeUtc(was, DateTime.UtcNow.AddDays(-3));
         File.WriteAllText(was + " (2)", "newer");
+        Trust.AddFile("kept", was + " (2)");
         Uninstall.Run(Uninstall.Make(b.S, true, false, none));
         T("of two, the newest is put back and the other stays", File.ReadAllText(dll) == "newer" && File.ReadAllText(was) == "older");
         b = Used("back");
         File.WriteAllText(was, "ReShade");
+        Trust.AddFile("kept", was);
         using (new FileStream(dll, FileMode.Open, FileAccess.Read, FileShare.Read))
             left = Uninstall.Run(Uninstall.Make(b.S, true, false, none));
         T("while the loader can't be removed, nothing is written over it", left.Contains(dll) && Game.IsLoader(dll) && File.ReadAllText(was) == "ReShade");
+        b = Used("back");
+        File.WriteAllText(was, "from a mod pack");
+        var other = Uninstall.Make(b.S, true, false, none);
+        Uninstall.Run(other);
+        T("one that Set up didn't put there stays, and is named", other.Back == "" && other.Other == was && File.Exists(was) && !File.Exists(dll));
         b = Used("wrong");
         File.Delete(Path.Combine(b.Mods, "d3dx.ini"));
         T("a mods folder that doesn't look like one is left alone", Uninstall.Make(b.S, true, false, none).Mods.Count == 0);

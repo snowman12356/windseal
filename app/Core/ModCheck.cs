@@ -29,6 +29,8 @@ public static partial class Mods {
                 def.Add(sec.Name);
             if (sec.Is("ShaderRegex"))
                 Say(sec.No, "Windseal's mod loader can't do [ShaderRegex] sections, so this part of the mod won't work.");
+            if (sec.Is("Preset"))
+                Say(sec.No, "Windseal's mod loader can't do [Preset] sections yet, so this part of the mod won't work.");
             foreach (var l in sec.Lines) {
                 if (Regex.IsMatch(l.Text, @"^if\b", RegexOptions.IgnoreCase))
                     depth++;
@@ -52,6 +54,8 @@ public static partial class Mods {
         // what the loader leaves out: see "Not yet" in its README
         if (CanCommand(sec) && Regex.IsMatch(l.Key, @"^((pre|post)\s+)?(Resource|clear$)", RegexOptions.IgnoreCase))
             say("Windseal's mod loader can't do \"" + l.Key + " =\" yet, so this line is left out.");
+        if (LeftOut(sec, l))
+            say("Windseal's mod loader can't do \"" + l.Key + " = " + v + "\" yet, so this line is left out.");
         if (l.Is("hash")) {
             bool tex = sec.Is("TextureOverride");
             if (!Regex.IsMatch(v, tex ? "^[0-9a-fA-F]{8}$" : "^[0-9a-fA-F]{16}$"))
@@ -69,6 +73,20 @@ public static partial class Mods {
         } else if (!sec.Is("Resource") && !v.StartsWith("ref"))
             foreach (var x in Whole(v) is { } w ? new[] { w } : Res.Matches(v).Select(x => x.Value))
                 uses(x);
+    }
+
+    static readonly Regex Matches = new("^(match_first_vertex|match_vertex_count|filter_index|checktextureoverride|iteration|override_byte_stride|override_vertex_count|uav_byte_stride|max_executions_per_frame|depth_filter|partner|model)$", RegexOptions.IgnoreCase),
+        Drawing = new("^(o0|hs|ds|gs|od|sampler|max_executions_per_frame|fill|depth_.*)$", RegexOptions.IgnoreCase), Fading = new("^(delay|transition|release_transition)$", RegexOptions.IgnoreCase);
+
+    // the same as in the loader's mods.cpp (isMatch, shaderSetting, key), where asking for what's done anyway is fine
+    static bool LeftOut(IniSection sec, IniLine l) {
+        string v = l.Value.ToLowerInvariant();
+        if (sec.Is("TextureOverride") || sec.Is("ShaderOverride"))
+            return Matches.IsMatch(l.Key) && !(l.Is("checktextureoverride") && v == "ib");
+        if (sec.Is("Key"))
+            return Fading.IsMatch(l.Key) && Regex.IsMatch(v, "^[+-]?0*[1-9]");
+        return sec.Is("CustomShader") && Drawing.IsMatch(l.Key) && v != "null" && !(l.Is("o0") && v.EndsWith("bb")) && !(l.Is("fill") && v == "solid")
+            && !(l.Is("depth_enable") && v is "false" or "0") && !(l.Is("depth_write_mask") && v == "zero");
     }
 
     static bool Outside(string file, string root) {

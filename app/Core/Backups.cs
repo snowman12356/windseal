@@ -149,7 +149,9 @@ public static class Backups {
     static void PutGameFiles(Settings s, string b, bool dlls) {
         bool Ours(string f) => f.StartsWith("dxgi") && Game.Genuine(Path.Combine(b, "game", f));
         bool loader = GameFiles.Names.Any(Ours);   // another loader in an old backup stays there, also one that only says it's ours
-        var now = LoaderIni.Dlls(s.Win64r);
+        var fine = LoaderIni.Dlls(s.Win64r);
+        if (dlls)
+            fine.AddRange(NewDlls(s, b));   // the ones the person was told about, and no others
         foreach (var f in GameFiles.Names) {
             var p = Path.Combine(s.Win64r, f);
             var q = Path.Combine(b, "game", f);
@@ -160,7 +162,6 @@ public static class Backups {
         }
         if (File.Exists(Path.Combine(s.Win64r, "wwm_dx12.ini")))
             LoaderIni.SetModsDir(s.Win64r, s.ModsDir);
-        if (!dlls)
-            LoaderIni.KeepDlls(s.Win64r, now);
+        LoaderIni.KeepDlls(s.Win64r, fine);
     }
 }

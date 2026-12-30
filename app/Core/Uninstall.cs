@@ -29,13 +29,15 @@ public static class Bin {
 public static class Uninstall {
     public class Plan {
         public List<string> Program = new(), Mods = new(), Loader = new(), Mine = new(), Shortcuts = new();
+        public string Other = "";   // one with that name which Set up didn't put there, so it stays where it is
         public string Back = "", BackTo = "";   // the dxgi.dll that Set up moved out of the way, and where it was
 
         public IEnumerable<string> All => Shortcuts.Concat(Loader).Concat(Mods).Concat(Mine).Concat(Program);
     }
 
-    // The newest one, when there are more. Not an older mod loader: it would switch mods on again, without the files it needs
-    static string Earlier(string w) => Directory.GetFiles(w, Path.GetFileName(Setup.KeptName) + "*").Where(f => !ModLoader(f))
+    // The newest one, when there are more. Not an older mod loader: it would switch mods on again, without the files it needs. And ours: only one
+    // that Set up moved there itself, since a mod pack could bring a file of that name
+    static string Earlier(string w, bool ours) => Directory.GetFiles(w, Path.GetFileName(Setup.KeptName) + "*").Where(f => !ModLoader(f) && Trust.Holds("kept", f) == ours)
         .OrderByDescending(File.GetCreationTimeUtc).FirstOrDefault() ?? "";
 
     static bool ModLoader(string f) {
@@ -57,6 +59,7 @@ public static class Uninstall {
         foreach (var f in new[] { "settings.json", "settings.json.new", "settings (damaged).json", "windseal.log", "windseal.old.log", "Previews" })
             p.Program.Add(Path.Combine(home, f));
         p.Program.AddRange(LogFolder.Ours(s.Logs));   // that folder may hold other things too
+        p.Program.Add(Trust.At);
         p.Program = p.Program.Where(There).ToList();
         if (mods) {
             if (s.ModsDir != "" && File.Exists(Path.Combine(s.ModsDir, "d3dx.ini")))
@@ -78,7 +81,8 @@ public static class Uninstall {
             }
             p.Loader.AddRange(Directory.GetFiles(s.Win64r, "windseal_loader*.log"));   // with those of earlier starts
             p.Loader = p.Loader.Where(There).ToList();
-            p.Back = Earlier(s.Win64r);
+            p.Back = Earlier(s.Win64r, true);
+            p.Other = p.Back == "" ? Earlier(s.Win64r, false) : "";
             p.BackTo = Path.Combine(s.Win64r, "dxgi.dll");
         }
         if (mine) {

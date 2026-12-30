@@ -7,6 +7,7 @@ public static class ModMaker {
     public static string MakeMod(Settings s, string name, string group, uint ib, IEnumerable<string> pngs, string setDir = null, string glb = null,
         List<string> notes = null) {
         Mods.Ready();
+        Sets.NeedNotes(setDir);
         var hide = Hiding.Load(setDir).ToDictionary(x => System.Convert.ToUInt32(x.Key, 16), x => x.Value);
         name = Mods.Clean(name);
         var id = Mods.Id(name);

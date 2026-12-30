@@ -100,7 +100,7 @@ public sealed partial class FindStep {
             var off = miss.Where(i => groups.Any(g => g.Contains(i))).ToList();
             miss.RemoveAll(off.Contains);
             if (off.Count > 0)
-                Say("Not on screen, so it only gets the colour picture: " + string.Join(", ", off.Select(s.Label)) + ".");
+                Warn("Not on screen, so it only gets the colour picture: " + string.Join(", ", off.Select(s.Label)) + ".");
         }
         string bad = null;
         using (Live.Working()) {
@@ -112,11 +112,11 @@ public sealed partial class FindStep {
         }
         Tick();
         if (bad != null)
-            Say("No shape: " + bad);
+            Warn("No shape: " + bad);
         if (miss.Count == l.Count)
             throw new UserError("No pictures were found. Keep it on screen and try again. Some things, like effects, don't have any that can be read.");
         if (miss.Count > 0)
-            Say("No pictures were found for " + string.Join(", ", miss.Select(s.Label)) + ".");
+            Warn("No pictures were found for " + string.Join(", ", miss.Select(s.Label)) + ".");
         if (to != null) {
             if (main.Over.Open)   // over the game, a folder window would be in the way
                 Say("Exported to " + Path.GetFileName(d) + ".");

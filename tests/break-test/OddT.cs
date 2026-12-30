@@ -108,7 +108,8 @@ public static partial class Drive {
                 if (i % 8 == 0)
                     Backups.Restore(s, Backups.Make(s, name));
                 where = "order";
-                Order.Move(s, F(name), 0);
+                Order.Place(s, F(name), 0);
+                Order.Apply(s);
                 if (Settings.Load().Order[0] != name)
                     throw new Exception("order not kept");
                 where = "remove";

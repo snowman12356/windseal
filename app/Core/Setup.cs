@@ -6,6 +6,9 @@ public static class Setup {
     public const string KeptName = "dxgi (before Windseal).dll";   // Uninstall looks for it
     const string Settings0 = "[Include]\r\ninclude_recursive = Mods\r\nexclude_recursive = DISABLED*\r\nexclude_recursive = desktop.ini\r\n";
 
+    // everything that Windseal opens then has the same rights, so that shouldn't last longer than Set up needs it
+    public static Func<bool> Elevated = () => Environment.IsPrivilegedProcess;
+
     // the loader that came with Windseal
     public static string Bundled => Path.Combine(Settings.Home, "Loader", "dxgi.dll");
     public static string BundledVersion => Game.LoaderVersion(Path.GetDirectoryName(Bundled));
@@ -19,7 +22,7 @@ public static class Setup {
     // the one in the game folder is older than the one that came with Windseal
     public static bool Old(string w) => Version.TryParse(Game.LoaderVersion(w), out var a) && Version.TryParse(BundledVersion, out var b) && a < b;
 
-    public static bool Needed(Settings s) => !Ready(s) || Old(s.Win64r);
+    public static bool Needed(Settings s) => !Ready(s) || Old(s.Win64r) || Game.Strange(s.Win64r);
 
     public static string SuggestMods(Settings s) => HasMods(s.ModsDir) ? s.ModsDir : Path.Combine(Settings.Home, "WWM Mods");
 
@@ -58,7 +61,7 @@ public static class Setup {
                 PutLoader(s, w, kept);
                 LoaderIni.Put(w, mods);
             } catch (UnauthorizedAccessException e) {
-                throw new UserError("Windows doesn't let Windseal write in the game folder. Close Windseal, right-click Windseal.exe, pick Run as administrator, then press Set up again.", e);
+                throw new UserError("Windows doesn't let Windseal write in the game folder. Close Windseal, right-click Windseal.exe, pick Run as administrator, then press Set up again. After that, open it the normal way.", e);
             }
         } catch {
             if (before.PutBack())
@@ -97,14 +100,16 @@ public static class Setup {
             var to = Mods.Unique(Path.Combine(w, KeptName));
             File.Copy(f, to);
             kept.Add(to);
+            Trust.AddFile("kept", to);   // only that one is put back by Uninstall
             File.Delete(f);
         }
         // Play without mods switches it off by its name; an update leaves it that way
         var at = File.Exists(on) || !File.Exists(off) ? on : off;
         if (File.Exists(at)) {
-            if (!Old(w))
+            bool strange = Game.Strange(w);
+            if (!Old(w) && !strange)
                 return;
-            var keep = Path.Combine(OldLoaders(s), "dxgi " + Game.LoaderVersion(w) + ".dll");
+            var keep = Path.Combine(OldLoaders(s), strange ? "dxgi (not Windseal's) " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss") + ".dll.off" : "dxgi " + Game.LoaderVersion(w) + ".dll");
             if (!File.Exists(keep)) {
                 Directory.CreateDirectory(Path.GetDirectoryName(keep));
                 File.Copy(at, keep);

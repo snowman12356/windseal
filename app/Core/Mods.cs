@@ -59,6 +59,10 @@ public static partial class Mods {
                 var n = Path.GetFileName(d);
                 if (n.EndsWith(".part"))
                     continue;
+                if (Away(Exact(Path.GetFullPath(d))) is { } far) {
+                    Log.Once("Left out of the list, a link in it leads to another computer", new IOException(far));
+                    continue;
+                }
                 bool own = Directory.EnumerateFiles(d, "*.ini").Any(), below = own || Directory.EnumerateFiles(d, "*.ini", SearchOption.AllDirectories).Any();
                 if (!below)
                     continue;
@@ -73,7 +77,7 @@ public static partial class Mods {
     public static List<string> Straighten(Settings s) {
         var done = new List<string>();
         void In(string at, int deep) {
-            foreach (var x in Directory.GetDirectories(at))
+            foreach (var x in Directory.GetDirectories(at).Where(x => !Remote(new DirectoryInfo(Exact(x)))))
                 try {
                     var d = x;
                     var n = Path.GetFileName(d);
@@ -270,6 +274,46 @@ public static partial class Mods {
     // a file or folder that only points somewhere else. Not every one Windows marks as odd: OneDrive's files are too
     static bool Leads(FileSystemInfo f) => (f.Attributes & FileAttributes.ReparsePoint) != 0 && f.LinkTarget != null;
 
+    // a link to another computer. Just looking there would tell that one who's asking, so it's never followed
+    static bool Remote(FileSystemInfo f) => Leads(f) && Elsewhere(f.LinkTarget);
+
+    internal static bool Elsewhere(string to) {
+        foreach (var local in new[] { @"\\?\", @"\??\" })
+            if (to.StartsWith(local))
+                to = to[4..];
+        if (to.StartsWith(@"\\") || to.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase))
+            return true;
+        try {
+            return to.Length > 1 && to[1] == ':' && new DriveInfo(to[..1]).DriveType == DriveType.Network;
+        } catch (ArgumentException) { return false; }
+    }
+
+    // the first such link in a folder, or null. Other links are the person's own business, and aren't followed here either
+    static string Away(string d) {
+        if (Remote(new DirectoryInfo(d)))
+            return d;
+        foreach (var x in new DirectoryInfo(d).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = true }))
+            if (Remote(x))
+                return x.FullName;
+            else if (x is DirectoryInfo && !Leads(x) && Away(x.FullName) is { } y)
+                return y;
+        return null;
+    }
+
+    // all of a folder, also through the person's own links
+    static void Through(string d, List<string> dirs, List<string> files, int deep = 0) {
+        if (deep > 64)   // links in a circle
+            return;
+        foreach (var x in new DirectoryInfo(d).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }))
+            if (Remote(x))
+                Log.Once("Not copied, it leads to another computer", new IOException(x.FullName));
+            else if ((x.Attributes & FileAttributes.Directory) != 0) {
+                dirs.Add(x.FullName);
+                Through(x.FullName, dirs, files, deep + 1);
+            } else
+                files.Add(x.FullName);
+    }
+
     // everything that's really in a folder. What leads out of it is left out: a download could bring in the person's own files that way
     public static void Inside(string d, List<string> dirs, List<string> files, List<string> links) {
         foreach (var x in new DirectoryInfo(d).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }))
@@ -290,10 +334,8 @@ public static partial class Mods {
         List<string> dirs = new(), files = new();
         if (links != null)
             Inside(a, dirs, files, links);
-        else {
-            dirs.AddRange(Directory.GetDirectories(a, "*", SearchOption.AllDirectories));
-            files.AddRange(Directory.GetFiles(a, "*", SearchOption.AllDirectories));
-        }
+        else
+            Through(a, dirs, files);
         look?.Invoke(files);
         Directory.CreateDirectory(b);
         foreach (var d in dirs)

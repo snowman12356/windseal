@@ -1,5 +1,39 @@
 CHANGES
 
+1.22.1, with mod loader 0.23
+  - Mods that draw a mesh in many pieces are whole again. The limit of 1.22.0
+    cut them off.
+
+1.22.0, with mod loader 0.22
+  Safer with mods from people you don't know:
+  - "Open folder" always opens the folder, also when a mod put a program of
+    the same name beside it.
+  - Archives need 7-Zip 25.01 or newer (only for those Windows can't open).
+    Links in them are noticed in every form.
+  - A backup can't hide a DLL or another mods folder in its settings.
+  - A dxgi.dll that only says it's Windseal's is named, before you play too.
+    Set up puts the right one in.
+  - A command to run with the game that you didn't add yourself is asked about
+    first. The ones you have now are asked about once.
+  - Links in a mod that lead to another computer aren't followed.
+  - A mod can't keep the graphics card busy by drawing the same thing over and
+    over, and pictures that make no sense are left out.
+  - Uninstall only puts back the dxgi.dll that Set up moved away itself.
+  - After Set up as administrator, Windseal says to open it the normal way.
+
+1.21.0, with mod loader 0.21
+  - "Live in the game" is only said once the game has read your mods again.
+  - What a mod asks for and the mod loader can't do is named, in "Check all
+    mods" and in the loader's log. It was left out without a word before.
+  - Mods can hold small lists of numbers in their .ini ("data ="), draw lines
+    and points, and blend in more ways.
+  - If a set's notes are damaged, making a mod stops and says so, instead of
+    making one without the hidden parts or the far-away versions.
+  - What went wrong no longer shows with a green tick.
+  - A command that fails once the game is running is reported.
+  - The problem report says so when Windows' list of crashes can't be read,
+    instead of "no sign of a crash".
+
 1.20.0
   - Step 2: click a picture and what it's on turns yellow in the game. Click it
     again to stop. Double-click opens it for editing.

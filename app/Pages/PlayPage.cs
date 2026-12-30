@@ -109,6 +109,13 @@ public sealed class PlayPage : Page {
     public async Task Launch(bool mods) {
         if (mods && !AskWindow.Risk(main, s))
             return;
+        if (mods && Game.Strange(s.Win64r)) {
+            if (!AskWindow.Say(main, "Not the usual mod loader", "The dxgi.dll in the game folder says it's Windseal's, but it isn't one that came with Windseal. It runs inside the game, as administrator.\n\nOnly go on if you built it yourself. Otherwise press Set up, which puts the right one in.",
+                "I built it, go on", "Cancel"))
+                return;
+            Game.TrustLoader(s.Win64r);
+        }
+        bool run = MayRun();
         var l = new List<string>();
         await Work(() => {
             if (mods && !Game.Running) {
@@ -124,11 +131,24 @@ public sealed class PlayPage : Page {
         var now = started = DateTime.Now;
         Tick();
         try {
-            await RunBefore();
+            if (run)
+                await RunBefore();
             Game.Launch(s.Win64r);
             started = DateTime.Now;
-            after = (now, mods);
+            after = run ? (now, mods) : null;
         } catch { started = default; throw; } finally { Tick(); LoadHealth(); }
+    }
+
+    // the commands are kept beside Windseal, where a mod pack that's unzipped over it could bring its own. So one that wasn't confirmed here is named first
+    bool MayRun() {
+        var l = new[] { s.RunBefore, s.RunAfter }.Where(x => !Trust.Command(x)).ToList();
+        if (l.Count == 0)
+            return true;
+        if (!AskWindow.Say(main, l.Count == 1 ? "Run this command?" : "Run these commands?", string.Join("\n\n", l) + "\n\n" + (l.Count == 1 ? "It" : "They") + " can change anything on this PC. If you didn't add "
+            + (l.Count == 1 ? "it" : "them") + " in Tools, When you play, a mod may have.", "Run and play", "Play without"))
+            return false;
+        l.ForEach(Trust.AddCommand);
+        return true;
     }
 
     async Task Restore() {
@@ -206,7 +226,7 @@ public sealed class PlayPage : Page {
             await p.WaitForExitAsync(new CancellationTokenSource(3000).Token);
         } catch (OperationCanceledException) { return; }
         if (p.ExitCode != 0)
-            Say("The command before the game reported a problem (" + p.ExitCode + ")");
+            Warn("The command before the game reported a problem (" + p.ExitCode + ")");
     }
 
     // with mods: once the loader has written its log, so it's in the game by then
@@ -222,6 +242,24 @@ public sealed class PlayPage : Page {
             return;
         after = null;
         if (s.RunAfter != "")
-            Try(() => Extras.Run(s.RunAfter, s.Win64r)?.Dispose());
+            Try(() => Follow(Extras.Run(s.RunAfter, s.Win64r)));
+    }
+
+    const int Soon = 15;   // seconds. A command that ends later than this did its work, or was a program the person closed
+
+    // it has no window, so nobody else would say that it failed
+    async void Follow(System.Diagnostics.Process p) {
+        if (p == null)
+            return;
+        using (p)
+            try {
+                var from = DateTime.Now;
+                await p.WaitForExitAsync();
+                if (p.ExitCode == 0)
+                    return;
+                Log.Problem("The command after the game started ended with " + p.ExitCode + ", after " + (int)(DateTime.Now - from).TotalSeconds + " s");
+                if ((DateTime.Now - from).TotalSeconds <= Soon && !main.IsDisposed)
+                    Warn("The command after the game started reported a problem (" + p.ExitCode + ")");
+            } catch (Exception e) { Log.Error("Couldn't follow the command after the game started", e); }
     }
 }

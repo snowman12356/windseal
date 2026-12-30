@@ -33,7 +33,7 @@ public static class Game {
     public static bool Running => !pretendClosed && Process.GetProcessesByName("wwm").Length > 0;
 
     public static bool LoaderOn(string w) => File.Exists(Path.Combine(w, "dxgi.dll"));
-    public static bool LoaderKnown(string w) => IsLoader(Path.Combine(w, LoaderOn(w) ? "dxgi.dll" : "dxgi.dll.off"));
+    public static bool LoaderKnown(string w) => IsLoader(LoaderFile(w));
 
     static string LoaderText(string f) {
         try {
@@ -51,6 +51,12 @@ public static class Game {
             return IsLoader(f) && ours.Value.Contains(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(f))));
         } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
+
+    static string LoaderFile(string w) => Path.Combine(w, LoaderOn(w) ? "dxgi.dll" : "dxgi.dll.off");
+
+    // says it's our loader, but it isn't one that came with Windseal, and the person didn't say that they built it
+    public static bool Strange(string w) => LoaderFile(w) is var f && IsLoader(f) && !Genuine(f) && !Trust.Holds("loader", f);
+    public static void TrustLoader(string w) => Trust.AddFile("loader", LoaderFile(w));
 
     // the version of our loader in the game folder, switched on or off; nothing when it isn't there
     public static string LoaderVersion(string w) {
@@ -161,7 +167,9 @@ public static class Game {
             return r;
         A(LoaderKnown(w), LoaderOn(w) ? "Mod loader is on" : "Mod loader is off (the game starts without mods)", LoaderOn(w)
             ? "The dxgi.dll in the game folder isn't Windseal's mod loader" : "The mod loader (dxgi.dll) is missing");
-        if (Setup.Old(w))
+        if (Strange(w))
+            A(false, "", "The dxgi.dll in the game folder says it's Windseal's mod loader, but it isn't one that came with Windseal. Press Set up to put the right one in");
+        else if (Setup.Old(w))
             A(false, "", "Windseal brought a newer mod loader, " + Setup.BundledVersion + ". Press Set up to put it in");
         A(Directory.Exists(s.ModsDir) && File.Exists(Path.Combine(s.ModsDir, "d3dx.ini")), "Mods folder found: " + s.ModsDir,
             s.ModsDir == "" ? "There's no mods folder yet" : "The mods folder in wwm_dx12.ini doesn't exist: " + s.ModsDir);

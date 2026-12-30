@@ -322,7 +322,7 @@ public sealed class ToolsPage : Page {
         var home = Settings.Home.TrimEnd('\\');
         var exe = Environment.ProcessPath;
         var rest = Directory.EnumerateFileSystemEntries(home).Where(x => !x.Equals(exe, StringComparison.OrdinalIgnoreCase)).Select(Path.GetFileName).ToList();
-        var back = plan.Back == "" ? "" : !File.Exists(plan.Back) ? "\n\nThe dxgi.dll you had before Windseal is back in the game folder."
+        var back = plan.Other != "" ? "\n\nWindseal didn't put this in the game folder, so it was left there: " + Path.GetFileName(plan.Other) : plan.Back == "" ? "" : !File.Exists(plan.Back) ? "\n\nThe dxgi.dll you had before Windseal is back in the game folder."
             : "\n\nThe dxgi.dll you had before Windseal couldn't be put back. It's here:\n" + plan.Back;
         MessageBox.Show(main,
             "Windseal is uninstalled." + (mods ? "" : "\n\nYour mods: " + s.ModsDir)
@@ -338,7 +338,7 @@ public sealed class ToolsPage : Page {
     bool Trusted(string[] a, List<string> dlls) {
         var l = dlls.Except(LoaderIni.Dlls(s.Win64r), StringComparer.OrdinalIgnoreCase).Select(x => "• Loaded into the game, as administrator:\n" + x).ToList();
         foreach (var (now, was, when) in new[] { (a[0], s.RunBefore, "before the game starts"), (a[1], s.RunAfter, "once the game is running") })
-            if (now != "" && now != was)
+            if (now != "" && (now != was || !Trust.Command(now)))
                 l.Add("• Run " + when + ":\n" + now);
         return l.Count == 0 || Ask("Do you trust " + (l.Count == 1 ? "this" : "these") + "?\n\n" + string.Join("\n\n", l) + "\n\nUnlike a mod, " + (l.Count == 1 ? "it" : "they") + " can change anything on this PC.");
     }
@@ -360,6 +360,8 @@ public sealed class ToolsPage : Page {
                 Extras.Ready(s.Win64r);
                 s.RunBefore = a[0];
                 s.RunAfter = a[1];
+                Trust.AddCommand(a[0]);
+                Trust.AddCommand(a[1]);
                 s.Save();
                 Play.LoadHealth();
                 Say(Game.Running ? "Saved. It counts from the next start" : "Saved");

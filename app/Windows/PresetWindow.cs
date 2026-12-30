@@ -31,7 +31,7 @@ public class PresetWindow : InkWindow {
                         Presets.Set(s, c, value);
                         Mark();
                         bool live = await reload();
-                        info.Text = live ? "Switched in the game" : Game.Running ? "Saved. Restart the game to see it." : "Saved";
+                        info.Text = live ? "Switched in the game" : Game.Running ? "Saved. If it doesn't show in the game, press F10 there." : "Saved";
                     } catch (Exception e) { Bad(e); }
                 });
                 buttons.Add((b, value));

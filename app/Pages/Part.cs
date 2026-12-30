@@ -22,6 +22,7 @@ public abstract class Part {
     protected List<Mod> mods { get => main.mods; set => main.mods = value; }
 
     protected void Say(string t) => main.Say(t);
+    protected void Warn(string t) => main.Warn(t);
     protected void Bad(Exception e) => main.Bad(e);
     protected bool Ask(string q) => main.Ask(q);
     protected static string[] AskFor(IWin32Window o, string title, string ok, params (string label, string val, string[] pick)[] q) => MainForm.AskFor(o, title, ok, q);

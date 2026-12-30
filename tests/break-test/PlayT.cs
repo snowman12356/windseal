@@ -79,6 +79,16 @@ public static partial class Drive {
             T("then it runs", Cmds() == 2);
             Call(f, "RunAfter", true);
             T("once", Cmds() == 2);
+            // it has no window of its own, so Windseal says when it fails
+            Bot.Real = true;
+            int at = File.ReadAllText(Log.At).Length;
+            Call(f, "Follow", Extras.Run("exit 0", b.W));
+            await Task.Delay(700);
+            T("a command that went well: nothing is said", !File.ReadAllText(Log.At)[at..].Contains("warned: "));
+            Call(f, "Follow", Extras.Run("exit 3", b.W));
+            await Wait(() => File.ReadAllText(Log.At)[at..].Contains("warned: "), 5000);
+            Bot.Real = false;
+            T("one that failed: it's said, and not as something that went well", File.ReadAllText(Log.At)[at..] is var said && said.Contains("ended with 3") && said.Contains("warned: The command after the game started reported a problem (3)"), Log.Tail(Log.At, 500));
             f.Go("Tools");
             answers.Enqueue(new[] { "", "", "" });
             await Press(f, "When you play", 300);

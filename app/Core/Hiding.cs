@@ -73,16 +73,18 @@ public static class Hiding {
     }
 
     // what's hidden is kept with the set: mesh ID → piece numbers
-    static string Note(string set) => Path.Combine(set, "hidden.json");
+    public static string Note(string set) => Path.Combine(set, "hidden.json");
 
     public static Dictionary<string, HashSet<int>> Load(string set) {
         try {
-            if (set != null && File.Exists(Note(set)))
-                return JsonSerializer.Deserialize<Dictionary<string,
-                    HashSet<int>>>(File.ReadAllText(Note(set)))?.Where(x => x.Value is { Count: > 0 }).ToDictionary(x => x.Key, x => x.Value) ?? new();
+            return Read(set);
         } catch (Exception e) when (e is JsonException or IOException) { Log.Once("Couldn't read the hidden parts of " + set, e); }
         return new();
     }
+
+    // the same, but a damaged note is an error: for making a mod, see Sets.NeedNotes
+    public static Dictionary<string, HashSet<int>> Read(string set) => set == null || !File.Exists(Note(set)) ? new()
+        : JsonSerializer.Deserialize<Dictionary<string, HashSet<int>>>(File.ReadAllText(Note(set)))?.Where(x => x.Value is { Count: > 0 }).ToDictionary(x => x.Key, x => x.Value) ?? new();
 
     public static void Save(string set, Dictionary<string, HashSet<int>> l) {
         if (l.Values.All(x => x.Count == 0))

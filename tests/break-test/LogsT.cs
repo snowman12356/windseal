@@ -84,6 +84,7 @@ public static partial class Drive {
         T("Windows saw a crash", End("[11:20:00.000] running", "2026-12-26 16:15:56  wwm.exe 1.0 crashed in wwm.exe 1.0, code c0000005") is var saw && saw.StartsWith("It crashed") && saw.Contains("c0000005"), saw);
         T("Windows saw one while it closed", End("[11:20:00.000] the game closed normally", "2026-12-26 16:15:56  wwm.exe stopped answering and was closed").StartsWith("It crashed or hung"));
         T("a crash of Windseal isn't the game's", End("[11:20:00.000] running", "2026-12-26 16:15:56  Windseal.exe crashed").StartsWith("No sign"));
+        T("Windows' list couldn't be read: that isn't called no crash", End("[11:20:00.000] running", "(Windows' list of crashes couldn't be read)").StartsWith("Whether it crashed isn't known"));
         T("a lost graphics card", End("[11:20:00.000] ! the graphics card was lost: 887a0005, device removed\r\n[11:20:01.000] running").StartsWith("Something went wrong"));
         T("it hung when it ended", End(pic).StartsWith("It showed no new pictures"));
         T("it hung, but went on", End(pic + "\r\n" + on).StartsWith("No sign"));

@@ -21,7 +21,7 @@ WHAT YOU NEED
   The mod loader comes with Windseal, in the "Loader" folder.
 
   Optional:
-  - 7-Zip, to add mods that come as .rar or .7z. Best 25.01 or newer: older
+  - 7-Zip, to add mods that come as .rar or .7z. It has to be 25.01 or newer: older
     ones have a security hole
   - Blender, to change the shape of things
 

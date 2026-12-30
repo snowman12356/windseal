@@ -37,9 +37,10 @@ public static partial class Mods {
                 var z = SevenZip() ?? throw new UserError("Opening this archive needs 7-Zip. Install it, or extract the mod and drop its folder here.");
                 // before 25.01 it could be led out of the folder it unpacks to by links in a zip (CVE-2025-11001)
                 var v = FileVersionInfo.GetVersionInfo(z);
-                if (arc.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && (v.FileMajorPart, v.FileMinorPart).CompareTo((25, 1)) < 0)
-                    throw new UserError(Path.GetFileName(arc) + " couldn't be opened. It's damaged, needs a password, or needs 7-Zip 25.01 or newer: yours is "
-                        + v.FileVersion + ", which isn't safe for this kind. If you can extract it yourself, drop its folder here.");
+                // 7-Zip goes by what's in the file, so a zip called .7z is a zip all the same
+                if (TooOld(v.FileMajorPart, v.FileMinorPart))
+                    throw new UserError(Path.GetFileName(arc) + " needs 7-Zip 25.01 or newer to be opened: yours is " + v.FileVersion
+                        + ", which isn't safe with downloads. Update 7-Zip, or extract the mod yourself and drop its folder here.");
                 Look(z, arc);
                 if (Seven(z, null, "x", arc, "-o" + tmp, "-y", "-pnone") != 0)
                     throw CantOpen(arc);
@@ -121,6 +122,11 @@ public static partial class Mods {
         return q.ExitCode;
     }
 
+    internal static bool TooOld(int major, int minor) => (major, minor).CompareTo((25, 1)) < 0;
+
+    // a line of 7-Zip's list that says it's a link. Without Windows' own letters there are two spaces: "Attributes =  lrwxrwxrwx"
+    internal static bool Link(string l) => Regex.IsMatch(l, @"^(Symbolic|Hard) Link = .") || Regex.IsMatch(l, @"^Attributes = +(\S*L\S*|(\S+ +)?l[r-][w-]\S*)( |$)");
+
     // what's in an archive, before anything is unpacked: how much, and nothing that leads elsewhere
     static void Look(string exe, string arc) {
         long bytes = 0;
@@ -131,7 +137,7 @@ public static partial class Mods {
                 files++;
             else if (l.StartsWith("Size = ") && long.TryParse(l[7..], out var n))
                 bytes += Math.Min(n, Limit + 1);
-            else if (Regex.IsMatch(l, @"^(Symbolic|Hard) Link = .") || Regex.IsMatch(l, @"^Attributes = (\S*L\S*|(\S+ )?l[r-][w-]\S*)( |$)"))
+            else if (Link(l))
                 leads = true;
         }, "l", "-slt", "-ba", "-pnone", "-sccUTF-8", arc);
         if (code != 0)

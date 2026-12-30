@@ -196,6 +196,7 @@ public static partial class Drive {
             var s = Get<Settings>(f, "s");
             s.Warned = true;
             s.RunBefore = "echo one start";
+            Trust.AddCommand(s.RunBefore);
             int Starts() => Bot.Started.Count(x => x.Contains("cmd.exe"));
             var play = Get<PlayButton>(f, "play");
             var plain = Get<PlayButton>(f, "plain");
@@ -298,6 +299,7 @@ public static partial class Drive {
         public List<uint> Hidden => Enumerable.Range(0, hv.ReadInt32(0)).Select(i => hv.ReadUInt32(8 + 4 * i)).ToList();
         public void Restarted() => hv.Write(0, 0);
         public uint Version { set => v.Write(4, value); }
+        public bool NoHide { set => v.Write(612, value ? 1u : 0u); }
         string own;   // where it saves by itself, as since version 11. null: where it's told to
         public string Folder {
             get => own;
@@ -612,8 +614,16 @@ public static partial class Drive {
             T("a picture of its own wins", Regex.Matches(Ini("Own"), @"ps-t0 = (\S+)").Select(x => x.Groups[1].Value).Distinct().Count() == 2, Ini("Own"));
             Mods.Delete(Mods.List(s).First(m => m.Name == "Own").Dir);
             File.WriteAllText(Path.Combine(set, "same picture.json"), "[null, 5");
+            foreach (var (file, bad) in new[] { ("same picture.json", "[null, 5"), ("hidden.json", "{bad"), ("far LOD.json", "[{") }) {
+                foreach (var x in new[] { "same picture.json", "hidden.json", "far LOD.json" })
+                    File.Delete(Path.Combine(set, x));
+                File.WriteAllText(Path.Combine(set, file), bad);
+                var e = Err(() => ModMaker.MakeMod(s, "Damaged", "", near, new[] { png }, set));
+                T("with a damaged " + file + " no mod is made, and it says why", Friendly(e) && e.Contains(file) && Mods.List(s).All(m => m.Name != "Damaged"), e);
+                File.Delete(Path.Combine(set, file));
+            }
             ModMaker.MakeMod(s, "Damaged", "", near, new[] { png }, set);
-            T("a damaged note is left out", Mods.List(s).First(m => m.Name == "Damaged").Meshes.SequenceEqual(new[] { near }));
+            T("without it the mod is made", Mods.List(s).First(m => m.Name == "Damaged").Meshes.SequenceEqual(new[] { near }));
             Quiet("Make a mod");
         });
     }
@@ -1077,6 +1087,10 @@ public static partial class Drive {
         using var loader = new FakeLoader();
         Connected(async (f, s, hunter) => {
             T("connected", hunter.Connected && hunter.CanReload);
+            loader.NoHide = true;
+            T("a loader that couldn't make its list of hidden things: no hiding", !hunter.CanHide);
+            loader.NoHide = false;
+            T("and with it there is", hunter.CanHide);
             int Marked() => hunter.Rows().Count(r => (r.Flag & 1) != 0);
             bool Live() => Get<bool>(f, "Active");
             var main1 = Get<AntdUI.Button>(f, "main1");
@@ -1129,7 +1143,8 @@ public static partial class Drive {
             Bot.Boxes.Clear();
             loader.Answers = false;
             await Clicks(Get<ToolCard>(f, "reload"), 1);
-            await Task.Delay(3000);
+            await Wait(() => Bot.Boxes.Count > 0, Hunter.ReloadWait + 3000);
+            await Task.Delay(500);
             T("a game that hangs is explained once", Bot.Boxes.Count == 1 && LastBox.Contains("didn't answer"), Bot.Boxes.Count + "x " + LastBox);
             loader.Answers = true;
             await Task.Delay(300);

@@ -20,11 +20,6 @@ public static class Order {
         return l.OrderBy(m => at.GetValueOrDefault(Key(m), int.MaxValue)).ThenBy(Key, StringComparer.Ordinal).ToList();
     }
 
-    public static void Move(Settings s, Mod m, int to) {
-        Place(s, m, to);
-        Apply(s);
-    }
-
     // only the list; the files follow with Apply
     public static void Place(Settings s, Mod m, int to) {
         Mods.Ready();

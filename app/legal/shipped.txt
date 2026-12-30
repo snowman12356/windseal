@@ -128,6 +128,7 @@ Source\Core\Setup.cs
 Source\Core\Shapes.cs
 Source\Core\Shell.cs
 Source\Core\Thumbs.cs
+Source\Core\Trust.cs
 Source\Core\Uninstall.cs
 Source\Core\Versions.cs
 Source\Core\VertexFormat.cs

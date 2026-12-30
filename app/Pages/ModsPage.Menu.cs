@@ -110,7 +110,10 @@ public sealed partial class ModsPage {
         }
         int c = 0;
         await Alter(() => { c = Mods.SwapId(m, o, to, MeshIds.Read(s)); return null; });
-        Say(c == 0 ? "That ID isn't in the mod." : "Changed in " + c + " place" + (c == 1 ? "" : "s") + ". To undo it: Edit .ini, Last version.");
+        if (c == 0)
+            Warn("That ID isn't in the mod.");
+        else
+            Say("Changed in " + c + " place" + (c == 1 ? "" : "s") + ". To undo it: Edit .ini, Last version.");
         static uint? Id(string t) => Regex.Match(t, @"^([0-9a-fA-F]{8})(\s|$)") is { Success: true } r ? Convert.ToUInt32(r.Groups[1].Value, 16) : null;
     }
 
@@ -220,7 +223,7 @@ public sealed partial class ModsPage {
         await Work(() => d = ModMaker.OpenMod(s, m, left));
         Change.OpenSet(d);
         if (left.Count > 0)
-            Say("Can't be read:\n" + string.Join("\n", left.Take(12)));
+            Warn("Can't be read:\n" + string.Join("\n", left.Take(12)));
     }
 
     void CheckOne() {

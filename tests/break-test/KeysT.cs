@@ -198,7 +198,8 @@ public static partial class Drive {
             var pane = Get<KeyPane>(f, "pane");
             f.Go("My mods");
             await Task.Delay(200);
-            Order.Move(s, Find(b, "Hat"), 0);
+            Order.Place(s, Find(b, "Hat"), 0);
+            Order.Apply(s);
             f.Go("My mods");
             await Task.Delay(100);
             var c = Presets.Read(s, Find(b, "Body")).First(x => x.Values.Length == 3);

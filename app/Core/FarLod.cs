@@ -11,7 +11,7 @@ public static class FarLod {
     // one far LOD mesh. Near: the thing whose picture is on its sheet, in square X, Y of Cols x Rows; "" when that isn't known
     public record Spot(string Far, string Near, int Cols, int Rows, int X, int Y);
 
-    static string Note(string set) => Path.Combine(set, "far LOD.json");
+    public static string Note(string set) => Path.Combine(set, "far LOD.json");
 
     static uint Id(string x) => Convert.ToUInt32(x, 16);
 
@@ -19,12 +19,15 @@ public static class FarLod {
 
     public static List<Spot> Load(string set) {
         try {
-            if (set != null && File.Exists(Note(set)))
-                return JsonSerializer.Deserialize<List<Spot>>(File.ReadAllText(Note(set))).Where(x => x != null && Hex(x.Far)
-                    && (x.Near == "" || Hex(x.Near) && x.Cols is > 0 and <= 8 && x.Rows is > 0 and <= 8 && x.X >= 0 && x.X < x.Cols && x.Y >= 0 && x.Y < x.Rows)).ToList();
+            return Read(set);
         } catch (Exception e) when (e is JsonException or IOException) { Log.Once("Couldn't read the far LOD of " + set, e); }
         return new();
     }
+
+    // the same, but a damaged note is an error
+    public static List<Spot> Read(string set) => set == null || !File.Exists(Note(set)) ? new()
+        : (JsonSerializer.Deserialize<List<Spot>>(File.ReadAllText(Note(set))) ?? new()).Where(x => x != null && Hex(x.Far)
+            && (x.Near == "" || Hex(x.Near) && x.Cols is > 0 and <= 8 && x.Rows is > 0 and <= 8 && x.X >= 0 && x.X < x.Cols && x.Y >= 0 && x.Y < x.Rows)).ToList();
 
     public static HashSet<uint> All(string set) => Load(set).Select(x => Id(x.Far)).ToHashSet();
 

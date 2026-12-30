@@ -25,9 +25,10 @@ public static partial class Drive {
         T("so does a new mod for it", Friendly(Err(() => Hiding.Free(s, new[] { 0x11112222u }))) && Friendly(Err(() => Hiding.Free(s, new[] { 0x0a1b2c3du }))));
         T("a mod with a shape of its own is known", MeshIds.OwnShape(Find(b, "Shape"), MeshIds.Read(s), 0x11112222) && !MeshIds.OwnShape(Find(b, "Hat"), MeshIds.Read(s), 0x11112222));
         Order.Apply(s);
-        T("the load order sees them as one mesh", Mods.List(s).Where(m => m.Name is "Hat" or "New hat").Count() == 2 && Err(() => Order.Move(s, Find(b, "New hat"), 0)) == null
+        T("the load order sees them as one mesh", Mods.List(s).Where(m => m.Name is "Hat" or "New hat").Count() == 2 && Err(() => { Order.Place(s, Find(b, "New hat"), 0); Order.Apply(s); }) == null
             && File.ReadAllText(Find(b, "New hat").Inis[0]).Contains("match_priority"), File.ReadAllText(Find(b, "New hat").Inis[0]));
-        Order.Move(s, Find(b, "New hat"), 99);
+        Order.Place(s, Find(b, "New hat"), 99);
+        Order.Apply(s);
 
         MeshIds.Change(s, 0x11112222, 0x33334444);
         T("a second update: the oldest leads straight to the newest", Ids() == "0a1b2c3d>33334444 11112222>33334444", Ids());

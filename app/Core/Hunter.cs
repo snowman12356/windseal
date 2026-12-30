@@ -6,7 +6,7 @@ namespace WwmTool;
 public static class Wire {
     public const uint Hello = 0x544E5548;
     public const int Magic = 0, Version = 4, On = 8, AppTick = 12, AddTick = 16, Frame = 20, Rows = 24, Full = 28, ExpSeq = 32, ExpIb = 36, ExpDone = 40, ExpFiles = 44, ExpDir = 48,
-        ReloadSeq = 568, ReloadDone = 572, Freeze = 576, Look = 580, App = 584, Key = 588, Pressed = 596, Down = 604, Front = 608, Row = 632;
+        ReloadSeq = 568, ReloadDone = 572, Freeze = 576, Look = 580, App = 584, Key = 588, Pressed = 596, Down = 604, Front = 608, NoHide = 612, Row = 632;
     public const int RowUsed = 0, RowIb = 4, RowKnown = 8, RowCount = 12, RowPs = 24, RowFrame = 40, RowFlag = 44, RowSize = 48, MostRows = 8192;
     // the bits of a row's flag. Above them is the colour
     public const uint Marked = 1, Picture = 2, Together = 4;
@@ -60,17 +60,20 @@ public sealed class Hunter : IDisposable {
         SetFlags(r => (r.Flag & ~Wire.Picture) | (ids.Contains(r.Ib) && r.Ps != 0 ? Wire.Picture : 0u));
     }
 
+    public const int ReloadWait = 5000;   // ms. The game answers once it has read its mods, with the next picture it draws
+
+    // true: the mods were read again. false: not in that time, such as while the game is minimised; it still does it then
     public async Task<bool> Reload() {
         if (!CanReload)
             return false;
         uint q = G(Wire.ReloadSeq) + 1;
         v.Write(Wire.ReloadSeq, q);
-        for (int i = 0; i < 40; i++) {
+        for (int i = 0; i < ReloadWait / 50; i++) {
             await Task.Delay(50);
             if (unchecked((int)(G(Wire.ReloadDone) - q)) >= 0)   // several requests at once are answered together, with the newest number
                 return true;
         }
-        Log.Problem("The game didn't answer a reload within 2 s (asked for " + q + ", done " + G(Wire.ReloadDone) + ", " + (Connected ? "still connected" : "not connected any more") + ")");
+        Log.Problem("The game didn't answer a reload within " + ReloadWait / 1000 + " s (asked for " + q + ", done " + G(Wire.ReloadDone) + ", " + (Connected ? "still connected" : "not connected any more") + ")");
         return false;
     }
 
@@ -100,7 +103,7 @@ public sealed class Hunter : IDisposable {
         var l = new List<Row>();
         for (int i = 0; i < N; i++) {
             var s = b.AsSpan(i * R, R);
-            if (BitConverter.ToInt32(s) != 2)
+            if (BitConverter.ToInt32(s[Wire.RowUsed..]) != 2)
                 continue;
             l.Add(new Row {
                 I = i, Ib = BitConverter.ToUInt32(s[Wire.RowIb..]), Known = BitConverter.ToUInt32(s[Wire.RowKnown..]), Count = BitConverter.ToUInt32(s[Wire.RowCount..]),
@@ -169,7 +172,7 @@ public sealed class Hunter : IDisposable {
 
     // hidden for now: the loader keeps this list, so it outlives Windseal, and empties it when the game starts
     public const int MaxHidden = 256;
-    public bool CanHide => Connected && Speaks >= 7 && HiddenList();
+    public bool CanHide => Connected && Speaks >= 7 && G(Wire.NoHide) == 0 && HiddenList();
 
     bool HiddenList() {
         if (hv != null)

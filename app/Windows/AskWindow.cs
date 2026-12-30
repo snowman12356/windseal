@@ -124,6 +124,12 @@ public class AskWindow : Form {
         return b;
     }
 
+    // cancel: null when there's nothing to choose
+    public static bool Say(IWin32Window o, string head, string words, string ok, string cancel) {
+        using var w = new AskWindow(head, ok, Array.Empty<(string, string, string[])>(), say: words, cancel: cancel);
+        return w.ShowDialog(o) == DialogResult.OK;
+    }
+
     // asked once, before mods can be in the game: by Set up, or before the first start with mods
     public static bool Risk(IWin32Window o, Settings s) {
         if (s.Warned)

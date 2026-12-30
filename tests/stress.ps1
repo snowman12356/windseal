@@ -18,7 +18,7 @@ $log = dotnet build "$PSScriptRoot\break-test\drive.csproj" -c Release "-p:AppSr
 if ($LASTEXITCODE) { $log | Select-Object -Last 20; exit 1 }
 
 $names = 'WWMTOOL_TEST_CLOSED', 'WWMTOOL_TEST_MEMORY', 'DRIVE_SECONDS', 'DRIVE_DESK'; $keep = @{}; foreach ($n in $names) { $keep[$n] = [Environment]::GetEnvironmentVariable($n) }
-$bad = @(); $running = @(); $waiting = [Collections.ArrayList]@($Suites); $clock = [Diagnostics.Stopwatch]::StartNew()
+$bad = @(); $skips = 0; $running = @(); $waiting = [Collections.ArrayList]@($Suites); $clock = [Diagnostics.Stopwatch]::StartNew()
 $most = [Math]::Max(1, [Math]::Min(6, [Environment]::ProcessorCount / 2))
 try {
     $env:WWMTOOL_TEST_CLOSED = '1'; $env:DRIVE_SECONDS = "$Seconds"
@@ -28,7 +28,7 @@ try {
             $file = "$($r.dir)\out\$($r.name).txt"; $text = if (Test-Path $file) { @(Get-Content $file -Encoding UTF8) } else { @('no report') }
             $ok = $text[-1] -eq '== all fine'; if (!$ok) { $bad += $r.suite }
             '{0,-12} {1,4} ok {2,4} s  {3}' -f $r.suite, @($text -match '^ok ').Count, [int]($clock.Elapsed.TotalSeconds - $r.at), $(if ($ok) { '' } else { 'BROKEN' })
-            $text -match '^(BREAK|      skipped|no report)' | ForEach-Object { "    $_" }
+            $text -match '^(BREAK|      skipped|no report)' | ForEach-Object { "    $_" }; $skips += @($text -match '^      skipped').Count
             if (!$ok -and $text[-1] -notmatch '^==') { "    it stopped after: $($text[-1])" }
         }
         if (!$waiting.Count -or $running.Count -ge $most) { Start-Sleep -Milliseconds 100; continue }
@@ -42,4 +42,4 @@ try {
         $running += @{ suite = $suite; name = $name; dir = $dir; at = $clock.Elapsed.TotalSeconds; p = Start-Process "$bin\drive.exe" "--desk `"$dir\out`" `"$suite`"" -PassThru -WindowStyle Hidden }
     }
 } finally { foreach ($n in $names) { [Environment]::SetEnvironmentVariable($n, $keep[$n]) } }
-"$($Suites.Count) suites in $([int]$clock.Elapsed.TotalSeconds) s, " + $(if ($bad) { "broken: $($bad -join ', ')" } else { 'all fine' }); exit $bad.Count
+"$($Suites.Count) suites in $([int]$clock.Elapsed.TotalSeconds) s, " + $(if ($bad) { "broken: $($bad -join ', ')" } else { 'all fine' }) + $(if ($skips) { ", but $skips skipped: see above" }); exit $bad.Count

@@ -109,6 +109,7 @@ public static partial class Drive {
         Mod(b, "Hat", "[TextureOverride_Hat]\nhash = 0a1b2c3d\nps-t0 = Resource_Hat\n\n[Resource_Hat]\nfilename = hat.dds\n");
         Dds4(b.M(@"Hat\hat.dds"), 16, 8);
         Settings.Home = b.Home + "\\";
+        Trust.At = Path.Combine(b.Dir, "confirmed", "confirmed.txt");
         b.S = new Settings { Win64r = b.W, ModsDir = b.Mods, LastBuild = "27614371" };
         b.S.Save();
         return b;

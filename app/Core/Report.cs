@@ -43,6 +43,8 @@ public static class Report {
             return "Something went wrong before it ended: see the lines with ! in the loader's log.";
         if (t.LastIndexOf("no new picture for 10 s") > t.LastIndexOf("pictures go on"))
             return "It showed no new pictures when it ended: it was minimised, loading or hanging.";
+        if (Crashes.Unsure(windows))
+            return "Whether it crashed isn't known: Windows' list of crashes couldn't be read. The loader's log shows nothing wrong.";
         return "No sign of a crash. It closed, or was ended from outside.";
     }
 
